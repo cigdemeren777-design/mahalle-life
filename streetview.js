@@ -647,7 +647,7 @@ export function makeStreetView(scene, kit) {
     /** Yakındakilerin sesleri, en yakından uzağa: kayıtları önceden insin diye. */
     voicesNear(me, clock) {
       const list = [],
-        far = me.ride ? 55 : 34; // yayayken uzaktakinin sesi boşuna inmesin
+        far = me.ride || me.seat ? 55 : 34; // yayayken uzaktakinin sesi boşuna inmesin
       const add = (kind, i, x, z, type) => {
         const d = hypot(x - me.x, z - me.z);
         if (d < far) list.push([d, voiceOf(kind, i, type)[0]]);
@@ -865,7 +865,10 @@ export function makeStreetView(scene, kit) {
       for (const o of all) {
         const key = o === me ? "me" : "o" + o.tag,
           c = chat.get(key);
-        if (c) talkers.push({ key, k: "o", i: o.style, x: o.x, y: groundY(o.x, o.z) + (o.ride ? 0.34 : 0), z: o.z, say: c.say });
+        // yolcunun sözü bindiği aracın üstünde, sürücünün biraz gerisinde yazar
+        const on = o.seat && all.find((q) => q.tag === o.seat && q.ride),
+          at = on ? { x: on.x - 0.4 * sin(on.a), z: on.z + 0.4 * cos(on.a) } : o;
+        if (c) talkers.push({ key, k: "o", i: o.style, x: at.x, y: groundY(at.x, at.z) + (on ? 0.4 : o.ride ? 0.34 : 0), z: at.z, say: c.say });
       }
       // Yeni başlayan söz: balonda yazan, konuşanın kendi sesiyle duyulur
       for (const p of talkers)

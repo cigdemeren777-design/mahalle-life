@@ -81,13 +81,15 @@ export const stars = (n) => {
 };
 /** Kayıttan gelen geçici sokak durumunu siler. */
 export function forget(n) {
-  for (const k of ["mob", "f", "law", "street", "atk", "tag", "wave", "honk", "racing", "lastHello", "knife", "pistol", "sh", "dance", "kp", "kgone", "brawl"]) delete n[k];
+  for (const k of ["mob", "f", "law", "street", "atk", "tag", "wave", "honk", "racing", "lastHello", "knife", "pistol", "sh", "dance", "kp", "kgone", "brawl", "seat", "seatV", "mate"]) delete n[k];
   chat.clear();
   floor.clear();
   forgetAll();
   events.length = 0;
 }
 
+/** Araç üstünde mi? Arkadaşının aracında yolcu olan da (n.seat) sayılır; onun hızı aracın hızıdır. */
+export const riding = (n) => !!(n.ride || n.seat);
 /** Elinde bıçak ya da silah var mı? Çevrenin sözleri de buna göre seçilir. */
 export const armed = (n) => !!(n.knife || n.pistol);
 const armWord = (n, who) => (n.pistol ? "silah" : "bicak") + who;
@@ -216,13 +218,13 @@ function crime(n, v, quiet = false) {
   const before = stars(n);
   l.h = min(3, l.h + v);
   l.lost = l.age = 0;
-  l.spot = { x: n.x, z: n.z, dx: 0, dz: 0, at: beat, ride: !!n.ride }; // ihbar edilen yer: polis oraya gelir
-  // Birkaç yumruk kimseyi getirmez. Olay büyürse biri telefona sarılır, ekip yarım dakikada gelir.
+  l.spot = { x: n.x, z: n.z, dx: 0, dz: 0, at: beat, ride: riding(n) }; // ihbar edilen yer: polis oraya gelir
+  // Birkaç yumruk kimseyi getirmez. Olay büyürse biri telefona sarılır, ekip 35 saniye ile bir dakika arasında yola çıkar.
   if (stars(n) && !l.eta && !l.sent) {
-    l.eta = n.pistol ? 900 : n.knife ? 1080 : quiet ? 2000 : l.h > 1.1 ? 1300 : 1680;
+    l.eta = n.pistol ? 2100 : n.knife ? 2400 : quiet ? 3900 : l.h > 1.1 ? 3000 : 3600;
     const w = n.mob?.find((a) => a.k === "w" && !a.down && ["watch", "shout", "flee"].includes(a.st));
     if (w) say(w, "bagiran", 190, 4);
-  } else if (before && stars(n) > before && l.sent) l.more = 540;
+  } else if (before && stars(n) > before && l.sent) l.more = 1200;
 }
 
 export const free = (x, z, r, from) => !W.blocked(x, z, r) && !W.post(x, z, r, from);
@@ -446,7 +448,7 @@ function strike(n, mv, t, peers) {
   const K = kubraFor(n);
   if (!best && K && dist(n, K) < m.reach && abs(wrap(toward(n, K) - n.a)) < 1.2) return kubraSays("kubraKizgin", 170);
   if (best) return hurt(n, best.idle ? wake(n, best, "calm") : best, mv, t);
-  const pal = peers.find((p) => !p.ride && dist(n, p) < m.reach && abs(wrap(toward(n, p) - n.a)) < 1.2);
+  const pal = peers.find((p) => !riding(p) && dist(n, p) < m.reach && abs(wrap(toward(n, p) - n.a)) < 1.2);
   if (pal) {
     n.atk = { to: pal.tag, n: ((n.atk?.n || 0) % 1e6) + 1, m: mv };
     emit("hit", { x: pal.x, z: pal.z, y: 1.45, p: m.dmg / 20, dir: toward(n, pal), blade: m.blade, clean: pal.style === 15, hz: groanOf(heroVoice(pal.style || 0)) });
@@ -494,7 +496,7 @@ export function aimAt(n, t, peers = []) {
     ((end = s), (on = p), (kind = what));
   };
   for (const p of people(n, t, RANGE)) if (!p.down && p.st !== "actor") look2(p, "man");
-  for (const p of peers) if (!p.ride && !p.f?.down) look2(p, "pal");
+  for (const p of peers) if (!riding(p) && !p.f?.down) look2(p, "pal");
   const K = kubraFor(n);
   if (K) look2(K, "kubra");
   // Önüne çıkan ilk şey: yer, duvar, eşya ya da araba. Alçak olanların üstünden geçer.
@@ -645,7 +647,7 @@ export function playerMove(n, name, t, peers = []) {
   const f = fightOf(n);
   if (name === "gard0") return (f.g = 0), "";
   if (name === "vur0") return (f.trig = 0), "";
-  if (n.ride) return "Önce araçtan in";
+  if (riding(n)) return "Önce araçtan in";
   if (indoors(n)) return "İçeride olmaz";
   if (f.down) return "";
   if (name === "selam") return greet(n, t);
@@ -673,7 +675,7 @@ export function playerMove(n, name, t, peers = []) {
     }
     // Yakındaki hedefe dön ve bir adım at.
     let foe = near(n, t, 3.1);
-    const pal = peers.filter((p) => !p.ride && dist(p, n) < 2.6).sort((p, q) => dist(p, n) - dist(q, n))[0];
+    const pal = peers.filter((p) => !riding(p) && dist(p, n) < 2.6).sort((p, q) => dist(p, n) - dist(q, n))[0];
     if (pal && (!foe || dist(pal, n) < dist(foe, n))) foe = pal;
     if (foe) {
       const d = dist(n, foe);
@@ -739,7 +741,7 @@ function stepKubra(n) {
   const d = dist(n, K);
   if (d > 9) kubraNear = false;
   if (n.ride && abs(n.v) > 4 && d < 2.1 && kubraCool < 200) return kubraSays("kubraKizgin", 160, false, 2);
-  if (d > 4 || kubraNear || kubraCool || K.walk || K.wait || (n.ride && abs(n.v) > 2) || !quiet()) return;
+  if (d > 4 || kubraNear || kubraCool || K.walk || K.wait || (riding(n) && abs(n.v) > 2) || !quiet()) return;
   kubraNear = true;
   if (n.pistol) kubraSays("kubraSilah", 180, false, random() < 0.5 ? 0 : 1);
   else if (n.knife) kubraSays("kubraBicak");
@@ -751,7 +753,7 @@ function take(n, from, mv, scale) {
   const f = fightOf(n),
     m = MOVES[mv],
     dir = toward(from, n);
-  if (f.down || n.ride) return;
+  if (f.down || riding(n)) return;
   f.calm = 0;
   if (f.safe > 0) {
     f.counter = 55;
@@ -849,7 +851,7 @@ function stepPerson(n, a, t, P, hidden) {
     const known = tale || sees(m, beat),
       shot = !tale && a.k === "c" && underGun(n, a);
     // Uzaklaştığını görürse bırakır; göremiyorsa uzakta olduğunu da bilmez, arar.
-    if (n.f?.down || hidden || (n.ride && abs(n.v) > 2) || d > (known ? (tale ? 13 : a.k === "c" ? 22 : 15) : 60)) return giveUp(n, a, shot);
+    if (n.f?.down || hidden || (riding(n) && abs(n.v) > 2) || d > (known ? (tale ? 13 : a.k === "c" ? 22 : 15) : 60)) return giveUp(n, a, shot);
     if (a.quit || (a.hp < 15 && a.k === "w" && random() < 0.012)) {
       a.st = "flee";
       a.t = 0;
@@ -888,7 +890,7 @@ function stepPerson(n, a, t, P, hidden) {
         const g = a.a;
         go(n, a, toward(P, a), 1.4);
         a.a = g;
-      } else if (a.cd <= 0 && !n.ride) {
+      } else if (a.cd <= 0 && !riding(n)) {
         const r = random();
         a.mv = r < 0.24 ? "tekme" : r < 0.56 ? "sol" : r < 0.88 ? "sag" : "kros";
         a.mt = a.md = MOVES[a.mv].d + 7;
@@ -1031,10 +1033,10 @@ function stepOfficer(n, a, P, d, hidden, t) {
       a.mt = a.md = MOVES.sag.d + 9;
       a.cd = 110;
     }
-  } else if (d < 1.5 && !n.ride) {
+  } else if (d < 1.5 && !riding(n)) {
     a.pose = "cuff";
     l.cuff += 1;
-  } else if (d < 2.4 && n.ride && abs(n.v) < 1.2) {
+  } else if (d < 2.4 && riding(n) && abs(n.v) < 1.2) {
     a.pose = "cuff";
     l.cuff += 1;
   } else a.pose = "";
@@ -1052,7 +1054,7 @@ function roadGoal(P) {
 let carId = 0;
 function callCar(n, P, flip) {
   const g = roadGoal(P);
-  let s = g.s + (flip ? -62 : 62) * (g.s > 40 ? -1 : g.s < -40 ? 1 : random() < 0.5 ? 1 : -1);
+  let s = g.s + (flip ? -95 : 95) * (g.s > 40 ? -1 : g.s < -40 ? 1 : random() < 0.5 ? 1 : -1);
   s = clamp(s, -164, 164);
   const c = { id: ++carId, ax: g.ax, c: g.c, s, v: 14, dir: g.s > s ? 1 : -1, crew: 2, st: "come", t: 0, off: 2 };
   place(c, 1);
@@ -1088,12 +1090,12 @@ function stepCar(n, c, t, P) {
   const gap = abs(to - c.s),
     chase = S.ride && (beat - S.at < 240 ? abs(n.v) > 3 : (S.on || 0) < 3 && abs(S.dx) + abs(S.dz) > 3);
   if (c.st !== "go" && gap > 1) c.dir = to > c.s ? 1 : -1;
-  let vmax = c.st === "go" ? 10 : gap > 45 ? 25 : 19;
+  let vmax = c.st === "go" ? 10 : S.ride ? (gap > 45 ? 25 : 19) : gap > 45 ? 16 : 12; // yaya peşinde acele etmez
   if (turn) vmax = min(vmax, Math.sqrt(30 + 11 * gap));
   else if (c.st !== "go") vmax = min(vmax, Math.sqrt(max(0, 13 * (gap - (chase ? 4.5 : 6.5)))));
   // Önüne çıkan kimseyi ezmez: aradaki boşluğa göre frenler, dibindeyse durur.
   let near = 99;
-  for (const [q, l2, w2] of [[P, n.ride ? 1 : 0.35, 0.35], ...(n.mob || []).filter((m) => m.k !== "p").map((m) => [m, 0.35, 0.3])]) {
+  for (const [q, l2, w2] of [[P, riding(n) ? 1 : 0.35, 0.35], ...(n.mob || []).filter((m) => m.k !== "p").map((m) => [m, 0.35, 0.3])]) {
     const dx = q.x - c.x,
       dz = q.z - c.z,
       y = dx * sin(c.a) - dz * cos(c.a);
@@ -1209,7 +1211,7 @@ function stepLaw(n, t, P, hidden) {
   const s = stars(n);
   if (l.eta && !--l.eta && l.h) {
     l.sent = s;
-    const S = (l.spot ||= { x: P.x, z: P.z, dx: 0, dz: 0, at: beat, ride: !!n.ride });
+    const S = (l.spot ||= { x: P.x, z: P.z, dx: 0, dz: 0, at: beat, ride: riding(n) });
     if (s === 1) {
       const g = [
         [0, 22],
@@ -1469,13 +1471,13 @@ let cool = 0,
 function lightAt(n) {
   if (!W.dark()) return 1;
   if (n.f && n.f.tick - (n.f.shotAt ?? -999) < 20) return 1;
-  if (n.ride) return 0.85;
+  if (riding(n)) return 0.85;
   return W.lamps.some(([x, z]) => abs(x - n.x) < 7 && abs(z - n.z) < 7) ? 0.8 : 0.5;
 }
 /** Oyuncunun çıkardığı sesler: yavaş yürüyen duyulmaz, koşan ve motorlu olan yerini belli eder. */
 function footsteps(n, f) {
   const v = abs(n.v);
-  if (n.ride) {
+  if (riding(n)) {
     if (f.tick % 24 === 0) noise("motor", n.x, n.z, true, 9 + min(30, v) * 0.75);
     if (n.honk && f.tick % 30 === 0) noise("korna", n.x, n.z, true);
   } else if (v > 0.3 && f.tick % (v > 5 ? 16 : 26) === 0) noise(v > 5 ? "koşu" : v > 2.2 ? "adım" : "sessiz", n.x, n.z, true);
@@ -1504,7 +1506,7 @@ export function stepStreet(n, peers, t, myTag) {
   beat++;
   f.tick++;
   f.calm++;
-  if (armed(n) && (n.ride || hidden)) n.knife = n.pistol = false; // araçta ve içeride cepte
+  if (armed(n) && (riding(n) || hidden)) n.knife = n.pistol = false; // araçta ve içeride cepte
   if (n.pistol && W.gunHold?.(n)) putAway(n);
   if (f.shew > 0) --f.shew || (armed(n) && scare(n, t, n.pistol ? 12 : 9));
   else if (armed(n) && f.tick % 45 === 0) scare(n, t, n.pistol ? 6 : 4.2);
@@ -1529,7 +1531,7 @@ export function stepStreet(n, peers, t, myTag) {
     }
   }
   if (f.px || f.pz) {
-    if (!n.ride && !hidden) {
+    if (!riding(n) && !hidden) {
       const x = n.x + f.px,
         z = n.z + f.pz;
       if (free(x, z, 0.42, n)) ((n.x = x), (n.z = z));
@@ -1550,7 +1552,7 @@ export function stepStreet(n, peers, t, myTag) {
   for (const p of peers) if (!p0.has(p.tag)) p0.set(p.tag, p.atk?.n || 0);
 
   // Duyular: herkes bakar, dinler, bildiğini hafızasına yazar.
-  eyesOn = hidden ? null : { x: n.x, z: n.z, v: n.v, ride: n.ride, dx: sin(n.a) * n.v, dz: -cos(n.a) * n.v, plain: !n.ride && !armed(n) && abs(n.v) < 4.2 };
+  eyesOn = hidden ? null : { x: n.x, z: n.z, v: n.v, ride: riding(n), dx: sin(n.a) * n.v, dz: -cos(n.a) * n.v, plain: !riding(n) && !armed(n) && abs(n.v) < 4.2 };
   if (beat % 10 === 0) light = lightAt(n);
   refresh(moversNear(n, peers, t));
   if (!hidden) footsteps(n, f);
@@ -1574,17 +1576,17 @@ export function stepStreet(n, peers, t, myTag) {
   stepLaw(n, t, P, hidden);
   crewTalk(n, peers);
   stepKubra(n);
-  if (t != null && !hidden) contact(n, t);
+  if (t != null && !hidden && !n.seat) contact(n, t);
 }
 const p0 = new Map();
 
 function crewTalk(n, peers) {
   const c = W.crews.findIndex((q) => dist(n, q) < 6);
-  if (n.street && (c !== n.street.id || n.ride)) {
-    if (dist(n, W.crews[n.street.id]) > 7.5 || n.ride) delete n.street;
+  if (n.street && (c !== n.street.id || riding(n))) {
+    if (dist(n, W.crews[n.street.id]) > 7.5 || riding(n)) delete n.street;
     return;
   }
-  if (n.street || c < 0 || n.ride || n.calm?.[c] > 0 || crewBusy.has(c * 5) || !quiet()) return;
+  if (n.street || c < 0 || riding(n) || n.calm?.[c] > 0 || crewBusy.has(c * 5) || !quiet()) return;
   // Laf atmaları için içlerinden birinin seni fark etmesi gerekir: arkalarından sessizce geçebilirsin.
   if (![0, 1, 2, 3, 4].some((j) => (minds.get("c" + (c * 5 + j))?.heed ?? 0) > 0.55)) return;
   n.rep ??= [];

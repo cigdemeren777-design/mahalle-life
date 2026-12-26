@@ -161,7 +161,7 @@ function hearReload(n, a, d) {
 /** Polis telsizi: birinin gördüğünü hepsi bilir. */
 function tellLaw(n, m) {
   const l = lawOf(n);
-  l.spot = { x: m.x, z: m.z, dx: m.dx, dz: m.dz, at: m.at, ride: !!n.ride };
+  l.spot = { x: m.x, z: m.z, dx: m.dx, dz: m.dz, at: m.at, ride: !!(n.ride || n.seat) };
 }
 /** Memurlar telsizden gelen yeri hafızasına alır. */
 export function radio(n) {
@@ -437,7 +437,7 @@ export function askAround(n, a, t) {
   ((q.st = "watch"), (q.t = 0), (q.cd = 300), (q.tac = "tell"), (q.ear = { x: m.x + m.dx * 2, z: m.z + m.dz * 2 }));
   q.pose = "point";
   report(n, q, "tarif");
-  l.spot = { x: m.x + clamp(m.dx, -6, 6), z: m.z + clamp(m.dz, -6, 6), dx: m.dx, dz: m.dz, at: beat, ride: !!n.ride };
+  l.spot = { x: m.x + clamp(m.dx, -6, 6), z: m.z + clamp(m.dz, -6, 6), dx: m.dx, dz: m.dz, at: beat, ride: !!(n.ride || n.seat) };
   for (const b of n.mob) if (b.st === "cop") (toldOf(b.mind, l.spot, beat), (b.asked = 0));
   if (random() < 0.7) report(n, a, "tamam");
 }
@@ -499,7 +499,7 @@ export function gunfight(n, a, P, d) {
   }
   if (a.cd <= 0 && a.sayT <= 0 && now) (say(a, "silahPolis", 150), (a.cd = 260 + random() * 220));
   if (a.gt <= 0 && now) {
-    const open3 = exposed(a, P, n.ride);
+    const open3 = exposed(a, P, !!(n.ride || n.seat));
     a.gt = 80 + random() * 80;
     if (open3) copShot(n, a, P, d, open3);
     else if (a.cover && (a.blind = (a.blind || 0) + 1) > 2) ((a.blind = 0), drop(a)); // buradan vuramıyor: yer değiştirir

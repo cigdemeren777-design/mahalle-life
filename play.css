@@ -171,3 +171,6 @@ body:has(#race:not([hidden])) #toast:not(.greeting){top:auto;bottom:calc(var(--b
 #sheet .row a.share{flex:1}
 #sheet a.share.go{background:#ffca39;color:#17130a}
 #sheet a.share.plain{background:none;border:1px solid #ffffff55;color:#fff}
+
+/* Arkadaşın aracında yolcu: yürüme ve kavga düğmeleri kalkar */
+#hud.aboard :is(#pad,#run,#moves,#interact){display:none!important}
