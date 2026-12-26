@@ -85,7 +85,7 @@ export const lawOf = (n) => (n.law ??= lawless());
 export const wanted = (n) => !!n.law?.h;
 /** Kayıttan gelen geçici sokak durumunu siler. */
 export function forget(n) {
-  for (const k of ["mob", "f", "law", "street", "atk", "tag", "wave", "honk", "racing", "lastHello", "knife", "pistol", "sh", "dance", "kp", "kgone", "brawl", "seat", "seatV", "mate", "dead", "tally", "hits", "hitAt", "cry", "pr", "mask", "rob", "join", "pay", "fare"]) delete n[k];
+  for (const k of ["mob", "f", "law", "street", "atk", "tag", "wave", "honk", "racing", "lastHello", "knife", "pistol", "sh", "dance", "kp", "kgone", "brawl", "seat", "seatV", "mate", "dead", "tally", "hits", "hitAt", "cry", "pr", "mask", "rob", "join", "pay", "fare", "drag"]) delete n[k];
   if (!(n.life > 0)) delete n.life; // ölüyken kaydedildiyse sapasağlam başlar
   chat.clear();
   floor.clear();

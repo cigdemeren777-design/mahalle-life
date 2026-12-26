@@ -25,6 +25,7 @@ import { block, glows, tint, tube } from "./city.js";
 import { gent, lady, seated, standing, wrap } from "./folk.js";
 import { seaLook } from "./look.js";
 import { FAR_SITES } from "./far.js";
+import { countrySites } from "./countryview.js";
 import { farShore, farSites, makeSkyline } from "./farview.js";
 import { BRIDGE, EDGE, MIDSEA, QUAY, PAVED, SEA_LEVEL, SHORE, WATERLINE, groundAt, hazeBetween } from "./map.js";
 import { BEACH, SITES, TAXI } from "./places.js";
@@ -661,6 +662,7 @@ export function makeSites(scene, kit) {
   const swatch = new Object3D(); // yerin altında duran malzeme örnekleri
   swatch.position.y = -300;
   swatch.add(...farSites({ site, sign, bench, bush, dome, cone, drum, ball, arch, flat, canvasTex, mergeGeometries, kit, G }));
+  swatch.add(...countrySites({ site, sign, dome, cone, drum, ball, arch, flat, kit }));
   scene.add(swatch);
   const W = 2 * EDGE + 70,
     grain = canvasTex(256, 256, (c) => {

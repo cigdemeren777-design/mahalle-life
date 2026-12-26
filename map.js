@@ -25,8 +25,10 @@ export const mirror = (z) => (z > MIDSEA ? 2 * MIDSEA - z : z);
 export const FAR_ROADS = [594, 648, 702, 756, 810];
 /** Son yolun dış kenarı: ötesi orman ve tepeler. */
 export const WOODS = 815.08;
-/** Ormanın güney sınırı. */
-export const FAR_END = 930;
+/** Ormanın güney sırtı; ötesi köy, göl ve eski havaalanıdır. */
+export const RIDGE = 930;
+/** Haritanın güney sınırı. */
+export const FAR_END = 1400;
 /** Bu enlemdeki doğu-batı yolları. */
 export const crossRoads = (z) => (z > MIDSEA ? FAR_ROADS : ROADS);
 
@@ -61,24 +63,49 @@ const smooth = (a, b, v) => {
   return t * t * (3 - 2 * t);
 };
 const bump = (x, z, r, s) => exp(-((x / r) ** 2) - (z / s) ** 2);
-/** Yolsuz tepelerin yüksekliği. İki yanda ve güneyde sırt yükselir, haritanın sonu oradadır. */
+/** Köy, göl kampı, çiftlik ve havaalanı: düz yerler [x0, z0, x1, z1]. */
+const PADS = [[-142, 1084, -18, 1180], [40, 1180, 86, 1214], [-164, 1208, -110, 1262], [-168, 1306, 168, 1394]];
+/** Vadinin ve göl kıyısının yüksekliği, gölün suyu */
+export const VALLEY = 3,
+  LAKE_Y = 2.35;
+/** Göl: üst üste binen daireler [x, z, r]. Kıyıdan içeri ancak ayak bileğine kadar girilir. */
+export const LAKE = [[42, 1150, 26], [72, 1140, 31], [102, 1150, 24]];
+/** Gölün içine doğru uzaklık; dışarıda eksi. */
+export const lakeDepth = (x, z) => LAKE.reduce((d, [a, b, r]) => max(d, r - hypot(x - a, z - b)), -1e9);
+/** Vadinin yolsuz hâli: düzlükler, hafif dalgalı otlaklar, göl çukuru, iki tepe ve güneydeki sırt. */
+function valley(x, z) {
+  let flat = 0;
+  for (const [a, b, c, d] of PADS) flat = max(flat, 1 - smooth(0, 16, hypot(max(a - x, 0, x - c), max(b - z, 0, z - d))));
+  const lake = lakeDepth(x, z);
+  flat = max(flat, smooth(-22, -9, lake));
+  const wave = 0.9 * sin(x * 0.05 + 2) * sin(z * 0.041 + 1) + 9 * bump(x + 152, z - 1052, 30, 26) + 8 * bump(x - 128, z - 1262, 26, 20);
+  return VALLEY + wave * (1 - flat) - 2.1 * smooth(-7, 5, lake) + 14 * smooth(1394, 1424, z) + 11 * smooth(166, 190, abs(x));
+}
+/** Yolsuz tepelerin yüksekliği. İki yanda sırt yükselir; güneydeki sırtı aşınca vadi başlar. */
 function wild(x, z) {
+  const v = smooth(962, 1058, z);
+  return v === 1 ? valley(x, z) : v ? forest(x, z) * (1 - v) + valley(x, z) * v : forest(x, z);
+}
+function forest(x, z) {
   const m = smooth(815, 872, z);
   return (
     0.05 +
     m * (2.2 + 15 * bump(x + 4, z - 918, 72, 44) + 9 * bump(x + 138, z - 902, 42, 36) + 7 * bump(x - 136, z - 886, 40, 34) + 0.9 * sin(x * 0.071 + 1) * sin(z * 0.083)) +
-    m * (12 * smooth(920, 946, z) + 11 * smooth(166, 190, abs(x)))
+    m * (12 * smooth(920, 946, z) * (1 - 0.6 * exp(-(((x - 80) / 30) ** 2))) + 11 * smooth(166, 190, abs(x)))
   );
 }
 /** Orman yolunun köşe noktaları: x=−108 caddesinden girer, seyir tepesinden geçip x=108 caddesine çıkar. */
 const BENDS = [[-108, 806], [-108, 826], [-116, 846], [-137, 861], [-149, 880], [-139, 900], [-113, 905], [-90, 893], [-66, 880], [-41, 886], [-20, 902], [4, 909], [30, 903], [50, 886], [74, 874], [100, 878], [122, 892], [143, 888], [150, 868], [138, 850], [118, 842], [108, 826], [108, 806]];
 /** Yolun yarı genişliği. */
 export const TRAIL_W = 3.7;
-/** Orman yolu, iki metrede bir: [x, z, yükseklik] */
-export const TRAIL = (() => {
+/**
+ * Köşelerden geçen yumuşak yol, iki metrede bir: [x, z, yükseklik]. Yükseklik tepelerin yumuşatılmışıdır, eğimi yüzde 11'i geçmez.
+ * ends: iki ucun verilen yüksekliği (yoksa kendi hâline bırakılır)
+ */
+function wayOf(bends, height, ends = []) {
   const list = [],
-    at = (i) => BENDS[min(BENDS.length - 1, max(0, i))];
-  for (let i = 0; i < BENDS.length - 1; i++) {
+    at = (i) => bends[min(bends.length - 1, max(0, i))];
+  for (let i = 0; i < bends.length - 1; i++) {
     const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)],
       n = Math.round(hypot(c[0] - b[0], c[1] - b[1]) / 2);
     for (let k = 0; k < n; k++) {
@@ -87,9 +114,9 @@ export const TRAIL = (() => {
       list.push([f(0), f(1), 0]);
     }
   }
-  list.push([...BENDS.at(-1), 0]);
-  // yükseklik: tepelerin yumuşatılmışı; iki uçta caddeye sıfırlanır, eğimi yüzde 11'i geçmez
-  const raw = list.map(([x, z]) => (z < 818 ? 0 : wild(x, z)));
+  list.push([...bends.at(-1), 0]);
+  const raw = list.map(([x, z]) => (z < 818 ? 0 : wild(x, z))),
+    last = list.length - 1;
   list.forEach((p, i) => {
     let sum = 0,
       w = 0;
@@ -97,26 +124,56 @@ export const TRAIL = (() => {
       const g = exp(-((k / 8) ** 2));
       ((sum += g * (raw[i + k] ?? 0)), (w += g));
     }
-    p[2] = p[1] < 814 ? 0 : (sum / w) * smooth(814, 834, p[1]);
+    p[2] = height(sum / w, p[1]);
   });
+  const [from, to] = ends,
+    [d0, d1] = [from == null ? 0 : from - list[0][2], to == null ? 0 : to - list[last][2]];
+  if (ends.length) list.forEach((p, i) => (p[2] += d0 * (1 - smooth(0, 15, i)) + d1 * (1 - smooth(0, 15, last - i))));
+  const pinned = (i) => (i === 0 && from != null) || (i === last && to != null);
   for (let r = 0; r < 60; r++)
     for (let i = 1; i < list.length; i++) {
       const [a, b] = [list[i - 1], list[i]],
         most = 0.11 * hypot(b[0] - a[0], b[1] - a[1]);
-      if (b[2] - a[2] > most) b[2] = a[2] + most;
-      if (a[2] - b[2] > most) a[2] = b[2] + most;
+      if (b[2] - a[2] > most) pinned(i) ? (a[2] = b[2] - most) : (b[2] = a[2] + most);
+      if (a[2] - b[2] > most) pinned(i - 1) ? (b[2] = a[2] - most) : (a[2] = b[2] + most);
     }
   return list;
+}
+/** Orman yolu; iki uçta caddeye sıfırlanır. */
+export const TRAIL = wayOf(BENDS, (h, z) => (z < 814 ? 0 : h * smooth(814, 834, z)));
+/** Köy yolları: orman yolundan ayrılıp sırtı aşar; vadide ikiye ayrılıp havaalanında birleşir. */
+export const COUNTRY = (() => {
+  const fork = [100, 878],
+    top = TRAIL.find((p) => p[0] === fork[0] && p[1] === fork[1])[2],
+    [gate, field] = [[-10, 1060], [0, 1300]],
+    road = (bends, from, to) => wayOf(bends, (h) => h, [from, to]);
+  return [
+    road([fork, [101, 900], [91, 924], [74, 950], [62, 976], [42, 1002], [16, 1030], gate], top, VALLEY),
+    road([gate, [-40, 1070], [-72, 1090], [-80, 1118], [-80, 1150], [-84, 1185], [-96, 1220], [-86, 1256], [-50, 1284], field], VALLEY, VALLEY),
+    road([gate, [30, 1066], [80, 1078], [128, 1096], [148, 1130], [146, 1170], [122, 1206], [84, 1224], [50, 1242], [20, 1270], field], VALLEY, VALLEY),
+    road([field, [0, 1320], [0, 1350]], VALLEY, VALLEY),
+  ];
 })();
 /** Seyir tepesi: yolun en yüksek yerinin yanındaki düzlük. */
 export const LOOKOUT = { x: 6, z: 896, r: 11 };
-/** y: köşelerin yüksekliği, off: orman yoluna uzaklıkları */
-export const HILLS = { x0: -192, z0: 815, step: 3, nx: 129, nz: 46, y: null, off: new Float32Array(129 * 46) };
+/** y: köşelerin yüksekliği, off: yola uzaklıkları (18 metreden uzaktaysa çok büyük); wood: bu sıraya kadarı orman */
+export const HILLS = { x0: -192, z0: 815, step: 3, nx: 129, nz: 208, wood: 45, y: null, off: new Float32Array(129 * 208).fill(1e9) };
 HILLS.y = (() => {
-  const { x0, z0, step, nx, nz } = HILLS,
+  const { x0, z0, step, nx, nz, off } = HILLS,
     y = new Float32Array(nx * nz),
+    road = new Float32Array(nx * nz), // en yakın yol noktasının yüksekliği
     top = TRAIL.reduce((b, p) => (hypot(p[0] - LOOKOUT.x, p[1] - LOOKOUT.z) < hypot(b[0] - LOOKOUT.x, b[1] - LOOKOUT.z) ? p : b))[2];
   LOOKOUT.y = top;
+  for (const way of [TRAIL, ...COUNTRY])
+    for (const p of way) {
+      const [u, v] = [(p[0] - x0) / step, (p[1] - z0) / step];
+      for (let j = max(0, floor(v) - 6); j <= min(nz - 1, floor(v) + 7); j++)
+        for (let i = max(0, floor(u) - 6); i <= min(nx - 1, floor(u) + 7); i++) {
+          const q = hypot(x0 + i * step - p[0], z0 + j * step - p[1]),
+            k = j * nx + i;
+          if (q < off[k]) ((off[k] = q), (road[k] = p[2]));
+        }
+    }
   for (let j = 0; j < nz; j++)
     for (let i = 0; i < nx; i++) {
       const x = x0 + i * step,
@@ -124,15 +181,8 @@ HILLS.y = (() => {
       let h = wild(x, z);
       const flat = 1 - smooth(LOOKOUT.r, LOOKOUT.r + 12, hypot(x - LOOKOUT.x, z - LOOKOUT.z));
       h += (top - h) * flat;
-      let d = 1e9,
-        r = 0;
-      for (const p of TRAIL) {
-        const q = hypot(x - p[0], z - p[1]);
-        if (q < d) ((d = q), (r = p[2]));
-      }
-      HILLS.off[j * nx + i] = d;
       // yolun altı ve kenarı yolla aynı yüksekliktedir, sonra tepeye karışır
-      h += (r - h) * (1 - smooth(8, 18, d));
+      h += (road[j * nx + i] - h) * (1 - smooth(8, 18, off[j * nx + i]));
       // çay bahçesinin altı dümdüzdür
       y[j * nx + i] = h + (top - h) * (1 - smooth(LOOKOUT.r + 3.6, LOOKOUT.r + 11, hypot(x - LOOKOUT.x, z - LOOKOUT.z)));
     }
@@ -179,7 +229,7 @@ export function hazeBetween(x, z, h, u, w) {
 /** Haritanın dışına taşma miktarı; içerideyse eksi. */
 export function outside(x, z) {
   const side = abs(x) - EDGE,
-    land = z < MIDSEA ? max(side, -EDGE - z, z - SHORE) : max(side, 2 * MIDSEA - SHORE - z, z - FAR_END);
+    land = z < MIDSEA ? max(side, -EDGE - z, z - SHORE) : max(side, 2 * MIDSEA - SHORE - z, z - FAR_END, z > RIDGE ? lakeDepth(x, z) : -1e9);
   return z > BRIDGE.z0 && z < BRIDGE.z1 ? min(land, abs(x - BRIDGE.x) - BRIDGE.half) : land;
 }
 

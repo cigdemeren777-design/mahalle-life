@@ -1,5 +1,5 @@
 // Yol tarifi: iki yakanın sokakları, köprü ve orman yolu üzerinden en kısa yol; küçük haritadaki çizgi ve "110 m sonra sağa".
-import { BRIDGE, FAR_ROADS, ROADS, TRAIL } from "./map.js";
+import { BRIDGE, COUNTRY, FAR_ROADS, ROADS, TRAIL } from "./map.js";
 
 const { abs, hypot, atan2, min, max, PI } = Math;
 const TURN = 18, // her dönüş bu kadar metre uzunmuş gibi sayılır: eşit yollardan düz olanı seçilir
@@ -29,8 +29,13 @@ for (const Z of [ROADS, FAR_ROADS]) {
 join([[BRIDGE.x, ROADS.at(-1)], [BRIDGE.x, FAR_ROADS[0]]]);
 {
   const s = FAR_ROADS.at(-1),
-    path = TRAIL.filter(([, z], i) => z > s + 1 && i % 2 === 0).map(([x, z]) => [x, z]);
-  join([[TRAIL[0][0], s], ...path, [TRAIL.at(-1)[0], s]]);
+    // köy yolu orman yolunun bu noktasından ayrılır
+    [fx, fz] = COUNTRY[0][0],
+    fork = TRAIL.findIndex(([x, z]) => x === fx && z === fz),
+    part = (a, b) => TRAIL.slice(a, b).filter(([, z], i) => z > s + 1 && i % 2 === 0).map(([x, z]) => [x, z]);
+  join([[TRAIL[0][0], s], ...part(0, fork), [fx, fz]]);
+  join([[fx, fz], ...part(fork + 2), [TRAIL.at(-1)[0], s]]);
+  for (const way of COUNTRY) join(way.filter((_, i) => i % 2 === 0 || i === way.length - 1).map(([x, z]) => [x, z]));
 }
 
 /** Bir adresin arabayla durulan yeri: adres yoldan uzaksa önündeki kaldırım kenarı, değilse kendisi. */

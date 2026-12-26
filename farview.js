@@ -22,7 +22,7 @@ import { block, tint, tube } from "./city.js";
 import { gent, lady, seated, standing, wrap } from "./folk.js";
 import { cityLook, treeLook } from "./look.js";
 import { BENCHES, FAR_SITES, FLAG, GATE, HOUSE, HUT, POOL, SCOPES, SHACKS, VILLAS, WORKS, dice, yardAt } from "./far.js";
-import { BRIDGE, HILLS, LOOKOUT, MIDSEA, QUAY, SEA_LEVEL, TRAIL, TRAIL_W, hazeBetween, hillAt } from "./map.js";
+import { BRIDGE, COUNTRY, HILLS, LOOKOUT, MIDSEA, QUAY, RIDGE, SEA_LEVEL, TRAIL, TRAIL_W, hazeBetween, hillAt } from "./map.js";
 
 const { PI, abs, sin, cos, hypot, max, min, atan2 } = Math;
 const TRIM = 0xf5efdf,
@@ -39,7 +39,7 @@ function faces(list, hex) {
   return tint(g, hex);
 }
 /** Beşik çatı: w saçaktan saçağa, d mahya boyunca; turn ise mahya doğu-batı uzanır. */
-function gable(w, h, d, x, y, z, hex, turn) {
+export function gable(w, h, d, x, y, z, hex, turn) {
   const [a, b, c, e] = [-w / 2, w / 2, -d / 2, d / 2],
     g = faces([[[a, 0, e], [0, h, e], [0, h, c], [a, 0, c]], [[b, 0, c], [0, h, c], [0, h, e], [b, 0, e]], [[a, 0, e], [b, 0, e], [0, h, e]], [[b, 0, c], [a, 0, c], [0, h, c]], [[a, 0, c], [b, 0, c], [b, 0, e], [a, 0, e]]], hex);
   if (turn) g.rotateY(PI / 2);
@@ -71,9 +71,13 @@ function rug(quads, y) {
 /** Halka dilimi: (x, z) çevresinde r0–r1 arası, a0'dan a1'e. */
 const sector = (list, hex, x, z, r0, r1, a0, a1) => list.push([hex, x + r0 * cos(a0), z + r0 * sin(a0), x + r1 * cos(a0), z + r1 * sin(a0), x + r1 * cos(a1), z + r1 * sin(a1), x + r0 * cos(a1), z + r0 * sin(a1)]);
 
+/** Köşeleri verilen kutu; y: altı, h: boyu */
+export const slab = (p, u0, v0, u1, v1, y, h, hex) => p.push(block(u1 - u0, h, v1 - v0, (u0 + u1) / 2, y + h / 2, (v0 + v1) / 2, hex));
+export const sitting = (q, o, x, y, z, a) => q.folk.push(...seated(o).map((g) => g.rotateY(-a).translate(x, y, z)));
+export const upright = (q, o, x, z, a, y = 0.01) => q.folk.push(...standing({ ...o, turn: -a }).map((g) => g.translate(x, y, z)));
+
 /** Karşı yakadaki yerleri sites.js'in düzenine ekler; hepsi yaklaşınca kurulur. Baştan derlensin diye özel malzemelerinden birer örnek verir. */
 export function farSites({ site, sign, bench, bush, dome, cone, drum, ball, arch, flat, canvasTex, mergeGeometries, kit, G }) {
-  const slab = (p, u0, v0, u1, v1, y, h, hex) => p.push(block(u1 - u0, h, v1 - v0, (u0 + u1) / 2, y + h / 2, (v0 + v1) / 2, hex));
   /** Dikdörtgen bir yapının dört yanına pencere dizer. faces: hangi yanlar (k, d, g, b), n: her yanda kaç tane */
   const panes = (q, [u0, v0, u1, v1], y, w, h, n, seed, share = 0.45, sides = "kdgb") => {
     const cu = (u0 + u1) / 2,
@@ -88,9 +92,6 @@ export function farSites({ site, sign, bench, bush, dome, cone, drum, ball, arch
       }
     }
   };
-  const sitting = (q, o, x, y, z, a) => q.folk.push(...seated(o).map((g) => g.rotateY(-a).translate(x, y, z)));
-  const upright = (q, o, x, z, a, y = 0.01) => q.folk.push(...standing({ ...o, turn: -a }).map((g) => g.translate(x, y, z)));
-
   const spray = new MeshBasicMaterial({ color: 0xdff2fa, transparent: true, opacity: 0.62 }),
     dial = new MeshLambertMaterial({
       transparent: true,
@@ -669,135 +670,160 @@ export function makeSkyline(scene) {
   };
 }
 
-/** Orman: tepeler, aralarından geçen yol ve ağaçlar. Yaklaşınca kurulur. */
-export function makeWoods(scene, { canvasTex, mergeGeometries, treeMap }) {
-  const root = new Object3D();
-  let steps = null;
-  const alongTrail = (x, z) => {
-    let d = 1e9;
-    for (const [a, b] of TRAIL) d = min(d, hypot(a - x, b - z));
-    return d;
-  };
-  function* build() {
-    const { x0, z0, step, nx, nz, y, off } = HILLS,
-      g = new PlaneGeometry(1, 1, nx - 1, nz - 1),
+/** Ormanın ve köy tarafının ortak parçaları: arazi şeridi, yol ve ağaç kümeleri. */
+export function makeGrounds({ canvasTex, mergeGeometries, treeMap }) {
+  let turf = null,
+    tar = null,
+    leaf = null;
+  const grass = [new Color(0x6f8f48), new Color(0x8a9a55), new Color(0x57783a)],
+    earth = new Color(0xa58c64);
+  /** HILLS'in j0–j1 sıraları arasındaki zemin. paint(ton, x, z): o yerin rengini değiştirir */
+  function land(j0, j1, paint) {
+    const { x0, z0, step, nx, y, off } = HILLS,
+      rows = j1 - j0 + 1,
+      g = new PlaneGeometry(1, 1, nx - 1, rows - 1),
       pos = g.attributes.position,
       uv = g.attributes.uv,
       c = new Float32Array(pos.count * 3),
-      grass = [new Color(0x6f8f48), new Color(0x8a9a55), new Color(0x57783a)],
-      earth = new Color(0xa58c64),
       tone = new Color();
     for (let i = 0; i < pos.count; i++) {
-      const x = x0 + (i % nx) * step,
-        z = z0 + Math.floor(i / nx) * step,
-        d = off[i];
-      pos.setXYZ(i, x, y[i], z);
+      const k = i + j0 * nx,
+        x = x0 + (k % nx) * step,
+        z = z0 + Math.floor(k / nx) * step;
+      pos.setXYZ(i, x, y[k], z);
       uv.setXY(i, x / 6, z / 6);
-      tone.copy(grass[Math.floor(3 * dice(i % nx, (i / nx) | 0))]).lerp(earth, 0.75 * max(0, 1 - abs(d - 3.4) / 3.2));
+      tone.copy(grass[Math.floor(3 * dice(k % nx, (k / nx) | 0))]);
+      paint?.(tone, x, z);
+      tone.lerp(earth, 0.75 * max(0, 1 - abs(off[k] - 3.4) / 3.2));
       if (z < 819) tone.lerp(earth, 0.5);
       c.set([tone.r, tone.g, tone.b], i * 3);
     }
     // PlaneGeometry'nin köşegeni hillAt'inkiyle aynı değildir; üçgenler ona uydurulur
     const at = (i, j) => j * nx + i,
       tri = [];
-    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) tri.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
+    for (let j = 0; j < rows - 1; j++) for (let i = 0; i < nx - 1; i++) tri.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
     g.setIndex(tri);
     g.setAttribute("color", new BufferAttribute(c, 3));
     g.computeVertexNormals();
-    const turf = canvasTex(256, 256, (k) => {
-      k.fillStyle = "#f2f2ee";
-      k.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 4200; i++) {
-        const v = 170 + ((i * 7919) % 85);
-        k.fillStyle = `rgba(${v - 20},${v},${v - 45},.5)`;
-        k.fillRect(256 * dice(i, 1, 41), 256 * dice(i, 2, 41), 1 + (i % 2), 2 + (i % 4));
-      }
-    });
-    turf.wrapS = turf.wrapT = RepeatWrapping;
-    const land = new Mesh(g, new MeshLambertMaterial({ map: turf, vertexColors: true }));
-    land.receiveShadow = true;
-    root.add(land);
-    scene.add(root);
-    yield land;
-
-    // yol: enine beş nokta, hepsi araziden alınır
+    if (!turf) {
+      turf = canvasTex(256, 256, (k) => {
+        k.fillStyle = "#f2f2ee";
+        k.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 4200; i++) {
+          const v = 170 + ((i * 7919) % 85);
+          k.fillStyle = `rgba(${v - 20},${v},${v - 45},.5)`;
+          k.fillRect(256 * dice(i, 1, 41), 256 * dice(i, 2, 41), 1 + (i % 2), 2 + (i % 4));
+        }
+      });
+      turf.wrapS = turf.wrapT = RepeatWrapping;
+      turf = new MeshLambertMaterial({ map: turf, vertexColors: true });
+    }
+    const m = new Mesh(g, turf);
+    m.receiveShadow = true;
+    return m;
+  }
+  /** Yol: enine beş nokta, hepsi araziden alınır */
+  function road(way) {
     const across = [-TRAIL_W, -TRAIL_W / 2, 0, TRAIL_W / 2, TRAIL_W],
       p = [],
       t = [],
       idx = [];
     let run = 0;
-    TRAIL.forEach(([x, z], i) => {
-      const a = TRAIL[max(0, i - 1)],
-        b = TRAIL[min(TRAIL.length - 1, i + 1)],
+    way.forEach(([x, z], i) => {
+      const a = way[max(0, i - 1)],
+        b = way[min(way.length - 1, i + 1)],
         l = hypot(b[0] - a[0], b[1] - a[1]) || 1,
         [sx, sz] = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
-      if (i) run += hypot(x - TRAIL[i - 1][0], z - TRAIL[i - 1][1]);
+      if (i) run += hypot(x - way[i - 1][0], z - way[i - 1][1]);
       across.forEach((w, k) => {
         const [u, v] = [x + sx * w, z + sz * w];
-        p.push(u, (v > z0 ? hillAt(u, v) : 0) + 0.035, v);
+        p.push(u, (v > HILLS.z0 ? hillAt(u, v) : 0) + 0.035, v);
         t.push(k / 4, run / 9);
         if (i && k) {
           const q = i * 5 + k;
-          idx.push(q - 6, q - 5, q - 1, q - 5, q, q - 1);
+          idx.push(q - 6, q - 1, q - 5, q - 5, q - 1, q);
         }
       });
     });
-    const road = new BufferGeometry();
-    road.setAttribute("position", new BufferAttribute(new Float32Array(p), 3));
-    road.setAttribute("uv", new BufferAttribute(new Float32Array(t), 2));
-    road.setIndex(idx);
-    road.computeVertexNormals();
-    if (road.attributes.normal.getY(400) < 0) {
+    const g = new BufferGeometry();
+    g.setAttribute("position", new BufferAttribute(new Float32Array(p), 3));
+    g.setAttribute("uv", new BufferAttribute(new Float32Array(t), 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    if (g.attributes.normal.getY(p.length / 6 | 0) < 0) {
       for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]];
-      road.setIndex(idx);
-      road.computeVertexNormals();
+      g.setIndex(idx);
+      g.computeVertexNormals();
     }
-    const tar = canvasTex(256, 512, (k) => {
-      const edge = k.createLinearGradient(0, 0, 256, 0);
-      for (const [s, a] of [[0, 0], [0.045, 0.85], [0.1, 1], [0.9, 1], [0.955, 0.85], [1, 0]]) edge.addColorStop(s, `rgba(118,113,106,${a})`);
-      k.fillStyle = edge;
-      k.fillRect(0, 0, 256, 512);
-      for (let i = 0; i < 5200; i++) {
-        const v = 84 + ((i * 7919) % 66);
-        k.fillStyle = `rgba(${v},${v - 3},${v - 8},.32)`;
-        k.fillRect(14 + 228 * dice(i, 1, 43), 512 * dice(i, 2, 43), 2, 2);
-      }
-      for (const x of [72, 184]) ((k.fillStyle = "rgba(60,58,56,.12)"), k.fillRect(x - 14, 0, 28, 512));
-      k.fillStyle = "rgba(240,232,205,.85)";
-      k.fillRect(125, 40, 6, 170);
-      k.fillRect(125, 296, 6, 170);
-    });
-    tar.wrapT = RepeatWrapping;
-    const way = new Mesh(road, new MeshLambertMaterial({ map: tar, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
-    way.receiveShadow = true;
-    root.add(way);
-    yield way;
+    if (!tar) {
+      const map = canvasTex(256, 512, (k) => {
+        const edge = k.createLinearGradient(0, 0, 256, 0);
+        for (const [s, a] of [[0, 0], [0.045, 0.85], [0.1, 1], [0.9, 1], [0.955, 0.85], [1, 0]]) edge.addColorStop(s, `rgba(118,113,106,${a})`);
+        k.fillStyle = edge;
+        k.fillRect(0, 0, 256, 512);
+        for (let i = 0; i < 5200; i++) {
+          const v = 84 + ((i * 7919) % 66);
+          k.fillStyle = `rgba(${v},${v - 3},${v - 8},.32)`;
+          k.fillRect(14 + 228 * dice(i, 1, 43), 512 * dice(i, 2, 43), 2, 2);
+        }
+        for (const x of [72, 184]) ((k.fillStyle = "rgba(60,58,56,.12)"), k.fillRect(x - 14, 0, 28, 512));
+        k.fillStyle = "rgba(240,232,205,.85)";
+        k.fillRect(125, 40, 6, 170);
+        k.fillRect(125, 296, 6, 170);
+      });
+      map.wrapT = RepeatWrapping;
+      tar = new MeshLambertMaterial({ map, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    }
+    const m = new Mesh(g, tar);
+    m.receiveShadow = true;
+    return m;
+  }
+  /** Çapraz iki yüzden bir ağaç */
+  const tree = (i, x, z, h) => {
+    const w = h * (0.75 + 0.19 * dice(i, 4, 77));
+    return [0, 1].map((k) => new PlaneGeometry(w, h).translate(0.027 * w, h / 2 - 0.12, 0).rotateY(dice(i, 6, 77) * 1.5 + (k * PI) / 2).translate(x, hillAt(x, z), z));
+  };
+  function grove(list) {
+    if (!leaf) ((leaf = treeLook(new MeshLambertMaterial({ map: treeMap, side: DoubleSide, alphaTest: 0.53, color: 0xb4c49a }))), (leaf.shadowSide = DoubleSide));
+    const m = new Mesh(mergeGeometries(list), leaf);
+    m.castShadow = true;
+    return m;
+  }
+  /** Noktanın en yakın yola uzaklığı */
+  const offRoad = (x, z) => {
+    let d = 1e9;
+    for (const way of [TRAIL, ...COUNTRY]) for (const [a, b] of way) d = min(d, hypot(a - x, b - z));
+    return d;
+  };
+  return { land, road, tree, grove, offRoad };
+}
 
+/** Orman: tepeler, aralarından geçen yol ve ağaçlar. Yaklaşınca kurulur. */
+export function makeWoods(scene, { land, road, tree, grove, offRoad }) {
+  const root = new Object3D();
+  let steps = null;
+  function* build() {
+    const add = (m) => (root.add(m), m);
+    add(land(0, HILLS.wood));
+    scene.add(root);
+    yield root;
+    yield add(road(TRAIL));
     // ağaçlar: içlerinden geçilir, yolun ve seyir tepesinin önünü kapatmazlar
     const chunks = new Map();
     for (let i = 0; i < 620; i++) {
       const x = -188 + 376 * dice(i, 1, 77),
         z = 821 + 124 * dice(i, 2, 77);
-      if (alongTrail(x, z) < 6.8 || hypot(x - LOOKOUT.x, z - LOOKOUT.z) < LOOKOUT.r + 3) continue;
+      if (offRoad(x, z) < 6.8 || hypot(x - LOOKOUT.x, z - LOOKOUT.z) < LOOKOUT.r + 3) continue;
       // tepeden mahalleye bakan yön açık kalsın
       if (abs(x - LOOKOUT.x) < 40 && z < LOOKOUT.z) if (dice(i, 5, 77) < 0.75) continue;
-      const h = 4.6 + 3.6 * dice(i, 3, 77),
-        w = h * (0.75 + 0.19 * dice(i, 4, 77)),
-        key = Math.floor((x + 200) / 80);
+      const key = Math.floor((x + 200) / 80);
       if (!chunks.has(key)) chunks.set(key, []);
-      for (let k = 0; k < 2; k++) chunks.get(key).push(new PlaneGeometry(w, h).translate(0.027 * w, h / 2 - 0.12, 0).rotateY(dice(i, 6, 77) * 1.5 + (k * PI) / 2).translate(x, hillAt(x, z), z));
+      chunks.get(key).push(...tree(i, x, z, 4.6 + 3.6 * dice(i, 3, 77)));
     }
-    const leaf = treeLook(new MeshLambertMaterial({ map: treeMap, side: DoubleSide, alphaTest: 0.53, color: 0xb4c49a }));
-    leaf.shadowSide = DoubleSide;
-    for (const list of chunks.values()) {
-      const m = new Mesh(mergeGeometries(list), leaf);
-      m.castShadow = true;
-      root.add(m);
-      yield m;
-    }
+    for (const list of chunks.values()) yield add(grove(list));
   }
   return (x, z, h, inside) => {
-    const near = !inside && hazeBetween(x, z, h, min(180, max(-180, x)), max(z, 820)) < 2;
+    const near = !inside && hazeBetween(x, z, h, min(180, max(-180, x)), min(RIDGE + 20, max(z, 820))) < 2;
     root.visible = near;
     // karşı yakada açılan oyunda hepsi birden, yoldayken karede bir parça
     if (!near || steps === 0) return null;
