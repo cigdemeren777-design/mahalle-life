@@ -29,6 +29,7 @@ import { countrySites } from "./countryview.js";
 import { farShore, farSites, makeSkyline } from "./farview.js";
 import { BRIDGE, EDGE, MIDSEA, QUAY, PAVED, SEA_LEVEL, SHORE, WATERLINE, groundAt, hazeBetween } from "./map.js";
 import { BEACH, SITES, TAXI } from "./places.js";
+import { BRANCHES, SHED } from "./tune.js";
 
 const { PI, sin, cos, hypot, max, min, abs } = Math;
 const G = 0.122; // kaldırım yüksekliği
@@ -657,6 +658,32 @@ export function makeSites(scene, kit) {
     q.folk.push(...seated({ ...gent(4), drive: 0 }).map((g) => g.rotateY(PI).translate(x + 0.35, y + 0.5, 38)));
     q.lamps.push([[[x + 1.6, 2.7, z, 1.6]], 0xffe29a]);
   });
+
+  // ------------------------------------------------------------------ modifiye çardakları ve motor galerisi
+  BRANCHES.forEach((s, n) =>
+    site("usta" + n, 130, (p, q) => {
+      const { w, d, h } = SHED,
+        hue = s.of === 3 ? 0x1f5f9a : 0xc4551a,
+        add = (g) => p.push(g.rotateY(-s.a)),
+        put = (u, v) => [u * cos(s.a) - v * sin(s.a), u * sin(s.a) + v * cos(s.a)],
+        board = (text, y, v, a, width, tall) => sign(q.g, text, s.of === 3 ? "#1f5f9a" : "#1b1d22", s.of === 3 ? "#ffffff" : "#ffb020", width, tall, put(0, v)[0], y, put(0, v)[1], a - s.a);
+      // zemin, arka duvar, direkler, çatı ve alınlık
+      (add(block(2 * w, 0.05, 2 * d, 0, 0.03, 0, 0x6d7276)), add(block(2 * w, h, 0.24, 0, h / 2, d, 0xd8d3c6)), add(block(2 * w, 0.5, 0.26, 0, 0.25, d, hue)));
+      for (const e of [-1, 1]) (add(tube(0.07, h, e * (w - 0.1), h / 2, 0.1 - d, IRON, 8)), add(block(0.08, 0.05, 2 * d - 0.6, e * (w - 0.5), 0.07, 0, 0xf1b91e)));
+      (add(block(2 * w + 0.5, 0.16, 2 * d + 0.5, 0, h + 0.08, 0, 0x3a3f45)), add(block(2 * w + 0.5, 0.75, 0.12, 0, h + 0.3, -d - 0.2, hue)));
+      board([s.of === 3 ? "MOTOR GALERİSİ" : "MODİFİYE"], h + 0.3, -d - 0.27, PI, 4.6, 0.62);
+      board(s.of === 3 ? ["Yarış motorları", "200 · 212 · 225"] : ["Motor · Turbo · Nitro", "Jant · Neon · Egzoz"], 1.75, d - 0.13, PI, 3.4, 1.1);
+      // lastik kulesi, takım dolabı, bidon
+      if (s.of === 2) {
+        for (let k = 0; k < 5; k++) add(tint(new TorusGeometry(0.27, 0.1, 6, 16).rotateX(PI / 2).translate(-w + 0.55, 0.12 + k * 0.19, d - 0.6), k % 2 ? 0x1b1c1f : 0x2a2b30));
+        (add(block(0.8, 0.95, 0.45, w - 0.7, 0.5, d - 0.45, 0xb3242c)), add(block(0.84, 0.05, 0.5, w - 0.7, 1, d - 0.45, IRON)));
+        for (let k = 0; k < 4; k++) add(block(0.7, 0.02, 0.02, w - 0.7, 0.25 + k * 0.2, d - 0.69, 0xe8e4da));
+      } else for (const e of [-1, 1]) (add(block(1.1, 0.9, 0.5, e * 1.7, 0.46, d - 0.6, 0xf3efe4)), add(block(1.16, 0.05, 0.56, e * 1.7, 0.93, d - 0.6, IRON)));
+      const [u, v] = put(0.9, d - 0.75);
+      q.folk.push(...standing({ ...gent(2 + n), top: s.of === 3 ? 0xf2f2f2 : 0x2b4a7a, bottom: 0x23262b, arms: "bel", turn: -s.a }).map((g) => g.translate(u, 0.05, v)));
+      q.lamps.push([[[...((l) => [l[0], h - 0.2, l[1]])(put(0, 0)), 2.2]], 0xffe29a]);
+    }, [s.x, groundAt(s.x, s.z) + 0.01, s.z]),
+  );
 
   // ------------------------------------------------------------------ sahil
   const swatch = new Object3D(); // yerin altında duran malzeme örnekleri

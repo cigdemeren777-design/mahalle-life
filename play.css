@@ -156,7 +156,7 @@ body:has(#race:not([hidden])) #toast:not(.greeting){top:auto;bottom:calc(var(--b
 @media(max-width:700px) and (orientation:portrait){#moves #weapon{height:80px}#moves button[data-m=vur].gun{width:80px;height:80px}}
 
 /* dükkân: aracın yandan fotoğrafı */
-.ridephoto{display:block;flex:none;width:126px;aspect-ratio:9/5;background:url(araclar.webp) 0 0/400% 300% no-repeat}
+.ridephoto{display:block;flex:none;width:126px;aspect-ratio:9/5;background:url(araclar.webp) 0 0/400% 400% no-repeat}
 .ridephoto.big{width:min(100%,216px);align-self:center}
 #sheet button.ridecard{display:flex;justify-content:flex-start;align-items:center;gap:12px;text-align:left;padding:6px 12px 6px 8px}
 .ridecard span{display:flex;flex-direction:column;gap:3px;min-width:0}

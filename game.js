@@ -1,4 +1,4 @@
-import { BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, ConeGeometry, CustomToneMapping, CylinderGeometry, DirectionalLight, DoubleSide, EqualStencilFunc, ExtrudeGeometry, Float32BufferAttribute, FogExp2, Group, HemisphereLight, IcosahedronGeometry, IncrementStencilOp, InstancedMesh, MathUtils, Matrix3, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial, MirroredRepeatWrapping, Object3D, OctahedronGeometry, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, RepeatWrapping, RingGeometry, SRGBColorSpace, Quaternion, Scene, ShaderMaterial, Shape, SphereGeometry, SpotLight, Sprite, SpriteMaterial, Texture, TextureLoader, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer, DataTexture, RedFormat, FloatType } from "./three.module.min.js";
+import { AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, ConeGeometry, CustomToneMapping, CylinderGeometry, DirectionalLight, DoubleSide, EqualStencilFunc, ExtrudeGeometry, Float32BufferAttribute, FogExp2, Group, HemisphereLight, IcosahedronGeometry, IncrementStencilOp, InstancedMesh, MathUtils, Matrix3, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial, MirroredRepeatWrapping, Object3D, OctahedronGeometry, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, RepeatWrapping, RingGeometry, SRGBColorSpace, Quaternion, Scene, ShaderMaterial, Shape, SphereGeometry, SpotLight, Sprite, SpriteMaterial, Texture, TextureLoader, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer, DataTexture, RedFormat, FloatType } from "./three.module.min.js";
 import { MODEL_DATA, picture } from "./assets.js";
 import { guardZoom, makeControls } from "./input.js";
 import {
@@ -42,6 +42,8 @@ import { packStreet, readStreet, agePeer } from "./share.js";
 import { look, groundLook, facadeLook, treeLook, markLook, makeRain, weatherAt, overcast } from "./look.js";
 import { makeAlleys } from "./alleys.js";
 import { ROADS, FAR_ROADS, EDGE, PAVED, QUAY, WATERLINE, SHORE, MIDSEA, WOODS, RIDGE, FAR_END, BRIDGE, RAILS, TRAIL, COUNTRY, LAKE, HILLS, LOOKOUT, crossRoads, elevation, slopeAt, mirror, outside, groundAt, hazeBetween, GROUND_GLSL } from "./map.js";
+import { BRANCHES, COSTS, NEONS, NEON_NAMES, PAINTS, PAINT_NAMES, PARTS, RIMS, RIM_NAMES, SHED_POSTS, SHED_SOLIDS, branchNear, isTune, lookOf, neonOf, nitroGo, partOf, pipeOf, readLook, rimOf, stepNitro, tuneAct, tuneOf } from "./tune.js";
+import { CAFE, SEATS, seatAt, standUp, stepSeat } from "./seats.js";
 import { SITES, SITE_SOLIDS, SITE_POSTS, SITE_CARS, STOPS, BEACH, onPier, siteAt } from "./places.js";
 import { FAR_SITES, FAR_BLOCKS, FAR_SOLIDS, FAR_POSTS, FAR_CARS, FAR_STOPS } from "./far.js";
 import { COUNTRY_CARS, COUNTRY_POSTS, COUNTRY_SOLIDS, COUNTRY_STOPS, STRIP, cleanDrag, dragHud, dragMove, dragSays, held, lightsOf, packDrag, readDrag, stepDrag } from "./country.js";
@@ -1686,6 +1688,11 @@ function makePerson(n, t, e = !1, i = 0, r = !1, s = !1, o = !1, job = "", hair 
           (arm(0, 0.34 + 0.12 * Math.sin(q), 0.3, -1.62 - 0.16 * Math.sin(q), 0.62), arm(1, 0.34 - 0.12 * Math.sin(q), -0.3, 1.62 - 0.16 * Math.sin(q), 0.62));
           (leg(0, 0.62 * Math.max(0, Math.sin(q)) + 0.5 * dip, -0.95 * Math.max(0, Math.sin(q)) - 0.9 * dip, 1), leg(1, 0.62 * Math.max(0, -Math.sin(q)) + 0.4 * dip, -0.95 * Math.max(0, -Math.sin(q)) - 0.8 * dip, 1));
           ((h.position.y -= 0.02 + 0.1 * dip), (u.rotation.z += 0.07 * Math.sin(q)), (u.rotation.y += 0.26 * Math.sin(q * 0.5)), y && (y.rotation.x -= 0.1));
+        } else if (pose === "otur") {
+          // arkasına yaslanmış, elleri dizinde; ara sıra çevresine bakar
+          (leg(0, 1.5, -1.45), leg(1, 1.42, -1.5));
+          (arm(0, 0.62, 0.1, -0.1, 0.5), arm(1, 0.58, -0.1, 0.1, 0.55));
+          ((h.position.y -= 0.42), (u.rotation.x = 0.06), y && (y.rotation.y = 0.45 * Math.sin(time * 0.35) * Math.max(0, Math.sin(time * 0.13))));
         } else if (pose === "halay") {
           // omuz omuza: kollar yanındakinin omzunda, ayaklar davulla; tilt kaçıncı vuruşta olduğumuz
           let q = (p.tilt ?? time * 0.9) * PI,
@@ -2128,6 +2135,9 @@ var WHEEL = [
     [0.7, 0.33],
     [0.683, 0.325],
     [1.24, 0.32],
+    [0.7, 0.328],
+    [0.7, 0.33],
+    [0.71, 0.332],
   ],
   // Yeni motorlar: [ad yazısı, ön dingil, -, lastik kalınlığı, çatal rengi, jant rengi, döküm kol sayısı]
   BIKES = {
@@ -2139,6 +2149,9 @@ var WHEEL = [
     9: ["YILDIRIM", 0.69, 0, 0.068, 0xd8a531, 0xf2f4f6, 5],
     10: ["KARAYEL", 0.7, 0, 0.07, 0x1a1c21, 0x202228, 5],
     11: ["KIZIL 07", 0.7, 0, 0.066, 0x2a2c33, 0x24262d, 10],
+    13: ["AKREP", 0.7, 0, 0.07, 0xd8a531, 0xd8242a, 5],
+    14: ["BORA RR", 0.7, 0, 0.074, 0xd8a531, 0x17181c, 7],
+    15: ["FIRTINA", 0.71, 0, 0.08, 0x1a1c21, 0xc9a13a, 5],
   };
 /** Yeni motorların gövdesi. Oturuş ve gidon yeri hepsinde aynıdır, sürücü duruşu bozulmaz. */
 function makeBikeBody(o, t, e, kit, front, rear, u) {
@@ -2290,7 +2303,8 @@ function makeBikeBody(o, t, e, kit, front, rear, u) {
     (fender(black, -front, -0.75, 0.6, 0.14, 0.03), fender(black, rear, -0.35, 0.5, 0.2, 0.035));
     // kısa, kalın egzoz solda
     muffler([-0.14, 0.27, 0.12], [-0.2, 0.42, 0.58], 0.07);
-  } else {
+  } else if (t > 12) raceBike({ o, t, e, front, rear, dark, black, tilt, fender, engine, muffler });
+  else {
     // Rüzgâr: tam grenaj, ön cam, kalkık kuyruk
     engine(0.3, 0.42);
     let nose = tilt(part(o, loft([[-0.23, 0.025, 0.03], [-0.19, 0.1, 0.07], [-0.08, 0.17, 0.12], [0.08, 0.205, 0.15], [0.2, 0.2, 0.14]], "tank", 24), e, 0, 0.94, -0.54), PI / 2 - 0.1);
@@ -2319,9 +2333,141 @@ function makeBikeBody(o, t, e, kit, front, rear, u) {
     }
   }
 }
+/** Yandan görünüşü verilen dolgun parça: list [z, y] noktaları, w en geniş yerindeki yarı eni, thin önde ve arkada ne kadar daraldığı. */
+function puff(list, w, thin = [1, 1], power = 3) {
+  let n = list.length,
+    edge = [],
+    at = (i) => list[(i + n) % n];
+  for (let i = 0; i < n; i++)
+    for (let k = 0; k < 4; k++) {
+      let t = k / 4,
+        [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)],
+        f = (q) => b[q] + 0.4 * (c[q] - a[q]) * t + (3 * (c[q] - b[q]) - 0.8 * (c[q] - a[q]) - 0.4 * (d[q] - b[q])) * t * t + (2 * (b[q] - c[q]) + 0.4 * (c[q] - a[q]) + 0.4 * (d[q] - b[q])) * t * t * t;
+      edge.push(k ? [f(0), f(1)] : b);
+    }
+  let zs = list.map((p) => p[0]),
+    z0 = Math.min(...zs),
+    z1 = Math.max(...zs),
+    cz = list.reduce((s, p) => s + p[0], 0) / n,
+    cy = list.reduce((s, p) => s + p[1], 0) / n,
+    m = edge.length,
+    R = 7,
+    pos = [],
+    idx = [];
+  for (let side of [1, -1])
+    for (let r = 0; r <= R; r++) {
+      let s = Math.sin((r / R) * PI * 0.5) ** 0.8,
+        x = r === R ? 0 : w * (1 - s ** power) ** (1 / power);
+      for (let i = 0; i <= m; i++) {
+        let z = cz + (edge[i % m][0] - cz) * s,
+          y = cy + (edge[i % m][1] - cy) * s,
+          q = (z - z0) / (z1 - z0);
+        pos.push(side * x * (q < 0.5 ? thin[0] + (1 - thin[0]) * Math.sin(q * PI) : thin[1] + (1 - thin[1]) * Math.sin(q * PI)), y, z);
+        if (r && i) {
+          let k = pos.length / 3 - 1,
+            j = k - m - 1;
+          side > 0 ? idx.push(j - 1, k - 1, k, j - 1, k, j) : idx.push(j - 1, k, k - 1, j - 1, j, k);
+        }
+      }
+    }
+  let g = new BufferGeometry();
+  (g.setIndex(idx), g.setAttribute("position", new Float32BufferAttribute(pos, 3)), g.setAttribute("uv", new Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2)), g.computeVertexNormals());
+  return g;
+}
+/** Yarış motorları: 13 çıplak sokak canavarı, 14 kanatlı pist motoru, 15 en üst sınıf yarış motoru. o gövde, t tür, e boya. */
+function raceBike({ o, t, e, front, rear, dark, black, tilt, fender, engine, muffler }) {
+  let gp = t === 15,
+    naked = t === 13,
+    accent = { 13: 0xd8242a, 14: 0xf3f3ee, 15: 0xf5c518 }[t],
+    carbon = 0x24272d,
+    glass = 0x10161c,
+    alloy = 0xb4bac0,
+    put = (hue, w, list, thin, power) => part(o, puff(list, w, thin, power), hue, 0, 0, 0);
+  engine(naked ? 0.33 : 0.28, 0.42);
+  // depo, altındaki hava kutusu ve sele
+  put(e, 0.195, [[-0.42, 0.9], [-0.33, 1.02], [-0.16, 1.075], [0.0, 1.03], [0.12, 0.9], [0.13, 0.82], [-0.14, 0.79], [-0.36, 0.82]], [0.8, 0.62], 2.6);
+  put(carbon, 0.115, [[-0.34, 0.86], [0.1, 0.86], [0.3, 0.8], [0.2, 0.66], [0.06, 0.52], [-0.3, 0.52]], [1, 0.8]);
+  put(black, 0.15, [[0.06, 0.88], [0.18, 0.862], [0.4, 0.9], [0.47, 0.99], [0.5, 0.9], [0.4, 0.82], [0.12, 0.8]], [0.6, 0.8]);
+  rod(o, dark, [0, 1.055, -0.17], [0, 1.085, -0.172], 0.04);
+  for (let m of [-1, 1])
+    (rbox(o, alloy, m * 0.118, 0.35, 0.44, 0.045, 0.085, 0.54),
+      rod(o, alloy, [m * 0.13, 0.4, 0.26], [m * 0.13, 0.62, 0.12], 0.045),
+      rod(o, alloy, [m * 0.13, 0.62, 0.12], [m * 0.12, 0.88, -0.36], 0.04),
+      rod(o, dark, [m * 0.1, 0.7, 0.14], [m * 0.07, 0.88, 0.62], 0.02),
+      // fren kolu koruması ve ayna kolu
+      rod(o, black, [m * 0.4, 1.12, -0.5], [m * 0.34, 1.1, -0.64], 0.01),
+      rod(o, black, [m * 0.13, 1.1, -0.6], [m * 0.343, 1.28, -0.56], 0.012));
+  fender(naked ? carbon : e, -front, -0.6, 0.75, 0.13, 0.03);
+  fender(carbon, rear, -0.5, 0.35, 0.18, 0.035);
+  if (naked) {
+    // çıplak: böcek gözlü maske, kafes şasi, radyatör kulakları, karın kepçesi, kalkık kısa kuyruk
+    put(e, 0.135, [[-0.78, 0.92], [-0.72, 1.06], [-0.58, 1.17], [-0.5, 1.12], [-0.52, 0.96], [-0.64, 0.86]], [0.55, 1]);
+    put(glass, 0.1, [[-0.7, 1.09], [-0.56, 1.25], [-0.5, 1.24], [-0.54, 1.12]], [0.7, 1]);
+    put(black, 0.142, [[-0.795, 0.93], [-0.76, 1.0], [-0.66, 1.0], [-0.68, 0.92]], [0.6, 1]);
+    put(black, 0.17, [[-0.44, 0.76], [-0.36, 0.76], [-0.32, 0.46], [-0.4, 0.44]], [1, 1], 6);
+    put(e, 0.205, [[-0.5, 0.86], [-0.34, 0.9], [-0.12, 0.78], [-0.24, 0.66], [-0.4, 0.6]], [0.9, 0.8]);
+    put(carbon, 0.212, [[-0.42, 0.8], [-0.3, 0.8], [-0.24, 0.72], [-0.36, 0.68]], [1, 1]);
+    put(e, 0.15, [[-0.36, 0.3], [-0.1, 0.27], [0.2, 0.3], [0.28, 0.2], [0.04, 0.165], [-0.28, 0.19]], [0.7, 0.8]);
+    put(e, 0.1, [[0.36, 0.9], [0.5, 1.0], [0.76, 1.12], [0.84, 1.1], [0.72, 0.98], [0.5, 0.87]], [1, 0.4]);
+    for (let m of [-1, 1])
+      (tilt(rbox(o, 0xf4f7ff, m * 0.07, 0.965, -0.775, 0.08, 0.02, 0.02), 0, m * 0.5),
+        rod(o, accent, [m * 0.15, 0.82, -0.34], [m * 0.15, 0.58, -0.1], 0.02),
+        rod(o, accent, [m * 0.15, 0.58, -0.1], [m * 0.14, 0.84, 0.02], 0.02),
+        rod(o, accent, [m * 0.15, 0.82, -0.34], [m * 0.14, 0.84, 0.02], 0.02),
+        rod(o, accent, [m * 0.14, 0.84, 0.02], [m * 0.13, 0.5, 0.2], 0.02),
+        tilt(rbox(o, carbon, m * 0.255, 0.78, -0.42, 0.11, 0.012, 0.11), 0.25));
+    for (let m = -1.5; m <= 1.5; m++) (rod(o, 0xb9a88c, [m * 0.07, 0.56, -0.3], [m * 0.065, 0.36, -0.33], 0.02), rod(o, 0xb9a88c, [m * 0.065, 0.36, -0.33], [m * 0.045, 0.25, -0.1], 0.02));
+    (muffler([0.14, 0.28, 0.1], [0.19, 0.42, 0.52], 0.05), muffler([0.14, 0.37, 0.08], [0.19, 0.53, 0.5], 0.05));
+    (tilt(rbox(o, 0xe0281e, 0, 1.105, 0.845, 0.11, 0.022, 0.02), -0.3), rod(o, black, [0, 1.02, 0.74], [0, 0.6, 0.95], 0.014));
+    return;
+  }
+  // üst grenaj ve burun, füme cam, alt grenaj, karın
+  put(e, 0.205, [[-0.98, 0.9], [-0.86, 1.01], [-0.66, 1.09], [-0.44, 1.05], [-0.34, 0.94], [-0.18, 0.78], [-0.02, 0.68], [-0.12, 0.58], [-0.36, 0.6], [-0.56, 0.72], [-0.84, 0.82]], [0.34, 0.9], 3.4);
+  put(glass, 0.125, [[-0.84, 1.02], [-0.66, 1.19], [-0.48, 1.29], [-0.4, 1.27], [-0.44, 1.12], [-0.6, 1.07]], [0.5, 1], 2.6);
+  put(e, 0.195, [[-0.4, 0.64], [-0.14, 0.72], [0.06, 0.66], [0.12, 0.5], [0.24, 0.36], [0.1, 0.27], [-0.24, 0.27], [-0.38, 0.42]], [0.85, 0.8], 3.4);
+  put(accent, 0.18, [[-0.35, 0.4], [-0.2, 0.33], [0.1, 0.35], [0.3, 0.38], [0.42, 0.26], [0.2, 0.17], [-0.2, 0.17], [-0.33, 0.26]], [0.8, 0.7], 3.4);
+  // havalandırma yarıkları, burun ağzı, yan şerit, viraj kepçesi
+  put(black, 0.212, [[-0.34, 0.8], [-0.24, 0.78], [-0.16, 0.66], [-0.24, 0.66]], [1, 1], 6);
+  put(black, 0.208, [[-0.2, 0.62], [-0.1, 0.64], [-0.02, 0.5], [-0.12, 0.48]], [1, 1], 6);
+  put(accent, 0.214, [[-0.7, 0.86], [-0.42, 0.93], [-0.36, 0.89], [-0.62, 0.8]], [0.86, 1], 6);
+  put(carbon, 0.225, [[-0.36, 0.5], [-0.16, 0.44], [-0.06, 0.36], [-0.14, 0.31], [-0.34, 0.36]], [0.8, 0.85], 3);
+  put(black, 0.07, [[-1.0, 0.89], [-0.93, 0.93], [-0.86, 0.9], [-0.92, 0.85]], [0.8, 1], 4);
+  for (let m of [-1, 1]) {
+    gp || tilt(rbox(o, 0xf4f7ff, m * 0.095, 0.955, -0.87, 0.09, 0.02, 0.02), 0, m * 0.62);
+    // burun kanatları: üst ve alt kanat, uçlarında ince dikme
+    (tilt(rbox(o, carbon, m * 0.255, 0.92, -0.7, 0.2, 0.012, 0.12), 0.24),
+      tilt(rbox(o, carbon, m * 0.25, 0.82, -0.64, 0.16, 0.012, 0.11), 0.24),
+      tilt(rbox(o, gp ? accent : carbon, m * 0.348, 0.872, -0.675, 0.012, 0.125, 0.09), 0.5));
+    // sele altından çıkan egzoz
+    muffler([m * 0.065, 0.82, 0.42], [m * 0.07, 0.985, 0.95], 0.043);
+    if (gp)
+      // sele kanatları
+      (tilt(rbox(o, carbon, m * 0.17, 1.13, 0.84, 0.2, 0.012, 0.1), -0.2), rbox(o, accent, m * 0.268, 1.15, 0.84, 0.012, 0.07, 0.1));
+  }
+  // kalkık, sivri kuyruk ve altındaki plaka kolu
+  put(e, 0.125, [[0.36, 0.94], [0.48, 1.08], [0.66, 1.12], [0.98, 1.16], [1.0, 1.13], [0.84, 1.03], [0.56, 0.9]], [1, 0.4], 2.6);
+  put(accent, 0.13, [[0.5, 1.0], [0.88, 1.1], [0.92, 1.085], [0.6, 0.96]], [1, 0.6], 5);
+  (tilt(rbox(o, 0xe0281e, 0, 1.13, 0.985, 0.09, 0.025, 0.02), -0.3), rod(o, black, [0, 1.02, 0.84], [0, 0.6, 0.95], 0.014));
+  gp && muffler([0.14, 0.24, 0.1], [0.18, 0.3, 0.44], 0.045);
+}
+var glowMap;
+/** Ortası parlak, kenarı sönen yumuşak leke */
+function glowTex() {
+  return (glowMap ??= canvasTex(64, 64, (c) => {
+    let g = c.createRadialGradient(32, 32, 2, 32, 32, 32);
+    (g.addColorStop(0, "#fff"), g.addColorStop(0.45, "#8a8a8a"), g.addColorStop(1, "#000"), (c.fillStyle = g), c.fillRect(0, 0, 64, 64));
+  }));
+}
+/** Nitro alevi: egzozdan arkaya uzanan mavi koni */
+function nitroFlame(to, K) {
+  let g = new ConeGeometry(0.1, 0.9, 8, 1, !0).rotateX(PI / 2).translate(0, 0, 0.45),
+    m = new Mesh(g, new MeshBasicMaterial({ color: 0x4fa8ff, transparent: !0, opacity: 0.8, blending: AdditiveBlending, depthWrite: !1 }));
+  (m.position.set(isCar(K) ? 0.45 : K > 13 ? 0 : 0.18, isCar(K) ? 0.3 : K > 13 ? 0.93 : 0.42, isCar(K) ? 2.1 : 0.9), (m.visible = !1), to.add(m));
+  return m;
+}
 /** Yeni motorun yan yazısı */
 function bikeName(o, t) {
-  let [x, y, z, hue] = { 3: [0.138, 0.63, 0.36, "#2a2a2a"], 4: [0.121, 0.705, 0.42, "#1b1b1b"], 5: [0.217, 0.845, -0.24, "#ffffff"], 6: [0.216, 0.85, -0.22, "#f0c659"], 7: [0.226, 0.555, -0.18, "#16181d"], 9: [0.226, 0.555, -0.18, "#1d4fc4"], 10: [0.224, 0.7, -0.36, "#e8ecf2"], 11: [0.217, 0.845, -0.24, "#ffffff"] }[t];
+  let [x, y, z, hue] = { 3: [0.138, 0.63, 0.36, "#2a2a2a"], 4: [0.121, 0.705, 0.42, "#1b1b1b"], 5: [0.217, 0.845, -0.24, "#ffffff"], 6: [0.216, 0.85, -0.22, "#f0c659"], 7: [0.226, 0.555, -0.18, "#16181d"], 9: [0.226, 0.555, -0.18, "#1d4fc4"], 10: [0.224, 0.7, -0.36, "#e8ecf2"], 11: [0.217, 0.845, -0.24, "#ffffff"], 13: [0.2, 0.93, -0.14, "#ffffff"], 14: [0.19, 0.27, 0.02, "#16181d"], 15: [0.19, 0.27, 0.02, "#16181d"] }[t];
   for (let q of [-1, 1]) decal(o, BIKES[t][0], hue, 0.26, 0.075, q * x, y, z, (q * PI) / 2);
 }
 /** Oyuncunun arabasında görünenler: direksiyonda kendisi, varsa yanında Kübra. */
@@ -2341,7 +2487,7 @@ function ownCrew(D, K) {
 var glassMat = new MeshPhongMaterial({ color: 0x16242e, transparent: !0, opacity: 0.3, shininess: 120, specular: 0xb8c8d8, depthWrite: !1, side: DoubleSide }),
   folkMat = new MeshLambertMaterial({ vertexColors: !0 });
 /** people: aracın içindekiler. Verilirse camlar saydam olur ve içi görünür. */
-function makeVehicle(n, t, e, i = !1, r = !1, people = null) {
+function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
   let s = group(n),
     o = group(s),
     a = [],
@@ -2353,7 +2499,10 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null) {
     [, , , thick = 0.043, forkHue = STEEL, rimHue = STEEL] = look5 || [],
     u = van ? 0.34 : c ? 0.32 : WHEEL[t][1],
     f = van ? 1.575 : c ? 1.24 : WHEEL[t][0],
-    front = look5 ? look5[1] : f;
+    front = look5 ? look5[1] : f,
+    rim = rimOf(mod) && new Color(rimOf(mod)).getHex();
+  if (rim) rimHue = rim;
+  if (pipeOf(mod)) i = !0;
   for (let x of [-1, 1])
     for (let m of van ? [-0.84, 0.84] : c ? [-0.787, 0.787] : [0]) {
       let d = group(s, m, u, x < 0 ? -front : f);
@@ -2370,7 +2519,7 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null) {
         (part(d, new TorusGeometry(u - (c ? 0.157 : h ? 0.117 : 0.048 + thick), 0.018, 8, 32), rimHue, 0, 0, 0).rotation.y =
           PI / 2),
         // Karayel'in arka lastiği geniştir: iki yanına da birer halka
-        t === 10 && x === 1 && [-0.034, 0.034].forEach((q) => (part(d, new TorusGeometry(u - 0.072, 0.066, 8, 28), DARK, q, 0, 0).rotation.y = PI / 2)),
+        (t === 10 || t > 12) && x === 1 && [-0.034, 0.034].forEach((q) => (part(d, new TorusGeometry(u - 0.072, 0.066, 8, 28), DARK, q, 0, 0).rotation.y = PI / 2)),
         rod(d, GREY, [-0.075, 0, 0], [0.075, 0, 0], 0.077),
         c)
       ) {
@@ -2394,7 +2543,7 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null) {
         let _ = (y * 2 * PI) / M;
         rod(
           d,
-          t === 8 ? 0xe0b040 : cast ? rimHue : STEEL,
+          rim || (t === 8 ? 0xe0b040 : cast ? rimHue : STEEL),
           [c ? Math.sign(m) * 0.076 : y % 2 ? 0.038 : -0.038, Math.sin(_ + 0.43) * 0.05, Math.cos(_ + 0.43) * 0.05],
           [
             c ? Math.sign(m) * 0.067 : 0,
@@ -2425,7 +2574,7 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null) {
             rod(m, STEEL, [M, 0.214, 0.214 * y], [M, 0.23, 0.23 * y], 0.041));
         } else {
           rod(m, GREY, [M, 0, 0], [M, 0.412 - u, -f], 0.032);
-          if (t === 10) continue; // tek amortisörü gövdenin içinde
+          if (t === 10 || t > 12) continue; // tek amortisörü gövdenin içinde
           (rod(m, STEEL, [M, 0, 0], [M, 0.704 - u, 0.51 - f], 0.021));
           let y = [];
           for (let _ = 0; _ <= 84; _++) {
@@ -2445,7 +2594,7 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null) {
         rod(o, DARK, [x * 0.21, 1.116, -0.522], [x * 0.38, 1.116, -0.522], 0.029),
         rod(o, GREY, [x * 0.228, 1.1, -0.522], [x * 0.343, 1.297, -0.558], 0.009),
         ball(o, DARK, x * 0.343, 1.297, -0.558, 0.081, 0.056, 0.029));
-      for (let m of t === 10 ? [] : [-0.6, 0.87]) ball(o, 15365144, x * 0.185, m < 0 ? 0.889 : 0.731, m, 0.044, 0.042, 0.048);
+      for (let m of t === 10 || t > 12 ? [] : [-0.6, 0.87]) ball(o, 15365144, x * 0.185, m < 0 ? 0.889 : 0.731, m, 0.044, 0.042, 0.048);
     }
     if (look5) makeBikeBody(o, t, e, i, front, f, u);
     else {
@@ -2591,7 +2740,7 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null) {
     ((p.geometry = mergeGeometries([-1, 1].map((q) => new BoxGeometry(van ? 0.14 : 0.3, van ? 0.3 : 0.1, 0.018).translate(q * (van ? 0.86 : 0.59), 0, 0)))),
       p.position.set(0, van ? 1.0 : 0.665, van ? 2.738 : 2.117));
   }
-  let g = t === 1 || t === 4 || t === 5 || t === 7 || t === 10 || t === 11 ? makeChain(s) : null,
+  let g = t === 1 || t === 4 || t === 5 || t === 7 || t > 9 ? makeChain(s) : null,
     lamps = headlamps(van ? "van" : c ? "car" : h ? "scooter" : "moto");
   s.add(lamps);
   // Uzaktaki arabada dört teker tek, sade bir parçadır.
@@ -2802,14 +2951,6 @@ var SQUARE_TREES = Array.from({ length: 8 }, (_, i) => [-27 + 18 * Math.cos((i *
     [20.67, 7.6],
     [33.33, 7.6],
     [7.6, 33.33],
-  ],
-  CAFE = [
-    [-7.05, -17, 0.13],
-    [-7.05, -14.4, -0.11],
-    [-7.05, -11.8, 0.05],
-    [7.05, 23.8, 0.07],
-    [7.05, 26.8, -0.22],
-    [7.05, 29.8, 0.08],
   ];
 function placePosts() {
   for (let [x, z] of SQUARE_TREES) addPost(x, z, 0.23);
@@ -3358,15 +3499,18 @@ var HANDLING = [
   { wheelbase: 1.4, steer: 0.45, grip: 22.5, tight: 2.5, wheelie: 1.05, ratios: [15.5, 22, 28, 33, 37.5, 41.5], idle: 1400, red: 13800, wave: 4 },
   { wheelbase: 1.4, steer: 0.48, grip: 20, tight: 2.6, wheelie: 1.15, ratios: [12, 18.5, 25, 31, 36.5, 41.5], idle: 1300, red: 11500, wave: 4 },
   { wheelbase: 2.48, steer: 0.54, grip: 9, tight: 1.9, wheelie: 0, ratios: [9, 15, 22, 28, 35], idle: 900, red: 6400, wave: 2 },
+  { wheelbase: 1.4, steer: 0.47, grip: 23, tight: 2.6, wheelie: 1.3, ratios: [17, 26, 35, 43, 50, 57], idle: 1500, red: 12500, wave: 4 },
+  { wheelbase: 1.4, steer: 0.45, grip: 24.5, tight: 2.5, wheelie: 1.1, ratios: [18, 28, 37, 45.5, 53, 60.5], idle: 1600, red: 14500, wave: 4 },
+  { wheelbase: 1.41, steer: 0.44, grip: 27, tight: 2.45, wheelie: 1.15, ratios: [19, 30, 40, 49, 57, 64], idle: 1900, red: 17000, wave: 4 },
 ];
-var /** Vitesli motorların son hızı 140 km/sa'tir; motor kiti onlarda son hızı değil hızlanmayı artırır. */
-  kitTop = (b) => (VEHICLES[b].max === 140 / 3.6 ? 1 : 1.15);
+/** Modifiyenin sayıları: son hız çarpanı, çekiş, fren, yol tutuş. Eski kayıttaki performans kiti 1. kademe motor sayılır. */
+var tuned = (n) => tuneOf(n.b === CAB ? null : n.fleet?.[n.b], VEHICLES[n.b], n.nos > 0);
 function engineState(n) {
   let t = HANDLING[n.b],
     e = Math.abs(n.v),
     i = Math.min(t.ratios.length, n.gear || 1),
     r = i
-      ? e / (t.ratios[i - 1] * (n.fleet[n.b]?.kit ? kitTop(n.b) : 1))
+      ? e / (t.ratios[i - 1] * tuned(n).top)
       : Math.min(0.9, e / 21 + Math.max(0, n.throttle || 0) * 0.42);
   return {
     rpm: Math.round(t.idle + (t.red - t.idle) * Math.min(1, r)),
@@ -3380,13 +3524,13 @@ function stepVehicle(n, t, e, i, r, s, o) {
   let
     l = n.v,
     c = Math.abs(l),
-    h = n.fleet[n.b]?.kit;
+    T0 = tuned(n);
   (e >= 0 && (n.holdBrake = !1),
     e < 0 && l > 0 && (n.holdBrake = !0),
     (n.braking = e < 0 && n.holdBrake),
     (n.throttle = e > 0 ? e : 0));
   let u = a.ratios,
-    f = h ? kitTop(n.b) : 1,
+    f = T0.top,
     p = Math.min(u.length, n.gear || 1);
   if (((n.shift = Math.max(0, (n.shift || 0) - r)), p && !n.shift)) {
     let L = p;
@@ -3394,8 +3538,8 @@ function stepVehicle(n, t, e, i, r, s, o) {
       L !== p && ((p = L), (n.shift = 0.13)));
   }
   n.gear = p;
-  let g = i.power * (h ? 1.3 : 1) * (n.shift ? 0.38 : 1) * (p ? 1.09 - 0.047 * (p - 1) : 1),
-    x = e > 0 ? g * e : e * (n.braking ? i.brake : 2.25),
+  let g = i.power * T0.pull * (n.shift ? 0.38 : 1) * (p ? 1.09 - 0.047 * (p - 1) : 1),
+    x = e > 0 ? g * e : e * (n.braking ? i.brake * T0.stop : 2.25),
     m = 0.42 + 0.0018 * l * l + (e === 0 ? Math.min(c, 1.05) : 0),
     d = Math.min(s, Math.max(-3, l + r * x));
   ((d = Math.sign(d) * Math.max(0, Math.abs(d) - m * r)), (n.v = n.braking ? Math.max(0, d) : d));
@@ -3406,7 +3550,7 @@ function stepVehicle(n, t, e, i, r, s, o) {
     T = (a.steer + _ * (n.b === 0 ? 0.15 : 0.204)) / (1 + c * 0.052),
     E = (l * Math.tan(T)) / a.wheelbase,
     w = !isCar(n.b) && n.braking ? Math.min(1, -e) * Math.min(1, c / 7) : 0,
-    R = a.grip * (1 + _ * 0.44) * Math.sqrt(1 - (0.72 * w) ** 2),
+    R = a.grip * T0.hold * (1 + _ * 0.44) * Math.sqrt(1 - (0.72 * w) ** 2),
     v = Math.min(a.tight, R / Math.max(c, 1));
   ((n.yaw = t * (1 - n.lift) * Math.max(-v, Math.min(v, E))), (n.a += n.yaw * r));
   let b = (a.wheelbase * n.yaw) / (l || 1);
@@ -3443,12 +3587,13 @@ var RING_R = 1.64,
     ["Nermin Butik", ...HALLS[hallOf("butik")].door],
     ...HOMES.map((h) => [HALLS[h.hall].name, ...HALLS[h.hall].door]),
     ...COUNTRY_STOPS.map((q) => [q.name, q.x, q.z]),
+    ...BRANCHES.map((q) => [q.name, q.x, q.z]),
   ],
   // STOPS listesinin PLACES içindeki ilk sırası ve oralara giden uzak teslimatlar
   FIRST_STOP = 9 + CREWS.length + 1,
   POLICE = FIRST_STOP + STOPS.length,
   /** Köy tarafının ilk sırası */
-  FIRST_COUNTRY = PLACES.length - COUNTRY_STOPS.length,
+  FIRST_COUNTRY = PLACES.length - BRANCHES.length - COUNTRY_STOPS.length,
   /** Bir iş yapılabilen yerler: iki yakanın ve köy tarafının durakları. */
   ACTS = [...STOPS, ...FAR_STOPS, ...COUNTRY_STOPS],
   // sonrakiler köprünün öte yanındadır; oralara ancak on teslimattan sonra gidilir
@@ -3472,8 +3617,11 @@ var RING_R = 1.64,
     { name: "Kızıl 07", max: 140 / 3.6, power: 11.5, brake: 13, price: 0, color: "#c21f2b", note: "Kübra’nın motoruydu, parayla alınmaz" },
     // satılmaz: vardiyada duraktan alınır (cab.js)
     { name: "Taksi", max: 34, power: 6, brake: 9.5, price: 0, color: "#f5b81c" },
+    // yarış motorları: otobanda 200’ü geçerler
+    { name: "Akrep 900", max: 200 / 3.6, power: 14, brake: 15.5, price: 11e3, color: "#2a2c31", note: "Çıplak sokak canavarı, ön kaldırmayı sever" },
+    { name: "Bora RR", max: 212 / 3.6, power: 15.5, brake: 16.5, price: 14500, color: "#1f8f4a", note: "Kanatlı pist motoru, sele altı çift egzoz" },
+    { name: "Fırtına GP", max: 225 / 3.6, power: 17, brake: 18, price: 19e3, color: "#c8202a", note: "En hızlısı: dört kanat, kaygan yarış lastiği" },
   ],
-  PAINTS = ["#b32028", "#ffdeb0", "#188492", "#f0ac27", "#343542"],
   COATS = ["#196260", "#d38924", "#bc3837", "#414b83", "#e4dfce", "#1a1b21", ...NEW_COATS],
   clamp = (n, t, e) => Math.min(e, Math.max(t, n)),
   BLOCKS = [];
@@ -3571,6 +3719,7 @@ var ALLEYS = [
     ...FAR_BLOCKS,
     ...FAR_SOLIDS,
     ...COUNTRY_SOLIDS,
+    ...SHED_SOLIDS,
     ...RAILS,
   ];
 for (let w of SOLIDS)
@@ -3617,7 +3766,7 @@ for (let list of ALLEY_PROPS)
   }
 placePosts();
 for (let [x, z, dx, dz, hung] of LAMPS) hung || addPost(x - dx, z - dz, 0.1);
-for (let [x, z, r, h] of [...SITE_POSTS, ...FAR_POSTS, ...COUNTRY_POSTS]) addPost(x, z, r, h);
+for (let [x, z, r, h] of [...SITE_POSTS, ...FAR_POSTS, ...COUNTRY_POSTS, ...SHED_POSTS]) addPost(x, z, r, h);
 // Mahallenin içinde kaldırım ağacı yoktur, sokaklar açık kalır; ağaçlar meydanda, parklarda ve sahildedir.
 // Yalnız en dıştaki adaların kenarında birer tane vardır; tabelaların, geçitlerin ve başka eşyaların önünü kapatmaz.
 var TREES = [];
@@ -3716,7 +3865,7 @@ function ownRide(n) {
   return n.fleet[n.b];
 }
 function topSpeed(n) {
-  return VEHICLES[n.b].max * (ownRide(n)?.kit ? kitTop(n.b) : 1);
+  return VEHICLES[n.b].max * (ownRide(n) ? tuned(n).top : 1);
 }
 var STEP = 1 / 60;
 /** Yerde yatıyor, öldü ya da gözaltında: hiçbir iş yapamaz. */
@@ -3968,18 +4117,12 @@ function act(n, t, e = []) {
     s === "Konumu, bakiyeyi ve aracı kontrol et")
   ) {
     let o = roomAt(n.x, n.z),
-      a = (h) => (o >= 0 ? o === h : distTo(n, h) < 9),
+      a = (h) => (o >= 0 ? o === h : distTo(n, h) < 9 || branchNear(n) === h),
       l = ownRide(n),
       c = (h) => n.cash < h;
     if (t === "eat" && a(1)) return n.food >= 100 && !(n.life < 100) ? "Karnın zaten tok" : "Bakiye yetersiz";
     if (t === "deposit" && c(100)) return "Bakiye yetersiz";
     if (t === "withdraw") return "Bankada en az 100 ₺ olmalı";
-    if (a(2) && (t === "kit" || t.startsWith("color"))) {
-      if (!l) return "Önce kendi aracını al";
-      if (t === "kit" && l.kit) return "Performans kiti zaten takılı";
-      if (t !== "kit" && l.color === PAINTS[t[5]]) return "Aracın zaten bu renkte";
-      return "Bakiye yetersiz";
-    }
   }
   return s;
 }
@@ -4231,12 +4374,21 @@ function pray(n, e) {
   return TIMES[n.pr.k][0] + " namazı";
 }
 function actBase(n, t, e = []) {
+  if (t === "nitro") return nitroGo(n, ownRide(n)) ?? "";
+  if (t === "otur") {
+    if (n.sit) return (standUp(n), "");
+    let q = !n.ride && !helpless(n) && !n.pr && roomAt(n.x, n.z) < 0 ? seatAt(n, e) : -1;
+    if (q < 0 || wanted(n) || inFight(n)) return q < 0 ? "Boş bir yere yaklaş" : "Şimdi oturulmaz";
+    (putAway(n), delete n.dance, stopVehicle(n), (n.sit = q + 1));
+    return "Oh be, dünya varmış";
+  }
+  if (n.sit) standUp(n);
   if (n.pr && t === "home") delete n.pr;
   if (n.pr && t !== "namaz") return /^(gard|vur)0$/.test(t) ? "" : "Önce namazını bitir";
-  if (/^(ride|home|kubra|fix|kit|(spawn|buy|color).*)$/.test(t) && taleHold(n)) return taleHold(n);
+  if (/^(ride|home|kubra|kit|(spawn|buy|color|jant|neon|tak).*)$/.test(t) && taleHold(n)) return taleHold(n);
   if (t === "taksiBasla") return startCab(n, worldTime, e);
   if (t === "taksiBitir") return endCab(n, e);
-  if (n.taksi && /^(spawn|use|buy|job|taxi|fix|kit|color|home|wheel|gun|evAl)/.test(t)) return "Önce vardiyayı bitir";
+  if (n.taksi && /^(spawn|use|buy|job|taxi|kit|color|jant|neon|tak[mtnfle]|home|wheel|gun|evAl)/.test(t)) return "Önce vardiyayı bitir";
   if (t === "silah" && fistsOnly(n)) return "Bu kavga yumruk yumruğa";
   if (t === "kubra") return kubraAct(n);
   let i = heistMove(n, t, e) ?? dragMove(n, t, e, n.taksi ? "Önce vardiyayı bitir" : wanted(n) ? "Önce polisi atlat" : n.mate ? "Önce arkandakini indir" : taleHold(n));
@@ -4248,7 +4400,7 @@ function actBase(n, t, e = []) {
   i = closetMove(n, t, HALLS[roomAt(n.x, n.z) - FIRST_HALL]?.id === "butik") ?? homeMove(n, t, e);
   if (i !== null) return i;
   let r = roomAt(n.x, n.z),
-    s = (l) => (r >= 0 ? r === l : distTo(n, l) < 9);
+    s = (l) => (r >= 0 ? r === l : distTo(n, l) < 9 || branchNear(n) === l);
   if (t === "enter") {
     let l = nearDoor(n);
     if (l < 0) return "Giriş halkasına yaklaş";
@@ -4304,7 +4456,7 @@ function actBase(n, t, e = []) {
     if (l !== null) return ((n.food = 100), (n.ate = 1), n.life < 100 && (n.life = 100), "Afiyet olsun" + l);
   }
   if (Math.abs(n.v) > 2 && (t !== "job" || n.ride)) return t === "ride" && n.ride && !n.racing ? bail(n, e) : "Önce dur";
-  if ((fullRules() ? /^spawn([0-9]|1[01])$/ : /^spawn[01]$/).test(t)) {
+  if ((fullRules() ? /^spawn([0-9]|1[013-5])$/ : /^spawn[01]$/).test(t)) {
     if (n.ride) return "Önce araçtan in";
     let l = Number(t.slice(5));
     if (l !== 1 && !n.fleet[l]) return "Önce Ada Motor’dan satın al";
@@ -4389,7 +4541,7 @@ function actBase(n, t, e = []) {
       (l ? "Ekip teslimatı" : "Teslim edildi") + " +" + c + " ₺"
     );
   }
-  if (/^buy([0-9]|10)$/.test(t) && s(3)) {
+  if (/^buy([0-9]|1[03-5])$/.test(t) && s(3)) {
     let l = +t.slice(3),
       c = VEHICLES[l],
       h = n.fleet[l] ? "" : payAt(n, 3, fair(n, 3, c.price));
@@ -4405,7 +4557,7 @@ function actBase(n, t, e = []) {
           c.name + " alındı" + h)
         : "Bakiye yetersiz";
   }
-  if (/^use([0-9]|1[01])$/.test(t) && n.fleet[t.slice(3)] && (s(2) || s(3)))
+  if (/^use([0-9]|1[013-5])$/.test(t) && n.fleet[t.slice(3)] && (s(2) || s(3)))
     return (
       n.b !== +t.slice(3) && delete n.park,
       (n.b = +t.slice(3)),
@@ -4413,11 +4565,7 @@ function actBase(n, t, e = []) {
       (n.ride = !1),
       VEHICLES[n.b].name + " hazır"
     );
-  if (s(2) && o) {
-    if (t === "kit" && !o.kit && a(200)) return ((o.kit = !0), "Performans kiti takıldı");
-    if (/^color[0-4]$/.test(t) && o.color !== PAINTS[t[5]] && a(50))
-      return ((o.color = PAINTS[t[5]]), "Boya yenilendi");
-  }
+  if (isTune(t) && s(2)) return tuneAct(o, t, a);
   return t === "deposit" && a(100)
         ? ((n.bank += 100), "Hesaba 100 ₺ yatırıldı")
           : t === "depositHep" && n.cash >= 100
@@ -4518,6 +4666,11 @@ function step(n, t, e = [], i) {
   strip && events.push({ k: "drag", ev: strip });
   if (held(n)) t = [0, 0, 0, 0];
   if (n.seat) return void ((n.v = n.side = n.forward = 0), n.recent > 0 && n.recent--, n.job && n.left > 0 && n.left--); // yerini carry taşır
+  stepNitro(n);
+  if (n.sit) {
+    stepSeat(n, t[0] || t[1] || n.f?.hit || n.f?.mt || helpless(n) || inFight(n));
+    if (n.sit) return void ((n.side = n.forward = 0), n.recent > 0 && n.recent--, n.job && n.left > 0 && n.left--);
+  }
   if (n.pr) return void (stepPrayer(n, e), n.recent > 0 && n.recent--, n.job && n.left > 0 && n.left--); // namazda çubuk işlemez
   e = e.filter((q) => !q.seat); // yolcuya çarpılmaz, bindiği araca çarpılır
   let k = n.ride ? 1 : walkScale(n) * heistPace(n, t[2]),
@@ -5006,7 +5159,7 @@ function makeEngineSound(n, out = n.destination) {
     (r.frequency.setTargetAtTime(g, u, 0.024),
       s.frequency.setTargetAtTime(g * mul, u, 0.038),
       o.gain.setTargetAtTime(sub, u, 0.04),
-      e.frequency.setTargetAtTime(220 + c * 0.115 + f * (l.fleet?.[l.b]?.kit ? 1570 : 950), u, 0.045),
+      e.frequency.setTargetAtTime(220 + c * 0.115 + f * (950 + 620 * Math.max(+!!l.fleet?.[l.b]?.kit, pipeOf(lookOf(l.fleet?.[l.b])))), u, 0.045),
       t.gain.setTargetAtTime(h ? (l.shift ? 0.027 : 0.077 + f * 0.074) * loud : 0, u, 0.032));
   };
 }
@@ -5450,6 +5603,7 @@ var OLD_SEEDS = {
 var SITE_TINT = { hastane: "#d9dde0", cami: "#cbbf9f", okul: "#c9a25c", lunapark: "#c778a8", pazar: "#c78b4a", dugun: "#b98aa0", benzinlik: "#7f8d99", zeytinlik: "#5f8a54", koru: "#4d7c4a", banka: "#cdbf9e", barinak: "#9fb7c4", carsi: "#cdb287", saha: "#3f8f55", villa: "#86a564", tepe: "#b08a62", sanayi: "#8b9298" },
   tintOf = (id) => SITE_TINT[id.replace(/\d/, "")],
   FAR_MARKS = FAR_STOPS.map((q, i) => [q.x, q.z, ["∩", "Ç", "T", "₺", "≈", "V", "▲", "S", "✦"][i], ["#16498d", "#b9641e", "#d9a400", "#14503c", "#1f7ba3", "#7a4f9a", "#9a5f34", "#4a5a68", "#2f7a4a"][i]]),
+  TUNE_MARKS = BRANCHES.map((q) => [q.x, q.z, q.of === 2 ? "M" : "G", "#c4551a"]),
   LAND_MARKS = COUNTRY_STOPS.map((q, i) => [q.x, q.z, ["K", "T", "▲", "Ç", "D"][i], ["#7a5a34", "#d9a400", "#2f7a4a", "#8a6a2c", "#3a4350"][i]]),
   MAP_MARKS = STOPS.map((q, i) => [q.x, q.z, ["H", "☾", "T", "B", "₺", "◎", "♥", "O", "≈"][i], ["#d3202a", "#1f7a5c", "#d9a400", "#4a5a68", "#b9641e", "#a83c86", "#c2447a", "#b07a1c", "#1f7ba3"][i]]);
 /** Butik ve satılık evler; senin olan ev yeşildir. */
@@ -6073,7 +6227,15 @@ function makeRenderer(n, t) {
     ((F.g.rotation.x = up * w), (F.g.rotation.z = side * r));
     F.blob.rotation.set(-Math.PI / 2 + up * (1 - w), -side * (1 - r), 0);
   }
-  function x(L, D, k, V, K, Z) {
+  /** Neonun yere vuran ışığı; h: yerden yüksekliği */
+  function underglow(to, K, mod) {
+    let hue = neonOf(mod);
+    if (!hue) return null;
+    let m = new Mesh(new PlaneGeometry(isCar(K) ? 3.6 : 2, isCar(K) ? 6 : 3.4), new MeshBasicMaterial({ map: glowTex(), color: hue, transparent: !0, opacity: 0.85, blending: AdditiveBlending, depthWrite: !1 }));
+    ((m.rotation.x = -Math.PI / 2), (m.position.y = 0.11), (m.renderOrder = 2), to.add(m));
+    return m;
+  }
+  function x(L, D, k, V, K, Z, mod = 0) {
     let dt = group(i, L.x, 0, L.z);
     ((dt.rotation.order = "YXZ"), (dt.rotation.y = -L.a), slope(dt, isCar(V)));
     // sürücüsü atladıysa kayar; arkadaşınkinin yeri seyrek gelir, arası yumuşatılır
@@ -6082,11 +6244,12 @@ function makeRenderer(n, t) {
       ((dt.position.x += (q.x - dt.position.x) * k), (dt.position.z += (q.z - dt.position.z) * k), (dt.rotation.y += wrapAngle(-q.a - dt.rotation.y) * k));
       slope(dt, isCar(V));
     };
+    underglow(dt, V, mod);
     if (isCar(V)) {
-      makeVehicle(dt, V, D, K, Z);
+      makeVehicle(dt, V, D, K, Z, null, mod);
       return { anchor: dt, update: glide };
     }
-    let mt = makeVehicle(dt, V, D, K, Z),
+    let mt = makeVehicle(dt, V, D, K, Z, null, mod),
       gt = new Mesh(new PlaneGeometry(0.223, 0.134), new MeshBasicMaterial({ map: h, transparent: !0 }));
     (gt.position.set(0, 0.545, 0.983), mt.add(gt));
     let F = group(mt, -0.145, 0.314, 0.14);
@@ -6122,10 +6285,12 @@ function makeRenderer(n, t) {
       Z = V ? "#b51c26" : D.color || (D === me && lentColor()) || ownRide(D)?.color || VEHICLES[K].color,
       dt = !!(D.kit ?? D.fleet?.[K]?.kit),
       mt = K === CAB ? "taksi" : !!D.job,
+      mod = V ? 0 : (D.mod ?? lookOf(D.fleet?.[K])),
       mate = D.ride && !V ? mateOf(D.tag) : null,
       gt = [
         dt,
         mt,
+        mod,
         K,
         Z,
         D.ride,
@@ -6147,7 +6312,7 @@ function makeRenderer(n, t) {
       let st = group(i),
         $ = group(st);
       st.rotation.order = "YXZ";
-      let N = D.ride || (V && !D.preview) ? makeVehicle($, K, Z, dt, mt, D.ride && isCar(K) ? ownCrew(D, K) : null) : null;
+      let N = D.ride || (V && !D.preview) ? makeVehicle($, K, Z, dt, mt, D.ride && isCar(K) ? ownCrew(D, K) : null, mod) : null;
       if (N && !isCar(K)) {
         let tt = new Mesh(new PlaneGeometry(0.223, 0.134), new MeshBasicMaterial({ map: h, transparent: !0 }));
         (tt.position.set(0, 0.545, 0.983), N.add(tt));
@@ -6190,11 +6355,12 @@ function makeRenderer(n, t) {
         castPlanar($);
       }
       ((F = { g: st, body: $, human: G, rider, motor: N, blob: J, mode: gt, phase: 0, rate: 0, dive: 0, lift: 0, step: 0 }),
+        D.ride && !V && (underglow(st, K, mod), (F.flame = nitroFlame(st, K))),
         (F.menu = V),
         !V &&
           !D.ride &&
           D.park &&
-          ((F.parking = x(D.park, Z, it, K, dt, mt)),
+          ((F.parking = x(D.park, Z, it, K, dt, mt, mod)),
           it &&
             !isCar(K) &&
             !D.f?.down &&
@@ -6206,6 +6372,7 @@ function makeRenderer(n, t) {
         (F.g.rotation.y = -D.a));
     }
     F.parking?.update(k, D.park, L === "self");
+    if (F.flame) ((F.flame.visible = D.nos > 0), D.nos > 0 && F.flame.scale.set(1, 1, 0.8 + 0.4 * Math.random()));
     if (F.motor && (F.fare || 0) !== (D.fare || 0)) {
       // taksinin arka koltuğundaki müşteri: araba yeniden kurulmadan biner, iner
       F.fareMan && (F.fareMan.removeFromParent(), F.fareMan.geometry.dispose());
@@ -6272,14 +6439,14 @@ function makeRenderer(n, t) {
     yardWait = 0;
   function garageView(n, dt, idle) {
     let list = garageOf(n, isCar),
-      look = (q) => [q.x, q.z, n.fleet[q.b].color, n.fleet[q.b].kit].join(),
+      look = (q) => [q.x, q.z, n.fleet[q.b].color, n.fleet[q.b].kit, lookOf(n.fleet[q.b])].join(),
       d = list.length ? Math.hypot(list[0].x - n.x, list[0].z - n.z) : 1e3;
     if (!yard.size && d > 70) return null;
     for (let [b, q] of yard) if (d > 85 || !list.some((g) => g.b === b && look(g) === q.look)) (disposeTree(q.v.anchor), yard.delete(b));
     let g = d < 70 && (yardWait -= dt) < 0 && (idle || d < 45) && list.find((q) => !yard.has(q.b));
     if (!g) return null;
     yardWait = 0.12;
-    let v = x(g, n.fleet[g.b].color, !1, g.b, !!n.fleet[g.b].kit, !1);
+    let v = x(g, n.fleet[g.b].color, !1, g.b, !!n.fleet[g.b].kit, !1, lookOf(n.fleet[g.b]));
     (v.update(0, g, !0), yard.set(g.b, { v, look: look(g) }));
     return v.anchor;
   }
@@ -6334,7 +6501,7 @@ function makeRenderer(n, t) {
     let duel = D === me && !inMenu ? armOf() : null;
     if (duel?.halay) return void ((F.fought = !0), h.act({ pose: "halay", time: t, tilt: duel.t / 66 }));
     let hands = inMenu || !robs.length ? "" : handsOf(D, robs);
-    if (inMenu || (!f && !D.dance && !duel && !hands && F.blade < 0.02)) return void (F.fought && (h.act({}), (F.fought = !1)));
+    if (inMenu || (!f && !D.dance && !D.sit && !duel && !hands && F.blade < 0.02)) return void (F.fought && (h.act({}), (F.fought = !1)));
     F.fought = !0;
     f ||= { calm: 999, mt: 0, g: 0, down: 0, hit: 0 };
     F.stance = (F.stance || 0) + ((f.calm < 240 && !f.down ? 1 : 0) - (F.stance || 0)) * e;
@@ -6353,7 +6520,7 @@ function makeRenderer(n, t) {
       give: F.give,
       blade: f.down ? 0 : F.blade,
       time: t,
-      pose: duel ? "kol" : D.dance && !f.mt && !f.down ? "zeybek" : hands || undefined,
+      pose: duel ? "kol" : D.sit && !f.down ? "otur" : D.dance && !f.mt && !f.down ? "zeybek" : hands || undefined,
       tilt: duel?.p,
     });
     if (F.gun > 0.01 && !f.down && !f.mt && !f.hit && F.give < 0.3) {
@@ -6427,7 +6594,7 @@ function makeRenderer(n, t) {
     }
     for (let gt of [...k, { x: K, z: Z, goal: !0 }])
       ((l.fillStyle = gt.goal ? "#ffcc32" : gt.foe ? "#ff3b30" : "#4bfff5"), l.beginPath(), l.arc(gt.x, gt.z, 7, 0, Math.PI * 2), l.fill());
-    for (let [gt, F, O, it] of [...(L.z > 280 ? FAR_MARKS : MAP_MARKS), ...lifeMarks(L)])
+    for (let [gt, F, O, it] of [...(L.z > 280 ? FAR_MARKS : MAP_MARKS), ...TUNE_MARKS, ...lifeMarks(L)])
       (l.save(), l.translate(gt, F), l.rotate(M), (l.fillStyle = it), l.beginPath(), l.arc(0, 0, 10, 0, 7), l.fill(), (l.fillStyle = "white"), (l.font = "bold 14px sans-serif"), (l.textAlign = "center"), l.fillText(O, 0, 5), l.restore());
     // karakol
     (l.save(), l.translate(STATION.x + 3, STATION.z - 2), l.rotate(M), (l.fillStyle = "#1b3c8c"), l.fillRect(-9, -9, 18, 18));
@@ -7530,7 +7697,7 @@ function safePeer(q) {
       x: f(d.x, 220),
       z: f(d.z, FAR_END + 30),
       a: f(d.a, 1e4),
-      v: f(d.v, 60),
+      v: f(d.v, 80),
       ride: d.ride === !0,
       b: g(d.b, VEHICLES.length - 1),
       job: g(d.job, PLACES.length - 1),
@@ -7542,6 +7709,9 @@ function safePeer(q) {
       fare: g(d.fare, 999),
       style: g(d.style, 15),
       dance: d.dance === !0,
+      sit: g(d.sit, SEATS.length),
+      mod: readLook(d.mod),
+      nos: d.nos === 1 ? 1 : 0,
       helmet: d.helmet === !0,
       kit: d.kit === !0,
       braking: d.braking === !0,
@@ -7646,6 +7816,7 @@ function sendState(h) {
     "gun",
     "sh",
     "dance",
+    "sit",
     "kp",
     "seat",
   ])
@@ -7658,7 +7829,8 @@ function sendState(h) {
   s.name = prefs.name;
   prefs.best?.some((v) => v) && (s.rb = prefs.best);
   let g = ownRide(me);
-  g && ((s.color = g.color), (s.kit = !!g.kit));
+  g && ((s.color = g.color), (s.kit = !!g.kit), lookOf(g) && (s.mod = lookOf(g)));
+  me.ride && me.nos > 0 && (s.nos = 1);
   let o = JSON.stringify({ s, d: delays.gap && peers.length ? 0 : [...delays.c, ...delays.w].map((v, i) => v % turnOf(i)), h }, (k, v) =>
     typeof v == "number" ? Math.round(v * 1e3) / 1e3 : v,
   );
@@ -7802,18 +7974,22 @@ function doAct(n) {
     e !== roomAt(me.x, me.z) &&
       (resetInput(), (camYaw = n === "leave" ? (doorYaw ?? me.a) : me.a), (camPitch = rideLook = 0), n === "enter" ? keeperGreets() : sound?.voices.hush("s")));
 }
-/** Aracın yandan fotoğrafı; hepsi tek dosyada, dört sütun üç satır (aracfoto.cjs çeker). */
+/** Aracın yandan fotoğrafı; hepsi tek dosyada, dört sütun dört satır (aracfoto.cjs çeker). */
 function ridePhoto(i) {
   let q = document.createElement("i");
   q.className = "ridephoto";
-  q.style.backgroundPosition = ((i % 4) * 100) / 3 + "% " + Math.floor(i / 4) * 50 + "%";
+  q.style.backgroundPosition = ((i % 4) * 100) / 3 + "% " + (Math.floor(i / 4) * 100) / 3 + "%";
+  return q;
+}
+function small(text) {
+  let q = document.createElement("small");
+  q.textContent = text;
   return q;
 }
 function shopSheet(n) {
-  let { btn: t, p: e, row: i } = openSheet(PLACES[n][0] + " · " + purse()),
+  let { btn: t, p: e, row: i } = openSheet((distTo(me, n) < 9 || roomAt(me.x, me.z) >= 0 ? PLACES[n][0] : BRANCHES.find((q) => branchNear(me) === q.of && Math.hypot(q.x - me.x, q.z - me.z) < 6)?.name || PLACES[n][0]) + " · " + purse()),
     r = ownRide(me);
-  if (
-    (canTakeJob(me) && roomAt(me.x, me.z) === n && t("Paket al", () => doAct("job"), "primary"),
+  (canTakeJob(me) && roomAt(me.x, me.z) === n && t("Paket al", () => doAct("job"), "primary"),
     n === 3 &&
       VEHICLES.forEach((s, o) =>
         {
@@ -7828,33 +8004,30 @@ function shopSheet(n) {
           note.textContent = Math.round(s.max * 3.6) + " km/sa · " + (s.note || ["Hafif scooter, sakin sürüş", "Kurye motoru, her işe gelir", "Kapalı araba, yağmurda ıslanmazsın"][o]);
         },
       ),
-    n === 1 && t("Tost ve ayran · " + fair(me, 1, 20) + " ₺ · can ve tokluk dolar", () => doAct("eat")),
-    n === 2)
-  ) {
-    let s = t("", () => showPoster("resim/garaj.webp", "Usta Garaj"), "poster");
-    if (
-      ((s.ariaLabel = "Garaj fotoğrafını büyüt"),
-      (s.style.backgroundImage = "url(resim/garaj.webp)"),
-      inGarage(me.x, me.z) || e("Atölyeye mavi tentenin altından yürüyerek girebilirsin."),
-      e(VEHICLES[me.b].name),
-      r)
-    ) {
-      e("Boya seç · 50 ₺");
-      let o = i();
-      (PAINTS.forEach((a, l) => {
-        let c = t("", () => doAct("color" + l), "swatch" + (a === r.color ? " on" : ""), o);
-        ((c.style.background = a), (c.ariaLabel = ["Kırmızı", "Krem", "Turkuaz", "Sarı", "Siyah"][l]));
-      }),
-        r.kit
-          ? e("Performans kiti takılı")
-          : t(
-              "Motor kiti · " +
-                (kitTop(me.b) === 1
-                  ? "%30 daha güçlü hızlanma"
-                  : Math.round(topSpeed(me) * 3.6) + " → " + Math.round(topSpeed(me) * 3.6 * kitTop(me.b)) + " km/sa") +
-                " · 200 ₺",
-              () => doAct("kit"),
-            ));
+    n === 1 && t("Tost ve ayran · " + fair(me, 1, 20) + " ₺ · can ve tokluk dolar", () => doAct("eat")));
+  if (n === 2) {
+    if (distTo(me, 2) < 9) {
+      let s = t("", () => showPoster("resim/garaj.webp", "Usta Garaj"), "poster");
+      ((s.ariaLabel = "Garaj fotoğrafını büyüt"), (s.style.backgroundImage = "url(resim/garaj.webp)"));
+      inGarage(me.x, me.z) || e("Atölyeye mavi tentenin altından yürüyerek girebilirsin.");
+    }
+    if ((e(VEHICLES[me.b].name + " · " + Math.round(topSpeed(me) * 3.6) + " km/sa"), r)) {
+      for (let [k, [name, what, steps]] of Object.entries(PARTS)) {
+        let at = partOf(r, k),
+          next = steps[at];
+        next ? t(name + (steps.length > 1 ? " · " + next[0] : "") + " · " + next[1] + " ₺", () => doAct("tak" + k)).append(small(what + (at ? " · şimdi " + steps[at - 1][0].toLocaleLowerCase("tr") : ""))) : e(name + (steps.length > 1 ? " · " + steps[at - 1][0] : "") + " takılı");
+      }
+      let swatches = (title, list, names, now, act) => {
+        e(title);
+        let o = i();
+        list.forEach((a, l) => {
+          let c = t(a ? "" : "✕", () => doAct(act + l), "swatch" + (now === l ? " on" : ""), o);
+          (a && (c.style.background = a), (c.ariaLabel = names[l]));
+        });
+      };
+      swatches("Boya · " + COSTS.boya + " ₺", PAINTS, PAINT_NAMES, PAINTS.indexOf(r.color), "color");
+      swatches("Jant · " + COSTS.jant + " ₺ · ✕ fabrika çıkışı", RIMS, RIM_NAMES, +r.ja || 0, "jant");
+      swatches("Alt neon · " + COSTS.neon + " ₺ · ✕ söker", NEONS, NEON_NAMES, +r.ne || 0, "neon");
     } else e("Modifiye için Ada Motor’dan araç satın al.");
     Object.keys(me.fleet).forEach((o) => t(VEHICLES[o].name + " seç", () => doAct("use" + o)));
   }
@@ -7998,7 +8171,7 @@ function mapSheet() {
     // Ege Kurye’nin yazısı solda durur, sağında butiğin işareti var
     PLACES.forEach(([t, x, z], k) => k < 9 && (dot(x, z, 4.4, "#26363c", "", "#ffce32"), label(x, z + (k ? 3 : 6), t, x < 0 || !k ? -1 : 1)));
     kubraFor(me) && dot(kubraFor(me).x, kubraFor(me).z, 4.5, "#ff6fae");
-    for (let [x, z, t, hue] of [...MAP_MARKS, ...FAR_MARKS, ...LAND_MARKS, ...lifeMarks(me)]) dot(x, z, 7, hue, t);
+    for (let [x, z, t, hue] of [...MAP_MARKS, ...FAR_MARKS, ...LAND_MARKS, ...TUNE_MARKS, ...lifeMarks(me)]) dot(x, z, 7, hue, t);
     for (let q of [...STOPS, ...FAR_STOPS, ...COUNTRY_STOPS]) label(q.x, zm(q.z) + (q.name === "Karşı Çarşı" || q.name === "Pınarköy" ? -11 : 17), q.name);
     (dot(PLACES[POLICE][1], PLACES[POLICE][2], 6, "#1b3c8c", "★"), label(STATION.x + 3, STATION.z - 10, "Karakol"));
     dot(q.x, q.z, 6, "#ffcc32", "", "#4a3300");
@@ -8061,7 +8234,7 @@ function navSheet() {
 function motorsSheet(n = me.fleet[me.b] ? me.b : 1) {
   let { btn: t, p: e, row: i } = openSheet("Motorlarım"),
     r = i();
-  for (let s of [11, 1, 0, 3, 4, 5, 6, 7, 9, 10, 2, 8]) {
+  for (let s of [11, 15, 14, 13, 10, 9, 7, 5, 4, 6, 1, 3, 0, 8, 2]) {
     if (s !== 1 && !me.fleet[s]) continue;
     t(VEHICLES[s].name, () => motorsSheet(s), n === s ? "primary" : "", r).setAttribute(
       "aria-pressed",
@@ -8425,14 +8598,14 @@ function sleepSheet() {
 /** Evin garajı: seçilen araç bakımlı olarak kapının önüne gelir. */
 function garageSheet() {
   let { btn: t, p } = openSheet("Garajın");
-  p("Seçtiğin araç kapının önüne gelir, bakımı da yapılır.");
+  p("Seçtiğin araç kapının önüne gelir.");
   for (let b of [...new Set([...Object.keys(me.fleet).map(Number), 1])]) {
     let card = t("", () => doAct("evAl" + b), "ridecard"),
       text = document.createElement("span"),
       name = document.createElement("b"),
       note = document.createElement("small");
     name.textContent = VEHICLES[b].name;
-    note.textContent = (me.b === b && me.park ? "Şu an kullandığın" : "Garajda") + (me.fleet[b]?.kit ? " · performans kitli" : "");
+    note.textContent = (me.b === b && me.park ? "Şu an kullandığın" : "Garajda") + (me.fleet[b]?.kit ? " · motoru güçlü" : "") + (me.fleet[b]?.ni ? " · nitrolu" : "");
     (text.append(name, note), card.append(ridePhoto(b), text));
   }
 }
@@ -8758,22 +8931,26 @@ function updateHud() {
   else if (inGarage(me.x, me.z)) ((i = "Usta Garaj"), (interactFn = () => shopSheet(2)));
   else if (me.job && distTo(me, me.job) < 9) ((i = "Teslim et"), (interactFn = () => doAct("finish")));
   else {
-    let r = !guestIn() && !me.taksi && [1, 2, 3].find((s) => distTo(me, s) < 9); // emanet arabayla dükkâna uğranmaz
-    r && ((i = PLACES[r][0]), (interactFn = () => shopSheet(r)));
+    let r = !guestIn() && !me.taksi && ([1, 2, 3].find((s) => distTo(me, s) < 9) ?? (branchNear(me) > 0 ? branchNear(me) : 0)); // emanet arabayla dükkâna uğranmaz
+    r && ((i = distTo(me, r) < 9 ? PLACES[r][0] : r === 2 ? "Modifiye" : "Motor Galerisi"), (interactFn = () => shopSheet(r)));
     let q = ACTS[nearStop(me)];
     if (q && !r) ((i = me.dance ? "Oyunu bırak" : q.label), (interactFn = () => stopAct(q)));
   }
   // sohbet: dükkânda sahibiyle, sokakta tayfayla; asıl düğme boşsa oraya, değilse yanına konur
+  let side0 = q?.side;
   let talk = q?.side || work || busy || race || me.seat || helpless(me) ? null : talkNear(t, hall);
   if (talk && !i) (([i, interactFn] = talk), (talk = null), t >= 0 && (i = "Konuş"));
   if (me.ride && Math.abs(me.v) < 2 && !i && !race && !me.kp?.wait && !me.mate && !me.taksi) {
     if (me.kp?.on) Math.abs(me.v) < 0.6 && ((i = "Kübra insin"), (interactFn = () => doAct("kubra")));
     else if (kubraNear(me)) ((i = "Kübra’yı bindir"), (interactFn = () => doAct("kubra")));
   }
+  if (me.ride && !race?.count && !side0 && partOf(ownRide(me), "ni")) side0 = [me.nos > 0 ? "NİTRO!" : me.nos ? "Doluyor " + Math.ceil(-me.nos / 60) : "NİTRO", "nitro"];
+  if (me.sit) ((i = "Kalk"), (interactFn = () => doAct("otur")), (talk = null));
+  else if (!me.ride && !race && !busy && t < 0 && !me.pistol && !helpless(me) && seatAt(me, peers) >= 0) i ? talk || (side0 ??= ["Otur", "otur"]) : ((i = "Otur"), (interactFn = () => doAct("otur")));
   if (helpless(me)) i = "";
   if (aloft) ((i = "Dolaptan in"), (interactFn = () => stepDown("Bir tur daha ister misin?")));
   ((ui("interact").hidden = !i), (ui("interact").textContent = i));
-  let side = q?.side;
+  let side = side0;
   if (talk) side = talk;
   ui("extra").hidden = !side;
   ui("extra").classList.toggle("soft", !!talk);
@@ -9388,6 +9565,9 @@ function helpSheet() {
     "Giderken inmek · Araç giderken İn’e basarsan yola atlarsın: aracın hızıyla yuvarlanırsın, canın pek az gider; motorun yan yatıp kayar.",
     "Trafik · Arabalar ışığa ve yayaya uyar. Önünü kesersen korna çalar. Hızla çarptığın kişi ölebilir. Direk ve ağaçların içinden geçersin.",
     "Yarış · Telefon → Yarış. Her parkurda üç madalya; en iyi turun hayalet olarak yanında gider.",
+    "Oturmak · Sandalye, bank ve taburelerin yanında “Otur”a bas; can yavaşça dolar. Yürüyünce ya da “Kalk”a basınca kalkarsın.",
+    "Yarış motorları · Akrep 900 (200 km/sa), Bora RR (212) ve Fırtına GP (225) dükkânda.",
+    "Modifiye · Sanayi’den başka yerlerde de modifiyeciler var, haritada görünürler. Motor, fren, lastik, turbo, egzoz, renk, jant, alttan ışık ve nitro takılır. Nitro takılıysa sürerken düğmesi çıkar.",
     "Navigasyon · Hedef kutusuna dokun: yer seç ya da haritadan istediğin noktayı işaretle. Yol çizgisi yalnız sen açınca görünür, sapınca hemen yeni yol çizer, varınca kapanır. Çevrim içinde arkadaşının adına basarsan bulunduğu yere götürür.",
     "Yeni yerler · Hastanede iyileş, benzinlikte aracını yıkat, pazardan meyve al, lunaparkta dönme dolaba bin, düğünde halaya katıl, okul bahçesinde top oyna, sahile in. Haritaya dokununca hepsini görürsün.",
     "Cami · Merkez Camii’nin kapısındaki halkadan içeri gir, Namaz kıl’a bas. Vakit oyundaki saate göredir; rekâtlar sırasıyla kılınır, bitince nafileyle sürer. Namazı bitir’e basınca selam verip kalkarsın. İçeride ayakkabı çıkar, silah ve kavga olmaz; peşinde polis varken girilmez.",
