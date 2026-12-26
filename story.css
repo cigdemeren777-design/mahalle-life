@@ -1,0 +1,90 @@
+/* Hikâye: konuşma sahnesi */
+body.staged #hud{visibility:hidden!important}
+body.staged #bubbles,body.staged #toast{display:none!important}
+#stage{position:fixed;inset:0;z-index:5;touch-action:none;cursor:pointer}
+#stage[hidden]{display:none}
+#stage .bar{position:absolute;left:0;right:0;height:max(5.5vh,18px);background:#06090c;pointer-events:none;animation:bar .35s}
+#stage .bar.top{top:0}#stage .bar.low{bottom:0}
+@keyframes bar{0%{height:0}}
+#stage .box{position:absolute;left:50%;bottom:calc(max(5.5vh,18px) + max(10px,env(safe-area-inset-bottom)));transform:translate(-50%);width:min(88vw,620px);display:grid;gap:6px;padding:12px 18px 11px;border-radius:16px;background:#0d151bdb;border:1px solid #ffffff2b;box-shadow:0 8px 30px #0007;box-sizing:border-box}
+#stage .name{justify-self:start;margin-top:-25px;padding:4px 13px 5px;border-radius:9px;font:800 14px/1.2 Barlow,system-ui,sans-serif;color:#fff;background:#2b5d6b}
+#stage .name.k{background:#b3305f}#stage .name.b{background:#ffca39;color:#17130a}#stage .name.p{background:#8a4a1c}#stage .name.m{background:#13645d}
+#stage .text{margin:0;font:600 18px/1.36 Barlow,system-ui,sans-serif;color:#fff;animation:word .22s}
+#stage .text:empty{display:none}
+@keyframes word{0%{opacity:0;translate:0 5px}}
+#stage .more{justify-self:end;font:600 11.5px/1 Barlow,system-ui,sans-serif;color:#ffffff80}
+#stage .more[hidden]{display:none}
+#stage .asks{display:grid;gap:8px}
+#stage .asks:empty{display:none}
+#stage .asks button{min-height:44px;height:auto;padding:9px 15px;justify-content:flex-start;text-align:left;white-space:normal;font:700 16px/1.25 Barlow,system-ui,sans-serif;border-radius:12px;background:#1f2c35;border:1px solid #ffffff38;color:#fff}
+#stage .asks button:active,#stage .asks button:focus-visible{background:#ffca39;color:#17130a}
+@media(hover:hover){#stage .asks button:hover{background:#ffca39;color:#17130a}}
+#stage .name.d{background:#5b4a3c}#stage .name.v{background:#b9720c}#stage .name.t{background:#2f6b46}#stage .name.s{background:#9a3f1f}#stage .name.n{background:#59636d}#stage .name.a,#stage .name.z{background:#27517b}#stage .name.r{background:#9a3f1f}
+#stage .duel{position:absolute;left:50%;bottom:calc(max(5.5vh,18px) + max(14px,env(safe-area-inset-bottom)));transform:translate(-50%);width:min(84vw,440px);display:grid;justify-items:center;gap:10px;user-select:none;-webkit-user-select:none}
+#stage .duel[hidden],#stage .box[hidden]{display:none}
+#stage .duel b{font:800 17px/1 Barlow,system-ui,sans-serif;color:#fff;text-shadow:0 1px 6px #000}
+#stage .beam{position:relative;width:100%;height:20px;border-radius:12px;background:linear-gradient(90deg,#c9302c,#5d2a2a 40%,#2c4a3b 60%,#2fae62);border:2px solid #0009;box-shadow:0 2px 12px #0008}
+#stage .beam:after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:#fff8}
+#stage .beam i{position:absolute;top:50%;width:26px;height:34px;margin:-17px 0 0 -13px;border-radius:9px;background:#ffca39;border:2px solid #17130a;box-shadow:0 2px 8px #000a}
+#stage .halay .beam{background:linear-gradient(90deg,#2a2320,#5d3a2a 20%,#2fae62 28% 72%,#5d3a2a 80%,#2a2320)}
+#stage .halay b{max-width:84vw;text-align:center;line-height:1.25}
+#stage .push{width:min(62vw,250px);height:78px;border-radius:22px;background:#ffca39;color:#17130a;font:italic 900 30px/1 "Barlow Condensed",Barlow,sans-serif;letter-spacing:2px;border:0;box-shadow:0 7px 0 #a87a10,0 14px 28px #0008;touch-action:none}
+#stage .push.hit{animation:push .12s}
+#stage .duel.bad .push{background:#ff7a5c;box-shadow:0 7px 0 #a33c22,0 14px 28px #0008}#stage .duel.good .push{background:#5fdc8e;box-shadow:0 7px 0 #23804a,0 14px 28px #0008}
+@keyframes push{40%{transform:translateY(6px)}}
+@media(max-height:480px){#stage .push{height:58px;font-size:25px}#stage .duel{gap:7px}}
+#stage .skip{position:absolute;right:max(14px,env(safe-area-inset-right));top:calc(max(5.5vh,18px) + max(8px,env(safe-area-inset-top)));height:36px;min-width:0;padding:0 14px;font:700 13px/1 Barlow,system-ui,sans-serif;border-radius:18px;background:#0d151bb8;border:1px solid #ffffff33;color:#fff}
+#stage .skip[hidden]{display:none}
+#stage .item{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%) rotate(-1.5deg);margin:0;width:min(56vw,300px);padding:14px 14px 9px;border-radius:14px;background:#2c3a42f2;border:1px solid #ffffff3d;box-shadow:0 14px 40px #000a;pointer-events:none;animation:item .35s cubic-bezier(.2,1.4,.5,1)}
+#stage .item[hidden]{display:none}
+#stage .item svg{display:block;width:100%;height:auto;stroke:none;stroke-width:1}
+#stage .item figcaption{text-align:center;font:700 13px/1.6 Barlow,system-ui,sans-serif;color:#dfe7ea}
+@keyframes item{0%{scale:.6;opacity:0}}
+@media(max-height:480px){
+#stage .box{width:min(74vw,600px);padding:9px 16px 8px;gap:4px;bottom:calc(max(5.5vh,18px) + 6px)}
+#stage .name{margin-top:-20px}
+#stage .text{font-size:16.5px}
+#stage .asks{grid-auto-flow:column;grid-auto-columns:1fr}
+#stage .asks button{min-height:50px;font-size:14.5px;padding:7px 11px}
+#stage .item{width:min(30vw,220px);top:37%;left:24%}
+}
+@media(orientation:portrait){#stage .item{top:64%;width:min(60vw,270px)}#stage:has(.asks button) .item{top:52%}}
+
+/* Bölüm yazısı */
+#chapter:not([hidden]){position:fixed;left:50%;top:31%;transform:translate(-50%,-50%);z-index:4;display:grid;justify-items:center;gap:4px;text-align:center;pointer-events:none;color:#fff;width:92vw;padding:26px 0;background:radial-gradient(closest-side,#0009,#0005 55%,#0000)}
+#chapter small{font:800 15px/1 Barlow,system-ui,sans-serif;letter-spacing:5px;color:#ffca39;text-shadow:0 1px 2px #000,0 0 9px #000}
+#chapter strong{font:italic 900 clamp(38px,9vw,74px)/1 "Barlow Condensed",sans-serif;text-shadow:0 4px 0 #7d1423,0 8px 26px #000b}
+#chapter span{font:700 16px/1.3 Barlow,system-ui,sans-serif;text-shadow:0 1px 6px #000}
+#chapter.on{animation:chapter 4.5s forwards}
+#chapter.on.end{animation-duration:8.5s}
+@keyframes chapter{0%{opacity:0;scale:1.12}10%{opacity:1;scale:1}82%{opacity:1}100%{opacity:0;scale:.97}}
+
+/* Gelen mesaj: küçük, kendiliğinden kapanır */
+#ping:not([hidden]){position:fixed;right:var(--edge);top:calc(var(--v) + 62px);z-index:3;display:grid;gap:1px;width:min(62vw,268px);height:auto;padding:8px 13px 9px;border-radius:14px;background:#13212ae8;border:1px solid #ffca3980;color:#fff;text-align:left;white-space:normal;animation:ping .3s cubic-bezier(.2,1.3,.5,1)}
+#ping b{font:800 13px/1.3 Barlow,system-ui,sans-serif;color:#ffca39}
+#ping span{font:500 13px/1.3 Barlow,system-ui,sans-serif;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@keyframes ping{0%{opacity:0;translate:30px 0}}
+/* Telefon dik tutulurken aranma yazısının üstüne binmesin */
+@media(max-width:700px) and (orientation:portrait){body:has(#law:not([hidden])) #ping:not([hidden]){top:calc(var(--v) + 166px);width:min(52vw,204px)}
+body:has(#law:not([hidden])):has(#speed:not([hidden])) #ping:not([hidden]){top:calc(var(--v) + 246px)}}
+body.staged #ping,body:has(#menu:not([hidden])) #ping,body:has(#menu:not([hidden])) #chapter{display:none}
+#phone{position:relative}
+#phone[data-new]:after{content:attr(data-new);position:absolute;right:-3px;top:-3px;min-width:19px;height:19px;padding:0 4px;box-sizing:border-box;border-radius:10px;background:#e23b3b;color:#fff;font:800 12px/19px Barlow,system-ui,sans-serif;text-align:center}
+#nav.tale{border-color:#ff8fb0;color:#ffd3e0}
+
+/* Telefonda mesajlar ve hikâye sayfası */
+#sheet .talk{display:flex;flex-direction:column;gap:8px}
+#sheet .talk p{max-width:84%;padding:9px 13px;border-radius:15px 15px 15px 5px;background:#26343e;color:#fff;align-self:flex-start}
+#sheet .talk p.me{align-self:flex-end;background:#ffca39;color:#17130a;border-radius:15px 15px 5px 15px}
+#sheet .trust{display:block;height:9px;border-radius:6px;background:#0c1318;border:1px solid #ffffff2b;overflow:hidden}
+#sheet .trust i{display:block;height:100%;background:linear-gradient(90deg,#b3305f,#ff8fb0)}
+#taleLine{display:block;margin:-2px 2px 0;font:600 13px/1.3 Barlow,system-ui,sans-serif;color:#ffd3e0;text-shadow:0 1px 5px #000b}
+#taleLine[hidden]{display:none}
+
+/* Gece defteri alırken: ne kadar fark edildin? */
+#watch:not([hidden]){position:absolute;left:50%;top:calc(var(--v) + 58px);transform:translate(-50%);display:flex;align-items:center;gap:7px;padding:5px 11px 5px 8px;border-radius:15px;background:#0d151bc9;border:1px solid #ffffff30;pointer-events:none}
+#watch svg{width:20px;height:20px;color:#fff}
+#watch i{position:relative;display:block;width:74px;height:7px;border-radius:5px;background:#ffffff2b;overflow:hidden}
+#watch i:before{content:"";position:absolute;inset:0;background:#ffca39;transform-origin:left;transform:scaleX(var(--sus,0))}
+#watch.hot i:before{background:#ff4b3a}
+#watch.eye{border-color:#ff4b3a}#watch.eye svg{color:#ff6a58}

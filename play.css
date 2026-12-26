@@ -1,0 +1,169 @@
+/* Tarayıcının kendi yakınlaştırması ve kaydırması oyunda kapalı. */
+html,body{touch-action:none;overscroll-behavior:none;-webkit-text-size-adjust:100%;-webkit-touch-callout:none}
+body{position:fixed;inset:0;width:100%;height:100%}
+#scene,#hud,#hud *,#menu,#menu *{touch-action:none}
+
+/* Çubuk parmağın altına gelir; hareket ederken biraz öne çıkar. */
+#pad{will-change:translate}
+#pad.on{background:#091a2785;border-color:#ffca39cc}
+#pad.on span{background:#ffe08acc}
+#run.active{background:#eca822d6!important}
+
+/* --- Sokak: kavga düğmeleri --- */
+#moves:not([hidden]){position:absolute;right:calc(var(--edge) + 82px);bottom:var(--bottom);display:flex;flex-direction:row-reverse;align-items:flex-end;gap:9px;grid-template-columns:none}
+#moves button{width:58px;height:58px;border-radius:50%;padding:0;border:2px solid #fff8;background:#161c26b8;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#moves button[hidden]{display:none}
+#moves button svg{width:58%;height:58%}
+#moves button[data-m=vur]{width:70px;height:70px;background:#a8342cc4;border-color:#ffc9b8}
+#moves button[data-m=tekme]{background:#8a4a1cba}
+#moves button[data-m=gard]{background:#23568fba}
+#moves button[data-m=siyir]{background:#4a3f86ba}
+#moves button[data-m=selam]{background:#126957c4}
+#moves button.active,#moves button:active{transform:scale(.9);background:#f0b32ddd;color:#1a1410}
+#horn{right:calc(var(--edge) + 6px);bottom:calc(var(--bottom) + 101px)!important;width:52px!important;height:52px!important}
+/* Tek teker tuşu sağda, frenin üstünde */
+#lift:not(.placed){left:auto;right:calc(var(--edge) + 88px);bottom:calc(var(--bottom) + 84px)}
+#hud:has(#horn:not([hidden])) #actions{bottom:calc(var(--bottom) + 164px)}
+@media(max-width:700px) and (orientation:portrait){
+#moves:not([hidden]){width:140px;flex-wrap:wrap-reverse;right:calc(var(--edge) + 68px);justify-content:flex-start}
+#moves button{width:56px;height:56px}
+#moves button[data-m=vur]{width:66px;height:66px}
+#hud:has(#moves button:is([data-m=selam],[data-m=tekme]):not([hidden])) #actions{bottom:calc(var(--bottom) + 142px)}
+#hud.fight #actions{bottom:calc(var(--bottom) + 208px)!important}
+}
+
+/* Can ve aranma */
+#life:not([hidden]){position:absolute;left:50%;top:max(10px,env(safe-area-inset-top));transform:translate(-50%);display:flex;align-items:center;gap:7px;color:#ff6a5c;filter:drop-shadow(0 1px 3px #000a)}
+#life i{display:flex}#life svg{width:19px;height:19px}
+#life span{width:min(34vw,170px);height:9px;border-radius:6px;background:#1a1114c9;border:1px solid #ffffff59;overflow:hidden;position:relative}
+#life span:after{content:"";position:absolute;inset:0;transform-origin:left;transform:scaleX(var(--fill,1));background:linear-gradient(#ff8a6e,#d9352c);transition:transform .18s}
+#life.low i{animation:beat .7s infinite}
+@keyframes beat{40%{transform:scale(1.35)}}
+#law:not([hidden]){position:absolute;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 24px);transform:translate(-50%);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 9px;padding:4px 12px 5px;max-width:min(330px,60vw);border-radius:13px;background:#0d1730d9;border:1px solid #6f93e8a8;white-space:nowrap;text-align:center}
+#law div{display:flex;gap:5px}
+#law i{display:flex;color:#ffffff38}#law i svg{width:20px;height:20px;stroke-width:1.2}
+#law i.on{color:#ffcf3d;animation:siren 1s infinite steps(2)}
+@keyframes siren{50%{color:#7fb0ff}}
+#law small{font:600 13px/1.2 Barlow,system-ui,sans-serif;color:#eef3ff}
+#law b{flex:0 0 100%;height:5px;border-radius:4px;background:#fff3;overflow:hidden;position:relative}
+#law b[hidden]{display:none}#law b:after{content:"";position:absolute;inset:0;background:#7fe0a0;transform-origin:left;transform:scaleX(var(--fill,0))}
+#law.danger{border-color:#ff6a5c;background:#4a1016e0}#law.danger b:after{background:#ff6a5c}
+@media(max-width:700px) and (orientation:portrait){#mapBtn{width:104px}
+#hud #cash{margin-top:4px}
+#nav{top:calc(var(--v) + 142px)}
+#speed{top:calc(var(--v) + 56px)}
+#life:not([hidden]){top:calc(var(--v) + 54px);left:auto;right:16px;transform:none}
+#law:not([hidden]){top:calc(var(--v) + 80px);left:auto;right:16px;transform:none;max-width:210px}
+#hud:has(#speed:not([hidden])) #life{top:calc(var(--v) + 136px)}
+#hud:has(#speed:not([hidden])) #law{top:calc(var(--v) + 160px)}
+}
+
+/* Darbe alınca ekran kenarı kızarır */
+#hurt{position:absolute;inset:0;opacity:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 48%,#b3101a99 100%)}
+#hurt.on{animation:hurt .5s ease-out}
+#hurt.on.kan{animation:hurt 1.3s ease-out;background:radial-gradient(circle at 5% 88%,#7d0a0ff2 0 1.7%,#7d0a0f00 3.1%),radial-gradient(circle at 11% 95%,#8c0d12e8 0 3.2%,#8c0d1200 5.2%),radial-gradient(circle at 2% 74%,#7d0a0fd9 0 .9%,#7d0a0f00 1.7%),radial-gradient(circle at 96% 9%,#8c0d12e8 0 2.6%,#8c0d1200 4.4%),radial-gradient(circle at 89% 3%,#7d0a0fe0 0 1.3%,#7d0a0f00 2.3%),radial-gradient(circle at 98% 23%,#7d0a0fd0 0 .8%,#7d0a0f00 1.5%),radial-gradient(ellipse at center,transparent 48%,#b3101a99 100%)}
+#hurt.low{opacity:.42}
+@keyframes hurt{0%{opacity:1}100%{opacity:0}}
+
+/* Gözaltı ekranı */
+#busted:not([hidden]){position:fixed;inset:0;z-index:7;display:grid;place-content:center;justify-items:center;gap:8px;background:#05070d;color:#fff;opacity:0}
+#busted.on{animation:busted 3.2s forwards}
+#busted strong{font:italic 900 clamp(38px,10vw,82px)/1 "Barlow Condensed",sans-serif;color:#7fb0ff;letter-spacing:1px}
+#busted span{font-size:16px;color:#dfe6f7}
+@keyframes busted{0%{opacity:0}22%{opacity:1}76%{opacity:1}100%{opacity:0}}
+
+/* --- Başların üstündeki sözler --- */
+#bubbles{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+.tag{position:absolute;left:0;top:0;width:0;height:0;will-change:transform}
+.tag[hidden]{display:none}
+.tag>div{position:absolute;left:0;bottom:0;transform:translate(-50%)}
+.say{background:#fffaf0;color:#241d22;border-radius:14px;padding:7px 12px 8px;font:700 14px/1.22 Barlow,system-ui,sans-serif;width:max-content;max-width:190px;text-align:center;box-shadow:0 2px 9px #0006;margin-bottom:9px;animation:pop .22s cubic-bezier(.2,1.6,.5,1)}
+.say:after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-7px;border:7px solid transparent;border-top:9px solid #fffaf0;border-bottom:0}
+@keyframes pop{0%{scale:.4;opacity:0}100%{scale:1;opacity:1}}
+.say.kizgin{background:#d5281f;color:#fff;font-weight:800;border-radius:9px;outline:2px solid #ffd9cf;animation:pop .2s cubic-bezier(.2,1.6,.5,1),shake .13s 5}
+.say.kizgin:after{border-top-color:#d5281f}
+.say.kizgin:before{content:"";position:absolute;right:-9px;top:-11px;width:22px;height:22px;background:radial-gradient(circle at 0 0,transparent 6px,#ff3b2f 6px 9px,transparent 9px),radial-gradient(circle at 100% 0,transparent 6px,#ff3b2f 6px 9px,transparent 9px),radial-gradient(circle at 0 100%,transparent 6px,#ff3b2f 6px 9px,transparent 9px),radial-gradient(circle at 100% 100%,transparent 6px,#ff3b2f 6px 9px,transparent 9px);filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)}
+@keyframes shake{25%{translate:-3px 1px}75%{translate:3px -1px}}
+.say.korku{background:#dcecff;color:#1c3350;font-style:italic}.say.korku:after{border-top-color:#dcecff}
+.say.polis{background:#16336f;color:#fff;outline:1px solid #8fb4ff}.say.polis:after{border-top-color:#16336f}
+.say.alay{background:#ffd34d;color:#2a1c05}.say.alay:after{border-top-color:#ffd34d}
+.bar{display:grid;justify-items:center;gap:2px}
+.bar[hidden],.bar i[hidden]{display:none}
+.bar small{font:800 10px/1.3 Barlow,system-ui,sans-serif;letter-spacing:.6px;color:#fff;background:#0f1a33cc;border-radius:5px;padding:1px 6px}
+.bar small:empty{display:none}
+.bar.z small{background:#2f77b8}.bar.p small{background:#16336f;outline:1px solid #8fb4ff}
+.bar.k small{background:#b3305f}
+.bar i{width:54px;height:6px;border-radius:4px;background:#170e10b8;border:1px solid #0008;overflow:hidden}
+.bar b{display:block;height:100%;background:linear-gradient(#ff9a5c,#dc3a28);transform-origin:left}
+.tag:has(.say:not([hidden])) .bar{display:none}
+
+/* Yarış: süre ve geri sayım */
+#race:not([hidden]){position:fixed;left:50%;top:max(10px,env(safe-area-inset-top));transform:translate(-50%);display:grid;justify-items:center;padding:5px 18px 7px;border-radius:14px;background:#10161cd6;border:1px solid #ffc94a99;color:#fff;pointer-events:none}
+#race b{font:italic 900 32px/1 "Barlow Condensed",sans-serif;color:#ffd257;font-variant-numeric:tabular-nums;min-width:4.6ch;text-align:center}
+#race small{font:600 12px/1.3 Barlow,system-ui,sans-serif;color:#e9edf2;white-space:nowrap}
+#count:not([hidden]){position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);font:italic 900 clamp(76px,20vw,150px)/1 "Barlow Condensed",sans-serif;color:#ffd257;text-shadow:0 4px 0 #6b3b00,0 8px 26px #000a;pointer-events:none}
+#count.on{animation:count .85s forwards}
+@keyframes count{0%{scale:1.9;opacity:0}22%{scale:1;opacity:1}75%{opacity:1}100%{scale:.82;opacity:0}}
+body:has(#race:not([hidden])) #life{top:calc(max(10px,env(safe-area-inset-top)) + 66px)}
+body:has(#race:not([hidden])) #law{top:calc(max(10px,env(safe-area-inset-top)) + 90px)}
+@media(max-width:700px) and (orientation:portrait){#race:not([hidden]){top:calc(max(10px,env(safe-area-inset-top)) + 196px)}
+body:has(#race:not([hidden])) #life{top:calc(var(--v) + 136px)}
+body:has(#race:not([hidden])) #law{top:calc(var(--v) + 160px)}}
+body:has(#race:not([hidden])) #toast:not(.greeting){top:auto;bottom:calc(var(--bottom,24px) + 150px)}
+
+/* Yumruk / bıçak seçici: iki yarımlı tek tuş, seçili olan parlar */
+#moves #weapon{width:46px;height:70px;border-radius:24px;display:grid;grid-template-rows:1fr 1fr;place-items:center;overflow:hidden;padding:0}
+#weapon i{display:grid!important;place-items:center;place-self:stretch;opacity:.5}
+#weapon i svg{width:24px!important;height:24px!important}
+#weapon i.on{background:#ffca39;color:#17130a;opacity:1}
+@media(max-width:700px) and (orientation:portrait){#moves #weapon{width:46px;height:66px}}
+
+#front{position:absolute;right:var(--edge);top:calc(env(safe-area-inset-top,0px) + 66px);z-index:3}
+
+/* Taksi yolculuğunun perdesi ve büyük harita */
+#curtain:not([hidden]){position:fixed;inset:0;z-index:30;background:#0a0d10;display:flex;align-items:center;justify-content:center;color:#ffd45c;font-weight:800;font-size:20px;opacity:0;transition:opacity .4s;pointer-events:none}
+#curtain.on{opacity:1!important}
+#sheet .bigmap{width:auto;max-width:100%;height:auto;max-height:calc(92dvh - 96px);align-self:center;border-radius:12px;cursor:pointer;touch-action:pan-y;flex:none}
+#sheet:has(.bigmap){width:min(94vw,560px)}
+.who button[aria-pressed=true]{background:#ffca39;color:#1a1410;font-weight:800}
+#hud.aloft #pad,#hud.aloft #moves,#hud.aloft #run,#hud.aloft .run{display:none!important}
+
+/* Oda kodu ve paylaşma */
+#sheet .roomcode{display:block;padding:10px;border-radius:14px;background:#0c1318;border:1px dashed #ffca39;color:#ffca39;font:800 30px/1.1 "Barlow Condensed",sans-serif;letter-spacing:.14em;text-align:center;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#sheet a.share{display:flex;align-items:center;justify-content:center;min-height:46px;padding:10px 14px;border-radius:14px;background:#1fa855;color:#06170c;font-weight:800;text-decoration:none}
+
+/* Koşu: kenarlardan akan hız çizgileri; ortası ve düğmeler açık kalır */
+#rush{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .22s;overflow:hidden;z-index:0;-webkit-mask:radial-gradient(ellipse at 50% 46%,transparent 46%,#000 88%);mask:radial-gradient(ellipse at 50% 46%,transparent 46%,#000 88%)}
+#rush::before{content:"";position:absolute;left:50%;top:46%;width:240vmax;height:240vmax;margin:-120vmax;background:repeating-conic-gradient(#fff0 0 3.1deg,#ffffff4d 3.5deg 3.8deg,#fff0 4.3deg 9.7deg,#ffffff38 10deg 10.2deg,#fff0 10.7deg 13.3deg)}
+#rush.on::before{animation:rush .32s steps(4) infinite}
+@keyframes rush{to{transform:rotate(26.6deg)}}
+@media(prefers-reduced-motion:reduce){#rush.on::before{animation:none}}
+
+/* Silah: ekranın ortasındaki nokta ve ATEŞ düğmesi */
+#reticle{position:fixed;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:2px solid #fffd;box-shadow:0 0 0 1px #0007,inset 0 0 0 1px #0005;pointer-events:none;display:grid;place-items:center}
+#reticle[hidden]{display:none}
+#reticle i{width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #0008}
+#reticle.on{border-color:#ff4336}
+#reticle.on i{background:#ff4336}
+#reticle.no{border-style:dashed;border-color:#ffd34d}
+#reticle.no i{background:#ffd34d}
+#reticle.kick{animation:kick .18s ease-out}
+#reticle.hit:before{content:"";position:absolute;width:26px;height:26px;background:linear-gradient(45deg,transparent 47%,#fff 47% 53%,transparent 53%),linear-gradient(-45deg,transparent 47%,#fff 47% 53%,transparent 53%);animation:mark .28s forwards}
+@keyframes kick{0%{transform:scale(1.55)}100%{transform:scale(1)}}
+@keyframes mark{0%,60%{opacity:1}100%{opacity:0}}
+#moves button[data-m=vur].gun{position:relative;width:84px;height:84px;background:#0d1016d9;border:2px solid #e5382c;box-shadow:0 0 0 4px #0d101688;display:grid;align-content:center;justify-items:center;gap:1px;color:#fff;touch-action:none}
+#moves button[data-m=vur].gun svg{width:36px;height:36px}
+#moves button[data-m=vur].gun b{font:800 14px/1 Barlow,system-ui,sans-serif;letter-spacing:.8px}
+#moves button[data-m=vur].gun small{position:absolute;top:-13px;padding:2px 9px 5px;border-radius:9px;background:linear-gradient(#ffca39,#ffca39) 7px calc(100% - 2px)/calc((100% - 14px)*var(--ammo,1)) 2px no-repeat,#0d1016e6;font:700 12px/1.2 Barlow,system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+#moves button[data-m=vur].gun:active,#moves button[data-m=vur].gun.down{transform:scale(.94);background:#8e1f17e6;color:#fff}
+#moves #weapon{height:84px;grid-template:repeat(3,minmax(0,1fr))/100%}
+#weapon i{min-height:0;line-height:0}
+#weapon i svg{width:21px!important;height:21px!important}
+@media(max-width:700px) and (orientation:portrait){#moves #weapon{height:80px}#moves button[data-m=vur].gun{width:80px;height:80px}}
+
+/* dükkân: aracın yandan fotoğrafı */
+.ridephoto{display:block;flex:none;width:126px;aspect-ratio:9/5;background:url(araclar.webp) 0 0/400% 300% no-repeat}
+.ridephoto.big{width:min(100%,216px);align-self:center}
+#sheet button.ridecard{display:flex;justify-content:flex-start;align-items:center;gap:12px;text-align:left;padding:6px 12px 6px 8px}
+.ridecard span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.ridecard small{font-size:.8em;font-weight:500;line-height:1.25;color:#c4cdd1}

@@ -1,0 +1,418 @@
+// Sokağın demirbaşları: lamba direkleri, trafik ışıkları, park etmiş arabalar, karakol önü, varil ateşi.
+// Hepsi az çizim çağrısıyla kurulur; yerleri game.js'teki kurallardan gelir.
+import {
+  AdditiveBlending,
+  BoxGeometry,
+  BufferAttribute,
+  CircleGeometry,
+  Color,
+  CylinderGeometry,
+  DoubleSide,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  InstancedMesh,
+  Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  Object3D,
+  PlaneGeometry,
+  ShaderMaterial,
+} from "./three.module.min.js";
+import { look } from "./look.js";
+
+const { PI, atan2, hypot, abs, max, min } = Math;
+const unindexed = (g) => (g.index ? g.toNonIndexed() : g);
+export const tint = (g, hex) => {
+  g = unindexed(g);
+  const c = new Color(hex),
+    n = g.attributes.position.count,
+    a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
+  g.setAttribute("color", new BufferAttribute(a, 3));
+  g.deleteAttribute("uv");
+  return g;
+};
+export const tube = (r, h, x, y, z, hex, seg = 6, top = r) => tint(new CylinderGeometry(top, r, h, seg, 1, true).translate(x, y, z), hex);
+export const block = (w, h, d, x, y, z, hex) => tint(new BoxGeometry(w, h, d).translate(x, y, z), hex);
+
+/** Hep kameraya bakan ışık haleleri; tek çizim. list: [x, y, z, boy] */
+export function glows(scene, list, hex) {
+  const g = new InstancedBufferGeometry();
+  g.setAttribute("position", new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  const spot = new Float32Array(list.length * 4),
+    color = new Float32Array(list.length * 3),
+    c = new Color(hex);
+  list.forEach((p, i) => (spot.set(p, i * 4), color.set([c.r, c.g, c.b], i * 3)));
+  g.setAttribute("spot", new InstancedBufferAttribute(spot, 4));
+  g.setAttribute("tint", new InstancedBufferAttribute(color, 3));
+  g.instanceCount = list.length;
+  const m = new Mesh(
+    g,
+    new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      uniforms: { power: { value: 1 } },
+      vertexShader: `attribute vec4 spot;attribute vec3 tint;varying vec2 q;varying vec3 c;varying float f;
+        void main(){q=position.xy;c=tint;vec4 v=viewMatrix*vec4(spot.xyz,1.);float d=-v.z;
+          f=smoothstep(95.,45.,d);v.xy+=position.xy*spot.w*(1.+d*.012);v.z+=.35;gl_Position=projectionMatrix*v;}`,
+      fragmentShader: `uniform float power;varying vec2 q;varying vec3 c;varying float f;
+        void main(){float r=length(q);if(r>1.)discard;
+          float a=.75*exp(-r*r*26.)+.3*exp(-r*r*5.)*(1.-r);gl_FragColor=vec4(c*a*power*f,1.);}`,
+    }),
+  );
+  m.frustumCulled = false;
+  m.renderOrder = 7;
+  scene.add(m);
+  return m;
+}
+
+/** Varildeki ateş: kameraya dönen tek levha, alev gölgelendiricide yanar. */
+function flame(scene, x, y, z) {
+  const m = new Mesh(
+    new PlaneGeometry(1, 1).translate(0, 0.5, 0),
+    new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      side: DoubleSide,
+      uniforms: { uTime: { value: 0 }, at: { value: [x, y, z] } },
+      vertexShader: `uniform vec3 at;varying vec2 q;
+        void main(){q=vec2(position.x*2.,position.y);vec3 d=cameraPosition-at;vec2 r=normalize(vec2(d.z,-d.x));
+          vec3 p=at+vec3(r.x*position.x*1.05,position.y*1.45,r.y*position.x*1.05);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+      fragmentShader: `uniform float uTime;varying vec2 q;
+        float h(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+        float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
+        void main(){
+          float t=uTime*1.9,y=q.y;
+          float k=.6*n(vec2(q.x*2.6,y*3.2-t*1.7))+.3*n(vec2(q.x*5.5+9.,y*6.5-t*3.1))+.14*n(vec2(q.x*12.,y*13.-t*5.));
+          float sway=(n(vec2(t*.7,3.))-.5)*.7*y;
+          float w=.78*pow(max(0.,1.-y),.55)*smoothstep(-.02,.13,y);
+          float body=1.-smoothstep(w*.28,w,abs(q.x-sway)+(k-.52)*.62*(.35+y));
+          float a=body*smoothstep(1.,.42,y+k*.32);
+          vec3 c=mix(vec3(1.,.16,.02),vec3(1.,.56,.12),smoothstep(.12,.55,a));
+          c=mix(c,vec3(1.,.93,.6),smoothstep(.62,1.,a)*(1.-y));
+          float spark=step(.985,h(floor(vec2(q.x*26.,y*34.-t*7.))))*smoothstep(.95,.3,y)*step(abs(q.x),.45);
+          gl_FragColor=vec4(c*a*1.25+vec3(1.,.55,.16)*spark*.8,1.);
+        }`,
+    }),
+  );
+  m.frustumCulled = false;
+  m.renderOrder = 5;
+  scene.add(m);
+  return m;
+}
+
+const shapes = new Map();
+/** Duran araç: bütün parçaları tek geometride birleşir. */
+export function flatVehicle(makeVehicle, paintMat, mergeGeometries, t, color) {
+  const key = t + String(color);
+  if (!shapes.has(key)) {
+    const v = makeVehicle(new Object3D(), t, color, false, false),
+      list = [];
+    v.userData.far(true);
+    v.updateMatrixWorld(true);
+    v.traverse((m) => {
+      if (!m.isMesh || m.isInstancedMesh || m.material !== paintMat || !m.visible || !m.parent.visible) return;
+      const g = unindexed(m.geometry.clone()).applyMatrix4(m.matrixWorld);
+      for (const n of Object.keys(g.attributes)) if (!["position", "normal", "color"].includes(n)) g.deleteAttribute(n);
+      list.push(g);
+    });
+    shapes.set(key, mergeGeometries(list));
+  }
+  return shapes.get(key);
+}
+
+export function makeCity(scene, kit) {
+  const { LAMPS, SIGNALS, PARKED, CREWS, STATION, makeVehicle, mergeGeometries, paintMat, canvasTex, lightAt } = kit;
+  const mat = new MeshLambertMaterial({ vertexColors: true });
+  const o = new Object3D();
+  const IRON = 0x31353a;
+
+  // --- lamba direkleri ---
+  const pole = mergeGeometries([
+    tube(0.12, 0.5, 0, 0.36, 0, IRON, 6, 0.1),
+    tube(0.075, 5.7, 0, 3.2, 0, IRON, 6, 0.055),
+    tint(new CylinderGeometry(0.035, 0.045, 1.15, 5, 1, true).rotateZ(PI / 2 + 0.12).translate(0.55, 6.06, 0), IRON),
+    block(0.74, 0.1, 0.28, 0.98, 6.06, 0, 0x3a3f45),
+  ]);
+  const poles = new InstancedMesh(pole, mat, LAMPS.length);
+  poles.castShadow = true;
+  const head = new InstancedMesh(new BoxGeometry(0.6, 0.03, 0.22), new MeshBasicMaterial({ color: 0xffffff }), LAMPS.length);
+  LAMPS.forEach(([x, z, dx, dz, hung], i) => {
+    o.position.set(x, hung ? -20 : 0, z); // ara sokak ağzındaki lamba tele asılıdır, direği yok
+    o.rotation.y = atan2(-dz, dx);
+    o.updateMatrix();
+    poles.setMatrixAt(i, o.matrix);
+    o.position.set(x + dx, 6.0, z + dz);
+    o.updateMatrix();
+    head.setMatrixAt(i, o.matrix);
+  });
+  scene.add(poles, head);
+  // tabelanın önündeki lambalar direksizdir: cepheden uzanan demire asılır
+  const arms = LAMPS.filter((l) => l[4] === 2).flatMap(([x, z, dx, dz]) => {
+    const a = atan2(-dz, dx),
+      bar = (g) => g.rotateY(a).translate(x, 0, z);
+    return [bar(block(3.75, 0.06, 0.06, -0.72, 6.12, 0, IRON)), bar(tint(new CylinderGeometry(0.022, 0.022, 3, 5).rotateZ(PI / 2 - 0.3).translate(-1.15, 6.56, 0), IRON)), bar(block(0.08, 1.3, 0.3, -2.52, 6.5, 0, IRON)), bar(block(0.74, 0.1, 0.28, 0.98, 6.06, 0, 0x3a3f45))];
+  });
+  if (arms.length) scene.add(new Mesh(mergeGeometries(arms), mat));
+  const halo = glows(scene, LAMPS.map(([x, z, dx, dz]) => [x + dx, 5.93, z + dz, 1.5]), 0xffc06a);
+
+  // --- trafik ışıkları ---
+  const mast = mergeGeometries([
+    tube(0.09, 0.34, 0, 0.29, 0, 0x24282c, 8),
+    tube(0.055, 2.9, 0, 1.6, 0, 0x54595e, 8),
+    block(0.34, 0.98, 0.2, 0, 3.28, 0, 0x16191b),
+    ...[0, 1, 2].map((k) => tint(new CylinderGeometry(0.135, 0.135, 0.16, 10, 1, true, PI * 0.5, PI).rotateX(PI / 2).translate(0, 3.58 - k * 0.3, 0.17), 0x16191b)),
+  ]);
+  const masts = new InstancedMesh(mast, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), SIGNALS.length);
+  masts.castShadow = true;
+  const lens = new InstancedMesh(new CircleGeometry(0.112, 16), new MeshBasicMaterial({ color: 0xffffff }), SIGNALS.length * 3);
+  const spots = [];
+  SIGNALS.forEach(([x, z, ax, e], i) => {
+    // direk, gelen sürücüye bakar
+    const a = ax === "z" ? (e > 0 ? PI : 0) : e > 0 ? -PI / 2 : PI / 2,
+      sx = Math.sin(a),
+      sz = Math.cos(a);
+    o.position.set(x, 0, z);
+    o.rotation.y = a;
+    o.updateMatrix();
+    masts.setMatrixAt(i, o.matrix);
+    for (let k = 0; k < 3; k++) {
+      o.position.set(x + sx * 0.108, 3.58 - k * 0.3, z + sz * 0.108);
+      o.updateMatrix();
+      lens.setMatrixAt(i * 3 + k, o.matrix);
+    }
+    spots.push([x + sx * 0.14, 3.28, z + sz * 0.14, 0.62]);
+  });
+  scene.add(masts, lens);
+  const signalGlow = glows(scene, spots, 0xffffff);
+  const ON = [new Color(0xff2a1f), new Color(0xffb21a), new Color(0x2cff72)],
+    OFF = [new Color(0x3a0c0a), new Color(0x3a2a08), new Color(0x0a3018)];
+  let phase = "";
+  function signals(clock) {
+    const l = lightAt(clock),
+      key = l.z + "" + l.x;
+    if (key === phase) return;
+    phase = key;
+    const at = signalGlow.geometry.attributes;
+    SIGNALS.forEach(([, , ax], i) => {
+      const lit = 2 - l[ax]; // 0 kırmızı, 1 sarı, 2 yeşil mercek
+      for (let k = 0; k < 3; k++) lens.setColorAt(i * 3 + k, k === lit ? ON[k] : OFF[k]);
+      at.spot.array[i * 4 + 1] = 3.58 - lit * 0.3;
+      at.tint.array.set([ON[lit].r, ON[lit].g, ON[lit].b], i * 3);
+    });
+    lens.instanceColor.needsUpdate = true;
+    at.spot.needsUpdate = at.tint.needsUpdate = true;
+  }
+
+  // --- park etmiş arabalar: renge göre tek geometri ---
+  const cars = [];
+  const smudge = new MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+    map: canvasTex(64, 64, (x) => {
+      const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, "#120d18c8");
+      g.addColorStop(0.6, "#120d1888");
+      g.addColorStop(1, "#120d1800");
+      x.fillStyle = g;
+      x.fillRect(0, 0, 64, 64);
+    }),
+  });
+  const flat = (color) => flatVehicle(makeVehicle, paintMat, mergeGeometries, 2, color);
+  for (const [x, z, a, color] of PARKED) {
+    const g =
+      color === "polis" || color === "taksi" ? makeVehicle(scene, 2, color === "taksi" ? "#f5b81c" : "#f1f3f6", false, color) : color === "ambulans" ? makeVehicle(scene, "van", "#f7f7f4", false, "ambulans") : new Mesh(flat(color), paintMat);
+    g.position.set(x, 0, z);
+    g.rotation.y = -a;
+    g.traverse((m) => (m.castShadow = m.isMesh && !m.material.transparent));
+    const s = new Mesh(new PlaneGeometry(3, 5.3), smudge);
+    s.rotation.x = -PI / 2;
+    s.position.y = 0.036;
+    g.add(s);
+    scene.add(g);
+    cars.push(g);
+  }
+
+  // --- karakol önü: mavi lamba, bayrak direği, korkuluk ---
+  const [px, pz] = [61.6, -27];
+  const post = new Mesh(
+    mergeGeometries([
+      tube(0.05, 0.42, px - 0.2, 3.62, pz - 2.2, 0x2a2e33),
+      tube(0.05, 0.42, px - 0.2, 3.62, pz + 2.2, 0x2a2e33),
+      tube(0.045, 5.4, 60.9, 2.8, pz + 5.2, 0xd9dcdf),
+      tint(new CylinderGeometry(0.08, 0.08, 0.05, 10).translate(60.9, 5.52, pz + 5.2), 0xd8b24a),
+      ...[-1, 1].flatMap((k) => [
+        tube(0.035, 0.95, 60.4, 0.6, pz + k * 1.5, 0x1b3c8c),
+        tube(0.035, 0.95, 60.4, 0.6, pz + k * 3.6, 0x1b3c8c),
+        block(0.05, 0.05, 2.1, 60.4, 1.05, pz + k * 2.55, 0xf0f2f5),
+        block(0.05, 0.05, 2.1, 60.4, 0.72, pz + k * 2.55, 0x1b3c8c),
+      ]),
+    ]),
+    mat,
+  );
+  const flagTex = canvasTex(192, 128, (x) => {
+    x.fillStyle = "#d3202a";
+    x.fillRect(0, 0, 192, 128);
+    x.fillStyle = "#fff";
+    x.beginPath();
+    x.arc(72, 64, 32, 0, 7);
+    x.fill();
+    x.fillStyle = "#d3202a";
+    x.beginPath();
+    x.arc(80, 64, 25.6, 0, 7);
+    x.fill();
+    x.fillStyle = "#fff";
+    x.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 ? 6.1 : 16,
+        a = PI + (i * PI) / 5;
+      x.lineTo(117 + r * Math.cos(a), 64 + r * Math.sin(a));
+    }
+    x.fill();
+  });
+  kit.flag = () => new Mesh(new PlaneGeometry(1.5, 1).translate(0.75, 0, 0), new MeshLambertMaterial({ map: flagTex, side: DoubleSide }));
+  const flag = new Mesh(new PlaneGeometry(1.35, 0.9, 10, 1).translate(0.675, 0, 0), new MeshLambertMaterial({ map: flagTex, side: DoubleSide }));
+  flag.position.set(60.92, 5.0, pz + 5.2);
+  flag.rotation.y = 0.5;
+  const blue = new Mesh(
+    mergeGeometries([-2.2, 2.2].map((k) => new BoxGeometry(0.3, 0.26, 0.3).translate(px - 0.2, 3.95, pz + k))),
+    new MeshBasicMaterial({ color: 0x4b86ff }),
+  );
+  // caddeden görünen çıkma tabela
+  const board = new Mesh(
+    new BoxGeometry(1.5, 0.5, 0.1),
+    [0, 1, 2, 3].map(() => new MeshBasicMaterial({ color: 0x1b3c8c })).concat(
+      [0, 1].map(() => new MeshBasicMaterial({ map: canvasTex(384, 128, (x) => {
+        x.fillStyle = "#1b3c8c";
+        x.fillRect(0, 0, 384, 128);
+        x.strokeStyle = "#dfe8ff";
+        x.lineWidth = 6;
+        x.strokeRect(8, 8, 368, 112);
+        x.fillStyle = "#fff";
+        x.textAlign = "center";
+        x.font = "bold 78px sans-serif";
+        x.fillText("POLİS", 192, 92);
+      }) })),
+    ),
+  );
+  board.position.set(60.75, 3.72, pz + 6.1);
+  // Zemin kat cephesi: taş kaplama, jaluzili camlar, camlı kapı, ilan panosu.
+  const face = (lights) => (x) => {
+    const box = (c, a, b, w, h) => ((x.fillStyle = c), x.fillRect(a, b, w, h));
+    if (lights) box("#000", 0, 0, 1024, 304);
+    else {
+      box("#cfcabd", 0, 0, 1024, 304);
+      for (let i = 0; i < 1024; i += 64) for (let j = 0; j < 5; j++) box(`rgba(90,80,60,${0.05 + 0.07 * ((i * 7 + j * 13) % 5) / 5})`, i + (j % 2) * 32, j * 61, 62, 59);
+      box("#1b3c8c", 0, 0, 1024, 26);
+      box("#5d6064", 0, 284, 1024, 20);
+    }
+    for (const a of [44, 230, 662, 848]) {
+      if (lights) {
+        box("#ffe9bd", a + 8, 62, 134, 158);
+        for (let k = 62; k < 170; k += 9) box("#6b5a38", a + 8, k, 134, 4);
+      } else {
+        box("#2b3440", a, 54, 150, 176);
+        const g = x.createLinearGradient(a, 54, a + 150, 230);
+        g.addColorStop(0, "#7f95a8");
+        g.addColorStop(0.5, "#33424f");
+        g.addColorStop(1, "#5e7488");
+        x.fillStyle = g;
+        x.fillRect(a + 8, 62, 134, 158);
+        for (let k = 62; k < 170; k += 9) (box("#d9d6cc", a + 8, k, 134, 5), box("#8f8c83", a + 8, k + 5, 134, 1));
+        box("#2b3440", a + 72, 54, 6, 176);
+        box("#8c8778", a - 6, 230, 162, 10);
+      }
+    }
+    if (lights) return void (box("#fff0cc", 446, 74, 60, 196), box("#fff0cc", 518, 74, 60, 196), box("#dfe9ff", 446, 40, 132, 22));
+    box("#1d2733", 430, 30, 164, 256);
+    box("#1b3c8c", 438, 36, 148, 28);
+    x.fillStyle = "#fff";
+    x.textAlign = "center";
+    x.font = "bold 22px sans-serif";
+    x.fillText("POLİS", 512, 58);
+    for (const a of [444, 516]) {
+      const g = x.createLinearGradient(a, 70, a + 64, 280);
+      g.addColorStop(0, "#9fb4c2");
+      g.addColorStop(0.45, "#4c5f6d");
+      g.addColorStop(1, "#7d93a3");
+      x.fillStyle = g;
+      x.fillRect(a, 72, 64, 206);
+      box("#1b3c8c", a, 164, 64, 16);
+      box("#d9dde2", a === 444 ? a + 52 : a + 6, 186, 6, 44);
+    }
+    box("#7a5a38", 392, 96, 30, 0);
+    box("#4a3826", 606, 92, 44, 84);
+    box("#e9e2cf", 610, 96, 36, 76);
+    for (const [a, b, w, h, c] of [[613, 100, 14, 18, "#fff"], [629, 100, 14, 24, "#f3d27a"], [613, 122, 14, 22, "#cfe0f5"], [629, 128, 14, 18, "#fff"], [614, 148, 28, 18, "#f4b8a8"]]) box(c, a, b, w, h);
+  };
+  const front = new Mesh(
+    new PlaneGeometry(12.36, 3.66),
+    new MeshLambertMaterial({ map: canvasTex(1024, 304, face(false)), emissiveMap: canvasTex(1024, 304, face(true)), emissive: 0xffffff, emissiveIntensity: 0 }),
+  );
+  front.position.set(61.93, 1.85, pz);
+  front.rotation.y = -PI / 2;
+  // paspas ve iki basamak
+  const steps = new Mesh(mergeGeometries([block(0.75, 0.1, 2.3, 61.62, 0.17, pz, 0x9a968c), block(0.5, 0.012, 1.5, 61.05, 0.13, pz, 0x23314f)]), mat);
+  steps.receiveShadow = front.receiveShadow = true;
+  scene.add(post, flag, blue, board, front, steps);
+  const blueGlow = glows(scene, [[px - 0.3, 3.95, pz - 2.2, 1.3], [px - 0.3, 3.95, pz + 2.2, 1.3]], 0x3f78ff);
+
+  // --- varil ateşleri ---
+  const fireTex = canvasTex(64, 64, (x) => {
+    const r = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, "#ff9a3cff");
+    r.addColorStop(0.35, "#ff7a2a66");
+    r.addColorStop(1, "#ff6a1a00");
+    x.fillStyle = r;
+    x.fillRect(0, 0, 64, 64);
+  });
+  const fires = CREWS.map((c) => {
+    const up = c.alley == null ? 0 : 0.055;
+    const f = flame(scene, c.x, 0.92 + up, c.z);
+    const g = glows(scene, [[c.x, 1.25 + up, c.z, 2.3]], 0xff7a26);
+    const pool = new Mesh(new PlaneGeometry(9, 9), new MeshBasicMaterial({ map: fireTex, transparent: true, depthWrite: false, blending: AdditiveBlending }));
+    pool.rotation.x = -PI / 2;
+    pool.position.set(c.x, c.alley == null ? 0.1 : 0.145, c.z);
+    scene.add(pool);
+    return { f, g, pool, c };
+  });
+
+  let wasNight = -1;
+  return (clock, x, z, night, rain, inside) => {
+    const time = performance.now() / 1e3;
+    signals(clock);
+    const lit = max(0, min(1, (night - 0.6) / 0.3));
+    if (abs(lit - wasNight) > 0.004) {
+      wasNight = lit;
+      halo.material.uniforms.power.value = lit * 1.05;
+      halo.visible = lit > 0.01;
+      head.material.color.setRGB(0.32 + 1.6 * lit, 0.33 + 1.15 * lit, 0.34 + 0.6 * lit);
+      signalGlow.material.uniforms.power.value = 0.35 + 0.75 * lit;
+      blueGlow.material.uniforms.power.value = 0.12 + 0.9 * lit;
+      front.material.emissiveIntensity = 0.9 * lit;
+    }
+    poles.visible = head.visible = masts.visible = lens.visible = signalGlow.visible = !inside;
+    if (inside) halo.visible = false;
+    else halo.visible = lit > 0.01;
+    for (const c of cars) c.visible = !inside && hypot(c.position.x - x, c.position.z - z) < 78;
+    const near = !inside && hypot(px - x, pz - z) < 75;
+    post.visible = flag.visible = blue.visible = blueGlow.visible = board.visible = front.visible = steps.visible = near;
+    if (near) {
+      const p = flag.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setZ(i, 0.09 * p.getX(i) * Math.sin(time * 5 - p.getX(i) * 4.4));
+      p.needsUpdate = true;
+    }
+    for (const { f, g, pool, c } of fires) {
+      const on = !inside && hypot(c.x - x, c.z - z) < 60;
+      f.visible = g.visible = pool.visible = on;
+      if (!on) continue;
+      const flick = 0.8 + 0.12 * Math.sin(time * 13 + c.x) + 0.1 * Math.sin(time * 23.7);
+      f.material.uniforms.uTime.value = time % 600;
+      g.material.uniforms.power.value = flick * (0.18 + 0.5 * night) * (1 - 0.4 * rain);
+      pool.material.opacity = flick * (0.05 + 0.42 * night);
+    }
+  };
+}
