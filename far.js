@@ -103,7 +103,7 @@ export const FAR_SITES = [
       solids: [...each(villaSolids), [0.5, 18.4, 37.5, 19.6, 1.9]],
       posts: each((q) => [GATE.q0, GATE.q1].map((g) => [...yardAt(q, 0.35, g), 0.3, 1.7])),
       trees: each((q) => [[12.6, 16.4, 4.2], [31.4, 3, 4.8], [34, 14, 5.2]].map(([p, r, h]) => [...yardAt(q, p, r), h])),
-      cars: each((q) => (q.no % 3 === 2 ? [] : [[...yardAt(q, 8.2, 12.6), q.s > 0 ? 1.5708 : -1.5708, ["#1a1b21", "#c8202a", "#f1f3f6", "#1d4fc4"][q.no % 4]]])),
+      cars: each((q) => (q.no % 3 === 2 || q.no === VILLAS.length - 1 ? [] : [[...yardAt(q, 8.2, 12.6), q.s > 0 ? 1.5708 : -1.5708, ["#1a1b21", "#c8202a", "#f1f3f6", "#1d4fc4"][q.no % 4]]])),
     };
   }),
   ...SHACKS.map(({ at, list }, n) => ({

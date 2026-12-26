@@ -2,7 +2,7 @@
 // Burada görüntü yok; her adım 1/60 saniyedir. Dünya bilgisi setWorld ile game.js'ten gelir.
 // Kimin neyi görüp duyduğu senses.js'te; siper, arama ve haberleşme tactics.js'tedir.
 import { pickLine, lineOf, linesOf, freshLine, holdFor, lengthOf, ownVoice } from "./talk.js";
-import { voiceOf, heroVoice, groanOf } from "./cast.js";
+import { voiceOf, heroVoice, groanOf, isCar } from "./cast.js";
 import { BRIDGE, MIDSEA, ROADS, crossRoads, elevation, onBridge } from "./map.js";
 import { LOUD, PACE, carBox, castShot, clamp, dist, hears, lastHit, learn, newMind, noise, open, refresh, sees, setSolids, sight, standsOut, toward, wrap } from "./senses.js";
 import { MUZZLE, askAround, awayFrom, brave, carLooks, dodgeFire, drop, forgetAll, glance, gunfight, gunshot, hide, hunt, mindOf, minds, path, pinDown, radio, report, think, underGun } from "./tactics.js";
@@ -85,7 +85,7 @@ export const lawOf = (n) => (n.law ??= lawless());
 export const wanted = (n) => !!n.law?.h;
 /** Kayıttan gelen geçici sokak durumunu siler. */
 export function forget(n) {
-  for (const k of ["mob", "f", "law", "street", "atk", "tag", "wave", "honk", "racing", "lastHello", "knife", "pistol", "sh", "dance", "kp", "kgone", "brawl", "seat", "seatV", "mate", "dead", "tally", "hits", "hitAt", "cry", "pr", "mask", "rob", "join", "pay"]) delete n[k];
+  for (const k of ["mob", "f", "law", "street", "atk", "tag", "wave", "honk", "racing", "lastHello", "knife", "pistol", "sh", "dance", "kp", "kgone", "brawl", "seat", "seatV", "mate", "dead", "tally", "hits", "hitAt", "cry", "pr", "mask", "rob", "join", "pay", "fare"]) delete n[k];
   if (!(n.life > 0)) delete n.life; // ölüyken kaydedildiyse sapasağlam başlar
   chat.clear();
   floor.clear();
@@ -229,7 +229,7 @@ function around(n, peers, t, r) {
   return out;
 }
 /** Hiçbir oyuncu görmüyor mu? Kimse gözün önünde kaybolmaz. */
-const unseen = (x, z) => !W.onScreen?.(x, z) && !pals.some((p) => hypot(p.x - x, p.z - z) < 40);
+export const unseen = (x, z) => !W.onScreen?.(x, z) && !pals.some((p) => hypot(p.x - x, p.z - z) < 40);
 
 // --- Savrulma ve ölüm ---
 /** o'yu dir yönüne savurur. s yatay, u dikey hız (m/sn); kind: 0 yumruk, 1 mermi ya da bıçak, 2 araç çarpması, 3 araçtan yuvarlanma */
@@ -557,7 +557,7 @@ function moversNear(n, peers, t) {
   for (const p of [n, ...peers]) {
     for (const c of p.law?.cars || []) add(c.x, c.z, c.a, abs(c.v) > 0.2);
     if (p.park?.car && !p.ride) add(p.park.x, p.park.z, p.park.a, abs(p.park.v || 0) > 0.2);
-    if (p !== n && p.ride && (p.b === 2 || p.b === 8)) add(p.x, p.z, p.a, true);
+    if (p !== n && p.ride && isCar(p.b)) add(p.x, p.z, p.a, true);
   }
   if (t != null && (armed(n) || n.mob.length))
     for (let i = 0; i < W.cars; i++) {
@@ -1418,7 +1418,7 @@ function stepLaw(n, t, P, hidden) {
     // ekran kararır, sonra karakolun önünde
     if (++l.jail.t === 95) {
       if (n.ride) {
-        n.park = { x: n.x, z: n.z, a: n.a, ...(n.b === 2 || n.b === 8 ? { car: true } : {}) };
+        n.park = { x: n.x, z: n.z, a: n.a, ...(isCar(n.b) ? { car: true } : {}) };
         n.ride = false;
       }
       const s = W.station;
@@ -1708,8 +1708,10 @@ export function stepStreet(n, peers, t, myTag) {
   crewBusy.clear();
   for (const p of peers)
     for (const a of p.mob || []) (a.k === "w" ? busy : a.k === "c" ? crewBusy : null)?.add(a.i);
+  for (const p of peers) if (p.fare > 0) busy.add(p.fare - 1); // arkadaşının taksisinde oturan yaya sokakta görünmez
   if (myTag) n.mob = n.mob.filter((a) => !((a.k === "w" && busy.has(a.i)) || (a.k === "c" && crewBusy.has(a.i))) || !peers.some((p) => p.tag < myTag && p.mob?.some((b) => b.k === a.k && b.i === a.i)));
   for (const a of n.mob) (a.k === "w" ? busy : a.k === "c" ? crewBusy : null)?.add(a.i);
+  if (n.fare > 0) busy.add(n.fare - 1);
 
   for (const [k, c] of chat) if (--c.t <= 0) chat.delete(k);
   if (n.calm) for (let i = 0; i < n.calm.length; i++) if (n.calm[i] > 0) n.calm[i]--;
@@ -1811,7 +1813,7 @@ let hum = 400;
 function murmur(n, t) {
   if (--hum > 0) return;
   hum = 40;
-  if (!quiet() || n.brawl || n.racing || n.mob.some((a) => !a.down && a.st !== "back" && a.st !== "leave")) return;
+  if (!quiet() || n.brawl || n.racing || n.mob.some((a) => !a.down && a.st !== "back" && a.st !== "leave" && a.pose !== "hail")) return;
   const p = people(n, t, 10).filter((p) => p.idle && !p.down && (p.k === "c" || (p.k === "w" && dist(n, p) < 6.5)) && !chat.has(p.k + p.i));
   if (!p.length) return;
   const q = p[Math.floor(random() * p.length)];
@@ -1836,7 +1838,7 @@ export function ram(n, q, t) {
   const v = abs(q.v);
   if (v < 3) return;
   const own = q === n,
-    car = own ? n.b === 2 || n.b === 8 : !!q.car,
+    car = own ? isCar(n.b) : !!q.car,
     way = (q.d ?? q.a) + (q.v > 0 ? 0 : PI),
     at = own ? n : { mob: n.mob, calm: n.calm, x: q.x, z: q.z },
     L = car ? 2.1 : 0.95,

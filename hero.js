@@ -216,6 +216,8 @@ export const STREET_LADIES = [
   { skin: "#d39c70", hair: "#1a1211", eye: "#422818", lips: "#9f2f38", cut: "dalgali", wear: "pantolon", top: "#c39a4e", low: "#3a2a1c", shoe: "sandal", bag: "#3a2a1c" },
   // Çınar Market'in sahibi Sevim; sokakta dolaşmaz
   { skin: "#e3b08a", hair: "#3a2418", eye: "#5a3a22", lips: "#b4453d", cut: "topuz", wear: "pantolon", top: "#954330", low: "#3b2a24", shoe: "sandal" },
+  // Nermin Butik'in sahibi; o da dükkânındadır
+  { skin: "#ebc3a0", hair: "#e0b56a", eye: "#4c86a0", lips: "#c23a55", cut: "kut", wear: "pantolon", top: "#c2497d", low: "#2a2430", shoe: "sandal" },
 ];
 const ladyOf = (kind) => (kind[0] === "w" ? STREET_LADIES[+kind.slice(1)] : null);
 const ladyHeads = new Map();

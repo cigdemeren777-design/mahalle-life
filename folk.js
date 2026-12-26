@@ -2,7 +2,8 @@
 // Her biri köşe renkli tek parçadır; aynı yerdekiler tek çizimde birleşir. Yüzleri -z'ye bakar.
 import { BufferAttribute, BufferGeometry, Color, CylinderGeometry, SphereGeometry, TorusGeometry, Vector3, Quaternion } from "./three.module.min.js";
 import { block, tint } from "./city.js";
-import { carKind, ladyDrives } from "./cast.js";
+import { LADY_WALKERS, carKind, ladyDrives, walkerTop } from "./cast.js";
+import { STREET_LADIES } from "./hero.js";
 
 const { PI, sin, cos, hypot } = Math;
 const UP = new Vector3(0, 1, 0);
@@ -204,6 +205,13 @@ const lady = (i) => ({ lady: 1, cut: "tisort", skin: SKIN[i % 5], ...LADIES[i % 
   gent = (i) => ({ skin: SKIN[(i * 2) % 5], ...GENTS[i % GENTS.length] }),
   kid = (i) => ({ size: 0.72, lady: i % 2, cut: "tisort", skin: SKIN[i % 5], hair: HAIR[i % 6], style: i % 2 ? "kuyruk" : "kisa", top: [0xf0a93a, 0x59b7c9, 0xe35d6a, 0x86c06a][i % 4], lips: 0xb8605a });
 export { lady, gent, kid };
+/** Taksiye binen yaya (cab.js): sokaktaki saçı ve üstüyle oturur. */
+export function fareLook(i) {
+  const o = STREET_LADIES[LADY_WALKERS[i]],
+    hex = (c) => new Color(c).getHex();
+  if (!o) return { ...gent(i), top: walkerTop(i), shades: 0 };
+  return { lady: 1, style: { dalgali: "dalga" }[o.cut] || o.cut, hair: hex(o.hair), top: hex(o.top), skin: hex(o.skin), lips: hex(o.lips), shades: o.shades ? 1 : 0 };
+}
 
 /** Aracın içindekiler: [kişi, x, z]. Çoğu tek kişidir; bazıları çift, aile ya da taksi yolcusudur. */
 export function crewOf(i, type) {

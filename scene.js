@@ -115,6 +115,7 @@ export function makeStage(host) {
   const box = make("section", "box", root);
   const name = make("b", "name", box);
   const text = make("p", "text", box);
+  const hint = make("small", "hint", box); // sohbette: ne oldu, dostluk kaç
   const list = make("div", "asks", box);
   // bilek güreşi: çubuk ve büyük düğme
   const duel = make("section", "duel", root);
@@ -131,40 +132,72 @@ export function makeStage(host) {
   note.id = "ping";
   note.hidden = true;
 
-  let on = null; // { id, todo, trust, picked, who, left, age, asking, duel }
+  let on = null; // { id, todo, trust, picked, who, left, age, asking, duel, chat }
   /** Sahnede karşımızdaki kişi. */
   const across = () => ACROSS[on.id] || "k",
     crew = () => CAST[across()].key[0] === "c"; // karşımızdaki bir tayfa üyesi mi?
 
+  /** Sözün ekranda kalacağı süre (ms): sesi ya da okunması, hangisi uzunsa */
+  function lasts(voice, line) {
+    const loud = host.loud();
+    return Math.max((loud ? lengthOf(voice, line) * 16.7 : 0) + 380, 900 + lineText(line).length * (loud ? 34 : 58));
+  }
+  function write(line) {
+    text.textContent = lineText(line);
+    text.style.animation = "none";
+    text.offsetWidth;
+    text.style.animation = "";
+  }
   function speak(who, i) {
     const c = CAST[who],
       { group, i: at, voice } = wordOf(who, i),
-      line = lineOf(group, at),
-      said = lineText(line),
-      loud = host.loud(),
-      ms = loud ? lengthOf(voice, line) * 16.7 : 0,
-      read = 900 + said.length * (loud ? 34 : 58);
+      line = lineOf(group, at);
     hush();
     on.who = who;
     on.count++;
     on.line = line;
-    on.left = Math.max(ms + 380, read);
+    on.left = lasts(voice, line);
     name.textContent = c.name;
     name.className = "name " + who;
-    text.textContent = said;
+    write(line);
     list.replaceChildren();
     more.hidden = false;
     box.hidden = false;
-    text.style.animation = "none";
-    text.offsetWidth;
-    text.style.animation = "";
     if (c.key === "s") host.event({ k: "say", key: "s", voice, line, near: true }); // tezgâhın arkasındaki dükkân sahibi
     else host.tell(c.key, line, Math.ceil((on.left / 1000) * 60));
   }
   /** Sözü bitmeden geçilirse sesi ve ağzı da durur. */
   function hush() {
+    if (on?.chat) host.hush(on.chat.key);
     if (!on?.who || on.duel) return;
     host.hush(CAST[on.who].key);
+  }
+  /** Sohbetin bir adımı: söz yazılır ve söylenir, cevaplar hemen altına dizilir. */
+  function turn(o) {
+    const t = on?.chat;
+    if (!t) return;
+    if (!o) return leave();
+    if (o.line >= 0) {
+      host.hush(t.key);
+      write(o.line);
+      if (t.key === "s") host.event({ k: "say", key: "s", voice: t.voice, line: o.line, near: true });
+      else host.tell(t.key, o.line, Math.ceil(lasts(t.voice, o.line) * 0.06));
+    }
+    hint.textContent = [o.note, o.meter >= 0 && "Dostluk " + o.meter + "/10", t.purse?.()].filter(Boolean).join(" · ");
+    on.asking = o.ask;
+    list.replaceChildren();
+    o.ask.forEach((label, k) => {
+      make("button", "", list, label.replace(" ₺", "\u00a0₺")).onclick = (e) => {
+        e.stopPropagation();
+        choose(k);
+      };
+    });
+    box.classList.toggle("many", o.ask.length > 3);
+  }
+  function leave() {
+    const t = on.chat;
+    close();
+    t.close?.();
   }
   function card(id) {
     item.hidden = !id;
@@ -197,6 +230,7 @@ export function makeStage(host) {
   function choose(k) {
     const o = on?.asking?.[k];
     if (!o) return;
+    if (on.chat) return turn(on.chat.pick(k));
     on.asking = null;
     on.trust += o[1];
     Object.assign(on.picked, o[3]);
@@ -221,10 +255,13 @@ export function makeStage(host) {
   function close() {
     hush();
     on = null;
+    hint.textContent = "";
+    box.classList.remove("many");
     root.hidden = duel.hidden = true;
     card("");
     document.body.classList.remove("staged");
     host.stop();
+    if (held) setTimeout(again, 300);
   }
   /** Dokununca sıradaki söze geçer; seçenek varken geçmez. */
   function tap() {
@@ -244,7 +281,7 @@ export function makeStage(host) {
   // Seçeneğe ya da sona kadar atlar
   skip.onclick = (e) => {
     e.stopPropagation();
-    if (!on || on.asking) return;
+    if (!on || on.asking || on.chat) return;
     while (on && on.todo.length && !on.todo[0].ask) {
       const s = on.todo.shift();
       if (s.if) on.todo.unshift(...((marks()[s.if] ? s.then : s.else) || []));
@@ -253,7 +290,23 @@ export function makeStage(host) {
     next();
   };
 
-  let noteTimer, titleTimer, lastNote;
+  let noteTimer, titleTimer, lastNote,
+    held = 0; // sohbet başlayınca kaldırılan bölüm yazısı; bitince yeniden çıkar
+  function showTitle(css, ms) {
+    title.hidden = false;
+    title.className = "";
+    title.offsetWidth;
+    title.className = css;
+    clearTimeout(titleTimer);
+    titleTimer = setTimeout(() => (title.hidden = true), ms);
+  }
+  /** Ertelenen bölüm yazısı, ortalık sakinleşince çıkar. */
+  function again() {
+    if (!held) return;
+    if (on || host.tense()) return void setTimeout(again, 500);
+    showTitle(held, 4600);
+    held = 0;
+  }
   return {
     get on() {
       return !!on;
@@ -262,7 +315,7 @@ export function makeStage(host) {
       return !!on?.asking;
     },
     /** Karşımızdakinin kimliği; duvara bakarken henüz kimse yoktur. */
-    partner: () => (on && !on.duel && !(["duvar", "kapi"].includes(on.id) && on.who === "b" && on.count < 3) ? CAST[across()].key : ""),
+    partner: () => on?.chat ? on.chat.key : (on && !on.duel && !(["duvar", "kapi"].includes(on.id) && on.who === "b" && on.count < 3) ? CAST[across()].key : ""),
     /**
      * Bilek güreşi ya da halay ekranı; durum her karede host.arm()'dan okunur, bitince kendiliğinden kapanır.
      * table: { x, z } örsün yeri; halayda { x, z, halay: true }
@@ -280,10 +333,33 @@ export function makeStage(host) {
     /** Halay sürerken söylenen söz, çubuğun üstünde yazar. */
     /** Yüzlerin döneceği kişi: konuşan ya da sen konuşurken karşındaki. */
     get speaker() {
-      return !on || on.duel ? "" : on.asking || on.who === "b" ? across() : on.who;
+      return !on || on.duel || on.chat ? "" : on.asking || on.who === "b" ? across() : on.who;
     },
     get mine() {
-      return !!on && (!!on.asking || on.who === "b");
+      return !!on && !on.chat && (!!on.asking || on.who === "b");
+    },
+    /** Serbest sohbet sürüyor mu? Karşımızdaki: { key, at } */
+    get chatting() {
+      return on?.chat || null;
+    },
+    /**
+     * Esnafla ya da tayfayla serbest sohbet. t: { key, voice, name, cls, desk, at: { x, z, low }, open(), pick(k), close() }
+     * open ve pick { line, note, meter, ask: [cevaplar] } verir; line −1 ise yeni söz yoktur. pick null verince sohbet biter.
+     */
+    chat(t) {
+      on && close();
+      if (!title.hidden) ((held = title.className), (title.hidden = true), clearTimeout(titleTimer));
+      on = { id: "sohbet", chat: t, todo: [], trust: 0, picked: {}, who: "", left: 0, age: 0, count: 0, asking: null };
+      if (!note.hidden) this.message(...lastNote);
+      card("");
+      name.textContent = t.name;
+      name.className = "name " + (t.cls || "e");
+      text.textContent = "";
+      more.hidden = skip.hidden = true;
+      root.hidden = box.hidden = duel.hidden = false;
+      duel.hidden = true;
+      document.body.classList.add("staged");
+      turn(t.open());
     },
     get dancing() {
       return !!on?.duel?.halay;
@@ -314,16 +390,17 @@ export function makeStage(host) {
         duel.classList.toggle("good", a.halay ? a.last > 0 : a.p > 0.7);
         return;
       }
-      skip.hidden = !!on.asking;
-      if (on.asking || !on.who) return;
+      skip.hidden = !!on.asking || !!on.chat;
+      if (on.chat || on.asking || !on.who) return;
       if ((on.left -= dt * 1000) <= 0) next();
     },
     /** Klavye ve oyun kolu; işlediyse true döner. */
     key(code) {
       if (!on) return false;
-      const n = /^(?:Digit|Numpad)([1-3])$/.exec(code);
+      const n = /^(?:Digit|Numpad)([1-6])$/.exec(code);
       if (on.duel) tap();
       else if (n) choose(n[1] - 1);
+      else if (on.chat && code === "Escape") leave();
       else if (["Space", "Enter", "KeyE", "ArrowRight"].includes(code)) (on.asking && code === "Enter" && list.contains(document.activeElement) ? document.activeElement.click() : tap());
       return true;
     },
@@ -335,7 +412,7 @@ export function makeStage(host) {
         if (on.duel.halay) return tall ? { x: x + 2.3, y: 1.95, z: z - 3.3, tx: x - 0.42, ty: 0.7, tz: z - 0.3, fov: 56 } : { x: x + 1.7, y: 1.7, z: z - 3.9, tx: x - 1.5, ty: 0.9, tz: z - 0.3, fov: 44 };
         return { x: x - (tall ? 1.15 : 0.95), y: 1.86, z: z - (tall ? 2.25 : 1.75), tx: x + 0.04, ty: tall ? 1.0 : 1.14, tz: z, fov: tall ? 56 : 44 };
       }
-      if (!on?.who) return null;
+      if (!on?.who && !on?.chat) return null;
       if (on.id === "dolap") return host.sky(tall); // dönme dolabın kabininde, tam karşında
       if (on.id === "kapi" && on.count === 1) {
         // yolun tarafından kapıdaki 07: arkada, kaldırımda ikiniz
@@ -350,15 +427,16 @@ export function makeStage(host) {
       }
       const asking = !!on.asking,
         who = asking ? across() : on.who,
-        S = host.place(who),
-        N = host.place(who === "b" ? across() : "b"),
+        S = on.chat?.at || host.place(who),
+        N = host.place(on.chat || who !== "b" ? "b" : across()),
+        desk = on.chat ? !!on.chat.desk : across() in BEHIND, // tezgâhın arkasındaki
         d = Math.hypot(S.x - N.x, S.z - N.z) || 1,
         ux = (S.x - N.x) / d,
         uz = (S.z - N.z) / d,
-        top = 1.46 - (S.low || 0) + (who in BEHIND ? -0.05 : 0),
+        top = 1.46 - (S.low || 0) + (on.chat ? desk : who in BEHIND) * -0.05,
         clear = (x, z) => {
           for (let i = 0; i < 8; i++) if (wall(x + ((S.x - x) * i) / 8, z + ((S.z - z) * i) / 8)) return false;
-          return !crew() || host.open(S, x, z);
+          return !(on.chat || crew()) || host.open(S, x, z);
         },
         // [karşıdakinin arkasına mesafe, yana kayma]; uzaktaysa konuşana yaklaşılır
         back = d > 3.4 ? -(d - 2.5) : tall ? 0.95 : 0.9,
@@ -374,8 +452,8 @@ export function makeStage(host) {
           tries.push([S.x - (ux * c + uz * q) * 1.9, S.z - (uz * c - ux * q) * 1.9, s]);
         }
       // dükkânda tezgâh alçaktır, kamera üstünden bakar: engel aranmaz
-      const desk = [S.x - ux * 1.75 - uz * 0.4, S.z - uz * 1.75 + ux * 0.4, 1],
-        [x, z, s] = across() in BEHIND ? desk : tries.find((q) => clear(q[0], q[1])) || tries.at(-1),
+      const over = [S.x - ux * 1.75 - uz * 0.4, S.z - uz * 1.75 + ux * 0.4, 1],
+        [x, z, s] = desk ? over : tries.find((q) => clear(q[0], q[1])) || tries.at(-1),
         // yakından çekince yüz, uzaktan çekince gövde de girer; başın tepesi hep kadrajda kalır
         fov = tall ? 50 : 38,
         half = Math.hypot(S.x - x, S.z - z) * Math.tan((fov * Math.PI) / 360);
@@ -386,28 +464,21 @@ export function makeStage(host) {
       make("small", "", title, small || c + 1 + ". BÖLÜM");
       make("strong", "", title, CHAPTERS[c].name);
       if (sub) make("span", "", title, sub);
-      title.hidden = false;
-      title.className = "";
-      title.offsetWidth;
-      title.className = "on";
-      clearTimeout(titleTimer);
-      titleTimer = setTimeout(() => (title.hidden = true), 4600);
+      showTitle("on", 4600);
       if (!note.hidden) this.message(...lastNote);
     },
     /** Hikâyenin sonu: büyük başlık ve altında kısa bir söz. */
     ending(small, big, sub) {
       this.chapter(0, small, sub);
       title.querySelector("strong").textContent = big;
-      title.className = "on end";
-      clearTimeout(titleTimer);
-      titleTimer = setTimeout(() => (title.hidden = true), 8600);
+      showTitle("on end", 8600);
     },
     /** Bölüm yazısı ekrandayken gelen mesaj onun bitmesini bekler; ikisi üst üste binmez. */
     message(id, open) {
       clearTimeout(noteTimer);
       note.hidden = true;
       lastNote = [id, open];
-      if (!title.hidden) return void (noteTimer = setTimeout(() => this.message(id, open), 300));
+      if (!title.hidden || held || on?.chat) return void (noteTimer = setTimeout(() => this.message(id, open), 300));
       const m = MESSAGES[id];
       note.replaceChildren();
       make("b", "", note, m.from);
@@ -416,6 +487,6 @@ export function makeStage(host) {
       note.onclick = () => ((note.hidden = true), open(m.from));
       noteTimer = setTimeout(() => (note.hidden = true), 6500);
     },
-    quiet: () => (clearTimeout(noteTimer), (note.hidden = true), (title.hidden = true)),
+    quiet: () => (clearTimeout(noteTimer), (held = 0), (note.hidden = true), (title.hidden = true)),
   };
 }

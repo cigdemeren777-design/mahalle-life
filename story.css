@@ -52,6 +52,9 @@ body.staged #bubbles,body.staged #toast{display:none!important}
 
 /* Bölüm yazısı */
 #chapter:not([hidden]){position:fixed;left:50%;top:31%;transform:translate(-50%,-50%);z-index:4;display:grid;justify-items:center;gap:4px;text-align:center;pointer-events:none;color:#fff;width:92vw;padding:26px 0;background:radial-gradient(closest-side,#0009,#0005 55%,#0000)}
+/* bölüm yazısı ekrandayken kısa yazılar onun altına iner */
+body:has(#chapter:not([hidden])) #toast:not(.greeting){top:47%}
+body:has(#chapter:not([hidden]) span) #toast:not(.greeting){top:57%}
 #chapter small{font:800 15px/1 Barlow,system-ui,sans-serif;letter-spacing:5px;color:#ffca39;text-shadow:0 1px 2px #000,0 0 9px #000}
 #chapter strong{font:italic 900 clamp(38px,9vw,74px)/1 "Barlow Condensed",sans-serif;text-shadow:0 4px 0 #7d1423,0 8px 26px #000b}
 #chapter span{font:700 16px/1.3 Barlow,system-ui,sans-serif;text-shadow:0 1px 6px #000}
@@ -88,3 +91,15 @@ body.staged #ping,body:has(#menu:not([hidden])) #ping,body:has(#menu:not([hidden
 #watch i:before{content:"";position:absolute;inset:0;background:#ffca39;transform-origin:left;transform:scaleX(var(--sus,0))}
 #watch.hot i:before{background:#ff4b3a}
 #watch.eye{border-color:#ff4b3a}#watch.eye svg{color:#ff6a58}
+
+/* Serbest sohbet: esnafla ve tayfayla */
+#stage .hint{font:700 12.5px/1.2 Barlow,system-ui,sans-serif;color:#ffca39}
+#stage .hint:empty{display:none}
+#stage .name.e{background:#2f6b46}#stage .name.y{background:#2b5f8f}#stage .name.g{background:#a2521c}
+#stage .box.many .asks{grid-template-columns:1fr 1fr}
+#stage .box.many .asks button{min-height:42px;padding:7px 12px;font-size:14.5px}
+@media(max-height:480px){
+#stage .box.many{width:min(86vw,720px)}
+#stage .box.many .asks{grid-auto-flow:row;grid-template-columns:repeat(3,1fr);gap:6px}
+#stage .box.many .asks button{min-height:38px;padding:5px 9px;font-size:13.5px}
+}

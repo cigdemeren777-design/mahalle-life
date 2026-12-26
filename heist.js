@@ -1,10 +1,11 @@
 // Soygun: market, banka ve gece villa; gizli alıcı ve arkadaşla ortak iş. Burada yalnızca kurallar vardır, her adım 1/60 saniyedir.
 // Alarm çalmadan çıkanın peşine kimse düşmez; çalarsa tek bir ekip gelir. İç mekânların ölçüleri halls.js'te, görüntüsü rooms.js'tedir.
-import { BANK, BANK_HALL, CREAKS, FIRST_HALL, HALLS, SPOTS, homeAt } from "./halls.js";
+import { BANK, BANK_HALL, CREAKS, EMPTY, FIRST_HALL, HALLS, SPOTS, homeAt } from "./halls.js";
 import { VILLAS, WORKS, dice } from "./far.js";
 import { beat, chatter, emit, inFight, lawOf, people, putAway, quiet, wanted } from "./street.js";
 import { freshLine, lineOf, linesOf } from "./talk.js";
 import { heroVoice } from "./cast.js";
+import { fair, payAt } from "./esnaf.js";
 
 let W;
 /**
@@ -35,7 +36,9 @@ const JOBS = [
 export const SLOTS = 2 + VILLAS.length;
 const MARKET = 1, // marketin odası (KEEPERS)
   BANKA = FIRST_HALL + BANK_HALL;
-export const slotOf = (room) => (room === MARKET ? 0 : room >= BANKA ? 1 + room - BANKA : -1);
+export const slotOf = (room) => (room === MARKET ? 0 : room >= BANKA && room - BANKA < SLOTS - 1 ? 1 + room - BANKA : -1);
+/** Satılık boş villa soyulmaz. */
+const VACANT = 2 + EMPTY;
 const jobOf = (slot) => JOBS[min(slot, 2)];
 export const slotName = (slot) => (slot ? HALLS[slot + BANK_HALL - 1].name : "Çınar Market");
 /** Kişi hangi yerin içinde? Değilse -1 */
@@ -72,6 +75,8 @@ export function closed(slot) {
 /** Bu yeri şimdi soymanın önündeki engel; yoksa boş yazı. */
 export function refusal(n, slot, peers = []) {
   const lack = GEAR.filter((_, i) => jobOf(slot).need & (1 << i) && !(n.tools & (1 << i)));
+  if (slot === VACANT) return "Bu villa boş, içinde alacak bir şey yok";
+  if (n.taksi) return "Önce vardiyayı bitir";
   if (n.brawl || n.racing) return "Şimdi sırası değil";
   if (W.hold(n)) return W.hold(n);
   if (wanted(n)) return "Önce polisi atlat";
@@ -423,10 +428,10 @@ export function heistMove(n, t, peers = []) {
     const i = +t[4];
     if (W.room(n.x, n.z) !== 8) return "Kartal Silah’a gir";
     if (n.tools & (1 << i)) return "Zaten sende var";
-    if (n.cash < GEAR[i].price) return "Bakiye yetersiz";
-    n.cash -= GEAR[i].price;
+    const note = payAt(n, 8, fair(n, 8, GEAR[i].price));
+    if (note === null) return "Bakiye yetersiz";
     n.tools = (n.tools || 0) | (1 << i);
-    return GEAR[i].name + " çantanda";
+    return GEAR[i].name + " çantanda" + note;
   }
   if (/^(sat[0-7]|satHep|pazarlik)$/.test(t)) return deal(n, t);
   if (t === "maskeli") return r || j ? "Zaten bir işin içindesin" : begin(n, peers);
@@ -574,7 +579,7 @@ export function heistHud(n, peers) {
       const k = LOOKS.findIndex((p, i) => !(n.scout & (1 << i)) && near(n, p, 1.6));
       return { main: k >= 0 ? ["İncele", "incele"] : near(n, TELLER, 1.7) ? ["Gişe", "gise"] : null };
     }
-    if (door < 0 || !(n.tools & MASK) || (door > 1 && !(n.tools & PICK))) return null;
+    if (door < 0 || door === VACANT || !(n.tools & MASK) || (door > 1 && !(n.tools & PICK))) return null;
     return { side: [door > 1 ? "Kilidi aç" : "Maskeli gir", "maskeli"] };
   }
   const o = { main: null, side: null, dial: null, leave: true },

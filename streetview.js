@@ -19,7 +19,7 @@ import { BRIDGE, elevation, slopeAt } from "./map.js";
 import { crewOf } from "./folk.js";
 import { makeBlood } from "./blood.js";
 import { falling } from "./ragdoll.js";
-import { LADY_WALKERS, walkerStyle, crewStyle, voiceOf, heroVoice, groanOf } from "./cast.js";
+import { LADY_WALKERS, walkerStyle, walkerTop, crewStyle, voiceOf, heroVoice, groanOf } from "./cast.js";
 
 const { sin, cos, abs, PI, hypot, min, max, atan2, exp, random } = Math;
 const clamp = (v, a, b) => min(b, max(a, v));
@@ -52,7 +52,6 @@ function wallSide(p) {
   return abs(x) + abs(z) < 0.05 ? 0 : sin(atan2(x, -z) - p.a) >= 0 ? 1 : -1;
 }
 
-const COLORS = [1513506, 15324845, 10893089, 2315394, 5399360, 4272718, 12614952, 2394488, 7611188, 0x355c7d];
 const CREW_COLORS = [9903928, 2630702, 10442017, 6436422, 2115400];
 
 export function makeStreetView(scene, kit) {
@@ -93,7 +92,7 @@ export function makeStreetView(scene, kit) {
       lady !== undefined
         ? makePerson(scene, 0xffffff, false, 1, false, false, false, "w" + lady)
         : kind === "w"
-        ? makePerson(scene, COLORS[(i * 7) % 10], false, walkerStyle(i), false, true)
+        ? makePerson(scene, walkerTop(i), false, walkerStyle(i), false, true)
         : kind === "c"
           ? i === 21
             ? makePerson(scene, 0xe6e0d2, false, 5, false, false, false, "", 0xf2ede2) // Kedili Sokak'ın Pamuk'u: saçı da montu da pamuk gibi
@@ -201,6 +200,7 @@ export function makeStreetView(scene, kit) {
     }
     torch(b, p, pose, t);
     if (p.wave > 0 && !p.st) h.userData.greet(((170 - min(170, p.wave)) / 60) % 2.3);
+    else if (pose === "hail") h.userData.greet((t * 0.9) % 2.3); // taksi çeviren müşteri
     h.userData.sway?.();
     b.blob.visible = lie < 0.5;
     const s = kit.level() !== 0 && far < 13;

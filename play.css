@@ -106,6 +106,8 @@ body:has(#race:not([hidden])) #law{top:calc(max(10px,env(safe-area-inset-top)) +
 @media(max-width:700px) and (orientation:portrait){#race:not([hidden]){top:calc(max(10px,env(safe-area-inset-top)) + 196px)}
 body:has(#race:not([hidden])) #life{top:calc(var(--v) + 136px)}
 body:has(#race:not([hidden])) #law{top:calc(var(--v) + 160px)}}
+/* dikey ekranda dönüş okunun altından başlar */
+@media(orientation:portrait){body:has(#turn:not([hidden])) #toast:not(.greeting){top:calc(var(--v) + 221px);transform:translateX(-50%)}}
 body:has(#race:not([hidden])) #toast:not(.greeting){top:auto;bottom:calc(var(--bottom,24px) + 150px)}
 
 /* Yumruk / bıçak seçici: iki yarımlı tek tuş, seçili olan parlar */
@@ -214,3 +216,22 @@ body:has(#modal:not([hidden])) #toast.greeting{left:50%;top:88%;transform:transl
 @media(orientation:landscape){body:has(#modal:not([hidden])) #toast.greeting{left:12px;top:50%;transform:translateY(-50%);max-width:max(150px,calc(50vw - 214px));text-align:left}}
 body:has(#hud.heist) #ping,body:has(#hud.heist) #chapter{display:none}
 body:has(#modal:not([hidden])) #toast:not(.greeting){top:auto;bottom:12px;transform:translateX(-50%)}
+
+/* Yatay ekranda ortadaki yazı, soldaki hedefin üstüne binmez */
+@media(orientation:landscape){#toast:not(.greeting){max-width:min(520px,calc(100vw - 2*var(--edge) - 410px))}}
+/* Sohbet düğmesi: soygununkinden ayrılsın */
+#extra.soft:not([hidden]){background:#1d5a4be0;border-color:#8fe0c4}
+#extra.soft:active{background:#27796a}
+
+/* Nermin Butik ve gardırop */
+body:has(#modal.fitting:not([hidden])) :is(#hud,#bubbles,#ping){visibility:hidden!important}
+#sheet .tabs{gap:5px!important}
+#sheet .tabs button{flex:1;min-width:0;padding:6px 2px!important;font-size:13.5px}
+.rack{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:max-content;gap:6px;overflow:auto;min-height:0;flex:1 1 auto;overscroll-behavior:contain;touch-action:pan-y}
+#sheet .rack button{display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:center;justify-content:start;text-align:left;padding:6px 10px;border:1.5px solid #ffffff2e}
+#sheet .rack button.on{border-color:#ffca39;background:#3a3320}
+.rack b{font-size:14px;line-height:1.15;grid-column:2}
+.rack small{font-size:12px;font-weight:600;color:#ffca39;grid-column:2}
+.rack i{grid-row:1/3;width:24px;height:24px;border-radius:50%;border:2px solid #fff9}
+.rack p{grid-column:1/3;margin:6px 0;color:#c4cdd1}
+#sheet .said{margin:0;min-height:1.25em;font-size:13.5px;line-height:1.25;color:#ffd3e6}

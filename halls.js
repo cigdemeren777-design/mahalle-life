@@ -1,4 +1,4 @@
-// İçine girilen büyük yapılar. Yalnızca kurallar buradadır; içlerini ayrı dosyalar çizer (cami: mosque.js, banka ve villalar: rooms.js).
+// İçine girilen büyük yapılar. Yalnızca kurallar buradadır; içlerini ayrı dosyalar çizer (cami: mosque.js, banka, villalar ve daire: rooms.js, butik: closetview.js).
 // Dükkânların küçük odaları game.js'tedir (KEEPERS). Ölçüler places.js'teki gibi adanın köşesine göredir.
 import { SITES } from "./places.js";
 import { FAR_SITES, VILLAS, yardAt } from "./far.js";
@@ -33,6 +33,18 @@ export const BANK = {
 /** Bankadakiler: [u, v, baktığı yön] – güvenlik, iki gişe görevlisi, iki müşteri, müdür */
 export const BANK_FOLK = [[27.4, 21.8, -PI / 2], [15.2, 12.6, PI / 2], [15.2, 17.4, PI / 2], [18, 12.7, -PI / 2], [21.6, 16.2, -PI / 2], [12.4, 26.8, 0.5]];
 
+/** Nermin Butik'in içi, adanın köşesine göre. window: vitrin, cabin: deneme kabini, racks: askılar, keeper: Nermin'in yeri, stand: kabinde durulan yer */
+export const BUTIK = {
+  at: [8, 8],
+  area: [13.8, 1.2, 24.2, 10.6],
+  window: [20.6, 1.2, 23.9, 2.5],
+  cabin: [13.8, 1.2, 16.2, 2.9],
+  racks: [[13.8, 5.4, 14.7, 9.2], [15.6, 9.8, 19.8, 10.6]],
+  table: [17, 6.2, 19, 7.4],
+  counter: [21.3, 6.2, 22.1, 9.2],
+  keeper: [22.9, 7.7, -PI / 2],
+  stand: [15, 2.05],
+};
 /** Villanın içi; ölçüler bahçedeki gibi (p kapıdan içeri, q). Duvarlar ve eşyalar: [p0, q0, p1, q1] */
 export const HOME = {
   area: [15.2, 3.2, 28.8, 15.2],
@@ -70,6 +82,10 @@ export const homeAt = (y, p, q) => {
   const [u, v] = yardAt(y, p, q);
   return [y.at[0] + u, y.at[1] + v];
 };
+/** Satılık daire, villayla aynı plandadır; dükkânların olduğu sokakta, Lale Çay Ocağı'nın adasındadır. */
+export const FLAT = { at: [47, 13.2], s: -1, k: 0, no: VILLAS.length, v0: 0 };
+/** Satılık boş villa: karşı yakadakilerin sonuncusu */
+export const EMPTY = VILLAS.length - 1;
 const villa = (y) => {
   const spot = ([p, q]) => yardAt(y, p, q),
     box = ([p0, q0, p1, q1]) => {
@@ -79,8 +95,8 @@ const villa = (y) => {
   return hall("villa" + y.no, {
     at: y.at,
     villa: y.no,
-    name: "Villa · No " + (y.no + 1),
-    label: "Zili çal",
+    name: y === FLAT ? "Huzur Apartmanı" : "Villa · No " + (y.no + 1),
+    label: y === FLAT || y.no === EMPTY ? "Kapıyı aç" : "Zili çal",
     door: spot(HOME.door),
     in: [...spot(HOME.in), y.s > 0 ? -PI / 2 : PI / 2],
     area: box(HOME.area),
@@ -118,7 +134,25 @@ export const HALLS = [
     ceil: 4.3,
   }),
   ...VILLAS.map(villa),
+  // yenisi yalnızca sona eklenir: soygun yerlerinin sırası bankadan villaların sonuna kadardır
+  hall("butik", {
+    at: BUTIK.at,
+    name: "Nermin Butik",
+    label: "Butiğe gir",
+    door: [19, -3.4],
+    in: [19, 3.9, PI],
+    area: BUTIK.area,
+    solids: [[16.14, 1.2, 16.26, 2.9], BUTIK.window, ...BUTIK.racks, BUTIK.table, BUTIK.counter],
+    low: 6,
+    posts: [],
+    folk: [[BUTIK.keeper[0], BUTIK.keeper[1], 0.28]],
+    ceil: 2.9,
+  }),
+  villa(FLAT),
 ];
+export const hallOf = (id) => HALLS.findIndex((h) => h.id === id);
+/** Evlerin planı: villa numarası → bahçenin yeri ve yönü */
+export const planOf = (h) => (h.villa === FLAT.no ? FLAT : VILLAS[h.villa]);
 /** Bankanın HALLS içindeki sırası; villalar ondan sonra gelir. */
 export const BANK_HALL = 1;
 export function hallAt(x, z) {

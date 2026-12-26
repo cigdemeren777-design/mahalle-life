@@ -33,6 +33,12 @@ join([[BRIDGE.x, ROADS.at(-1)], [BRIDGE.x, FAR_ROADS[0]]]);
   join([[TRAIL[0][0], s], ...path, [TRAIL.at(-1)[0], s]]);
 }
 
+/** Bir adresin arabayla durulan yeri: adres yoldan uzaksa önündeki kaldırım kenarı, değilse kendisi. */
+export function kerbOf(x, z) {
+  const s = snap(x, z);
+  return s.d > 7.5 ? { x: s.x + ((x - s.x) / s.d) * 4.6, z: s.z + ((z - s.z) / s.d) * 4.6 } : { x, z };
+}
+
 /** Noktanın yol ağındaki yeri: { e: kenar, i: parçanın başı, x, z, d: uzaklık, s: kenarın başından uzaklığı } */
 function snap(x, z) {
   let best = null;

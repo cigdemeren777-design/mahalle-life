@@ -40,15 +40,23 @@ const CREAM = 0xf3ecdc,
   MARBLE = 0xe8e2d6,
   STEEL = 0x9aa3ab,
   DARK = 0x2b3036;
+/** Başların ölçüsü, saç dahil. eye: [alt, üst] göz hizası; w, d eni ve derinliği, z ortası; brim: şapkanın oturduğu yükseklik, gaze: [iki gözün arası / 2, yükseklik] */
+export const HEADS = {
+  // mahalleli başları (oyuncunun kıyafet tipleri): saç da altında kalır
+  halk: { top: 0.236, eye: [-0.02, 0.036], low: -0.2, w: 0.125, d: 0.152, z: 0.01, chin: [0.078, 0.1], brim: 0.07, gaze: [0.036, 0.008] },
+  ben: { top: 0.474, eye: [0.186, 0.246], low: -0.02, w: 0.131, d: 0.168, z: -0.024, chin: [0.088, 0.124], brim: 0.302, gaze: [0.047, 0.234] },
+  kubra: { top: 0.402, eye: [0.148, 0.2], low: -0.02, w: 0.134, d: 0.15, z: -0.016, chin: [0.08, 0.122], brim: 0.242, gaze: [0.049, 0.165] },
+};
+export const headKind = (style) => (style === 14 ? "ben" : style === 15 ? "kubra" : "halk");
 /** İçerinin ışığı; makeStreetLights okur. lit: villada ışıklar yandı mı, red: alarmın kırmızısı */
-export const mood = { lit: 0, red: 0 };
+export const mood = { lit: 0, red: 0, home: false };
 
-const ball = (r, x, y, z, hex, sx = 1, sy = 1, sz = 1, seg = 12) => tint(new SphereGeometry(r, seg, 8).scale(sx, sy, sz).translate(x, y, z), hex);
-const disc = (r, h, x, y, z, hex, seg = 16, top = r) => tint(new CylinderGeometry(top, r, h, seg).translate(x, y, z), hex);
-const ring = (r, t, x, y, z, hex, seg = 24) => tint(new TorusGeometry(r, t, 6, seg).translate(x, y, z), hex);
+export const ball = (r, x, y, z, hex, sx = 1, sy = 1, sz = 1, seg = 12) => tint(new SphereGeometry(r, seg, 8).scale(sx, sy, sz).translate(x, y, z), hex);
+export const disc = (r, h, x, y, z, hex, seg = 16, top = r) => tint(new CylinderGeometry(top, r, h, seg).translate(x, y, z), hex);
+export const ring = (r, t, x, y, z, hex, seg = 24) => tint(new TorusGeometry(r, t, 6, seg).translate(x, y, z), hex);
 
 /** Dört duvarın yardımcıları: [t0, t1] duvar boyunca, side: n s w e */
-function walls([a0, b0, a1, b1]) {
+export function walls([a0, b0, a1, b1]) {
   const at = { n: [0, b0, 1], s: [PI, b1, -1], w: [PI / 2, a0, 1], e: [-PI / 2, a1, -1] },
     flat = (side, t, y, w, h, d, uv) => {
       const [a, q, k] = at[side],
@@ -69,7 +77,7 @@ function walls([a0, b0, a1, b1]) {
   };
 }
 /** Düz parçanın dokusunu 512'lik tuvaldeki dikdörtgene oturtur. */
-function crop(g, [x0, y0, x1, y1]) {
+export function crop(g, [x0, y0, x1, y1]) {
   const uv = g.attributes.uv;
   let [w, h] = [0, 0];
   for (let i = 0; i < uv.count; i++) ((w = max(w, uv.getX(i))), (h = max(h, uv.getY(i))));
@@ -77,7 +85,7 @@ function crop(g, [x0, y0, x1, y1]) {
   return g;
 }
 /** Zemine yakın ve köşede kalan yerler biraz koyulaşır. */
-function shade(g, [a0, b0, a1, b1], tall) {
+export function shade(g, [a0, b0, a1, b1], tall) {
   const { position: p, color: c } = g.attributes;
   for (let i = 0; i < p.count; i++) {
     const edge = min(p.getX(i) - a0, a1 - p.getX(i), p.getZ(i) - b0, b1 - p.getZ(i)),
@@ -473,6 +481,20 @@ export function makeRooms(scene, { canvasTex, mergeGeometries, makePerson, castP
       for (let k = 0; k < 6; k++) (c.beginPath(), c.arc(k * 26, 128, 16 + ((k * 7) % 5) * 3, 0, 7), c.fill());
     });
 
+  /** Kendi evinin penceresi gündüz: gökyüzü, birkaç bulut, karşıdaki ağaçlar */
+  const dayTex = () =>
+    canvasTex(128, 128, (c) => {
+      const g = c.createLinearGradient(0, 0, 0, 128);
+      (g.addColorStop(0, "#5aa3de"), g.addColorStop(0.72, "#cbe6f4"), g.addColorStop(1, "#eef3e6"));
+      c.fillStyle = g;
+      c.fillRect(0, 0, 128, 128);
+      c.fillStyle = "#ffffffd8";
+      for (const [x, y, r] of [[30, 30, 9], [41, 27, 11], [53, 31, 8], [92, 48, 7], [101, 46, 9]]) (c.beginPath(), c.ellipse(x, y, r * 1.5, r * 0.7, 0, 0, 7), c.fill());
+      for (const [hex, h, r] of [["#7fae7c", 112, 20], ["#4f8451", 126, 17]]) {
+        c.fillStyle = hex;
+        for (let k = 0; k < 6; k++) (c.beginPath(), c.arc(k * 26 - 4, h + ((k * 7) % 5) * 2, r + ((k * 3) % 4) * 2, 0, 7), c.fill());
+      }
+    });
   function* raiseHome() {
     const AREA = HOME.area,
       [P0, Q0, P1, Q1] = AREA,
@@ -593,7 +615,7 @@ export function makeRooms(scene, { canvasTex, mergeGeometries, makePerson, castP
     home.add(new Mesh(shade(merge(p), AREA, H), matte));
     yield;
     floor2(home, AREA, parquet(), 1.5, 0.001);
-    M.night = new MeshBasicMaterial({ map: nightTex() });
+    M.night = new MeshBasicMaterial({ map: (M.byNight = nightTex()) });
     put(home, sky, M.night);
     M.beam = new MeshBasicMaterial({ color: 0x7f9ce0, transparent: true, opacity: 0.2, blending: AdditiveBlending, depthWrite: false });
     home.add(Object.assign(new Mesh(quads(moon, 0xffffff), M.beam), { renderOrder: 4 }));
@@ -638,10 +660,9 @@ export function makeRooms(scene, { canvasTex, mergeGeometries, makePerson, castP
     (s) => makePerson(s, 0xffffff, false, 1, false, false, false, "w0"),
     (s) => makePerson(s, 0x9a6a5a, false, 4, false, false, false, "", 0x1d1614),
   ];
-  function moveIn(slot) {
-    const y = VILLAS[slot - 2],
-      s = y.s;
-    M.slot = slot;
+  function moveIn(y, own) {
+    const s = y.s;
+    M.plan = y;
     M.woke = 0;
     M.at = null;
     home.position.set(y.at[0] + (s > 0 ? 38 : 0), FLOOR, y.at[1] + y.v0);
@@ -651,6 +672,8 @@ export function makeRooms(scene, { canvasTex, mergeGeometries, makePerson, castP
     const set = (m, i, p, q, h, r) => m.geometry.attributes.spot.setXYZW(i, homeAt(y, p, q)[0], FLOOR + h, homeAt(y, p, q)[1], r);
     [[15.75, 8.05, 1.5, 1.1], [28.58, 7.25, 0.86, 0.5], [19.3, 6.2, 2.45, 1.8], [26, 6, 2.6, 1.3], [24.8, 12.15, 2, 1.3], [17.6, 13.4, 2.6, 1.3]].forEach(([p, q, h, r], i) => set(M.lamps, i, p, q, h, r));
     M.lamps.geometry.attributes.spot.needsUpdate = true;
+    M.dir = -s; // p yönü dünyada doğu mu (1), batı mı (-1)
+    if (own) return;
     const k = y.no % 3;
     if (!M.owners[k]) {
       M.owners[k] = stand(outer, 0, 0, 0, OWNER[k], k === 1 ? 0.92 : 0.98);
@@ -658,7 +681,22 @@ export function makeRooms(scene, { canvasTex, mergeGeometries, makePerson, castP
     }
     M.owners.forEach((q, i) => (q.spot.visible = i === k));
     M.owner = M.owners[k];
-    M.dir = -s; // p yönü dünyada doğu mu (1), batı mı (-1)
+  }
+  const LAMP = [1.1, 0.5, 1.8, 1.3, 1.3, 1.3];
+  /** Kendi evin: kimse uyumuyor, eşyaların yerinde; gündüz pencereden gün ışığı girer, gece lambalar yanar. */
+  function lived(night) {
+    const day = night < 0.5,
+      s = M.glint.geometry.attributes.spot,
+      L = M.lamps.geometry.attributes.spot;
+    mood.lit = 1;
+    M.night.map = day ? (M.byDay ??= dayTex()) : M.byNight;
+    M.night.color.setScalar(day ? 1.05 - 1.1 * night : 0.3 + 0.7 * night);
+    M.beam.color.set(0xffdca0);
+    M.beam.opacity = max(0, 0.15 * (1 - 2 * night));
+    M.items.forEach((o, i) => ((o.visible = true), s.setW(i, 0)));
+    LAMP.forEach((q, i) => L.setW(i, q * night));
+    s.needsUpdate = L.needsUpdate = true;
+    for (const o of [M.hump, ...M.zs, ...M.owners.filter(Boolean).map((q) => q.spot)]) o.visible = false;
   }
 
   // ================================================================== gizli alıcı
@@ -690,17 +728,11 @@ export function makeRooms(scene, { canvasTex, mergeGeometries, makePerson, castP
 
   // ================================================================== maske ve çanta
   const KNIT = 0x202329;
-  /** Kar maskesi: üstü, göz açıklığı ve altı ayrı halkalardan. eye: [alt, üst] göz hizası; w, d eni ve derinliği, z ortası */
-  const MASKS = {
-    // mahalleli başları (oyuncunun kıyafet tipleri): saç da altında kalır
-    halk: { top: 0.236, eye: [-0.02, 0.036], low: -0.2, w: 0.125, d: 0.152, z: 0.01, chin: [0.078, 0.1] },
-    ben: { top: 0.474, eye: [0.186, 0.246], low: -0.02, w: 0.131, d: 0.168, z: -0.024, chin: [0.088, 0.124] },
-    kubra: { top: 0.402, eye: [0.148, 0.2], low: -0.02, w: 0.134, d: 0.15, z: -0.016, chin: [0.08, 0.122] },
-  };
   const hoods = new Map();
+  /** Kar maskesi: üstü, göz açıklığı ve altı ayrı halkalardan. */
   function hood(kind) {
     if (hoods.has(kind)) return hoods.get(kind);
-    const { top, eye, low, w, d, z, chin } = MASKS[kind],
+    const { top, eye, low, w, d, z, chin } = HEADS[kind],
       tall = top - eye[1],
       crown = [];
     for (let i = 0; i <= 8; i++) {
@@ -729,7 +761,7 @@ export function makeRooms(scene, { canvasTex, mergeGeometries, makePerson, castP
     const d = human?.userData, // arabada oturanın ayrı bir modeli yoktur
       { head, chest, fine } = d?.rig || {};
     if (!d?.rig || (!mask && !d.masked)) return;
-    const hero = style === 14 ? "ben" : style === 15 ? "kubra" : "halk";
+    const hero = headKind(style);
     if (mask && !d.hood && head) {
       d.hood = new Mesh(hood(hero), cloth);
       const big = hero === "halk" && (style % 6 === 2 || style === 8);
@@ -793,14 +825,16 @@ export function makeRooms(scene, { canvasTex, mergeGeometries, makePerson, castP
     talk: (i) => (talker = i),
     /**
      * slot: içinde bulunulan yer (heist.js), değilse -1. near: kapısına yaklaşılan yer. rob: buradaki işin hali; mine: işin içinde miyiz
-     * scout: bankada incelenen yerler. Yeni kurulan parçaları dizi olarak verir.
+     * scout: bankada incelenen yerler. own: içindeysek kendi evimizin planı (home.js). Yeni kurulan parçaları dizi olarak verir.
      */
-    update(dt, t, me, { slot, near, rob, mine, scout, night, idle }) {
-      const fresh = [];
-      const want = slot > 1 || (slot < 1 && near > 1) ? 2 : slot === 1 || near === 1 ? 1 : 0;
-      if (want && !(built & want) && (slot > 0 || idle)) {
+    update(dt, t, me, { slot, near, rob, mine, scout, night, idle, own }) {
+      const fresh = [],
+        plan = own || VILLAS[slot - 2],
+        now = !!own || slot > 0;
+      const want = plan || (slot < 1 && near > 1) ? 2 : slot === 1 || near === 1 ? 1 : 0;
+      if (want && !(built & want) && (now || idle)) {
         do fresh.push(...(build(want) || []));
-        while (slot > 0 && !(built & want));
+        while (now && !(built & want));
       }
       // --- banka
       bank.visible = slot === 1 && !!(built & 1);
@@ -839,15 +873,19 @@ export function makeRooms(scene, { canvasTex, mergeGeometries, makePerson, castP
         });
       }
       // --- villa
-      home.visible = outer.visible = slot > 1 && !!(built & 2);
-      if (home.visible) {
-        if (M.slot !== slot) moveIn(slot);
-        const y = VILLAS[slot - 2],
+      home.visible = outer.visible = !!plan && !!(built & 2);
+      mood.home = home.visible && !!own;
+      if (home.visible && M.plan !== plan) moveIn(plan, own);
+      if (mood.home) lived(night);
+      else if (home.visible) {
+        const y = plan,
           items = rob ? rob.items : 0,
           up = !!rob?.awake;
         M.woke = up ? M.woke + dt : 0;
         mood.lit = soft(mood.lit, up ? 1 : 0, dt, 9);
+        M.night.map = M.byNight;
         M.night.color.setScalar(0.35 + 0.65 * night + 0.6 * (1 - night));
+        M.beam.color.set(0x7f9ce0);
         M.beam.opacity = 0.24 * (1 - mood.lit) * night;
         const s = M.glint.geometry.attributes.spot;
         SPOTS.forEach((q, i) => {
@@ -858,9 +896,8 @@ export function makeRooms(scene, { canvasTex, mergeGeometries, makePerson, castP
         });
         s.needsUpdate = true;
         M.glint.material.uniforms.power.value = 0.8;
-        const L = M.lamps.geometry.attributes.spot,
-          size = [1.1, 0.5, 1.8, 1.3, 1.3, 1.3];
-        for (let i = 0; i < 6; i++) L.setW(i, size[i] * (i === 1 ? 0.8 + 0.2 * mood.lit : mood.lit));
+        const L = M.lamps.geometry.attributes.spot;
+        for (let i = 0; i < 6; i++) L.setW(i, LAMP[i] * (i === 1 ? 0.8 + 0.2 * mood.lit : mood.lit));
         L.needsUpdate = true;
         // ev sahibi: uyurken yorganın altında; uyanınca yatağın yanında doğrulur, sonra kapıya gelir
         const q = M.owner,

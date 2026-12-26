@@ -4,6 +4,7 @@
 // Hikâye yalnızca tek başına ve erkek karakterle oynanırken işler. Grafik ve ses burada yoktur;
 // dünya bilgisi setTale ile game.js'ten gelir, sözler script.js'tedir. Her adım 1/60 saniyedir.
 import { ACROSS, BEHIND, CAST, MESSAGES } from "./script.js";
+import { isCar } from "./cast.js";
 import { brawl, brawlEnd, callOut, dismiss, sendBack, raid } from "./street.js";
 import { finishOf, newRival, putRival, stepRival } from "./race.js";
 
@@ -88,7 +89,6 @@ const SOFRA = {
   kubra: { x: 73.8, z: 124.9, a: -2 },
   crew: [["d", 69.9, 128.2], ["v", 71.3, 128.6], ["p", 72.9, 128.9], ["t", 70.2, 124.9]],
 };
-const isCar = (b) => b === 2 || b === 8;
 /** Boncuk'un durakları: iskelenin ucu, iskelenin başı, kordon, büfenin yanı. */
 export const HIDES = [
   [27, 206.4],
@@ -717,7 +717,7 @@ export function raceOver(n, won) {
 /** Yarıştan sonra Vites'in yanında, motor geçidin ağzında. */
 function atVites(n) {
   const v = manAt(n, "v"),
-    car = n.b === 2 || n.b === 8;
+    car = isCar(n.b);
   n.ride = false;
   n.v = 0;
   n.hp = max(80, n.hp);
@@ -771,7 +771,7 @@ function stepGuard(n) {
     wait: 900,
     fn: () => {
       run.cut = false;
-      if (n.ride) ((n.ride = false), (n.park = { x: -52.4, z: -20, a: 0, ...(n.b === 2 || n.b === 8 ? { car: true } : {}) }));
+      if (n.ride) ((n.ride = false), (n.park = { x: -52.4, z: -20, a: 0, ...(isCar(n.b) ? { car: true } : {}) }));
       Object.assign(n, { x: SPOT.kose.x + 0.2, z: SPOT.kose.z + 1.9, a: -PI / 2, v: 0 });
       const to = n.kp?.to;
       toCorner(n);

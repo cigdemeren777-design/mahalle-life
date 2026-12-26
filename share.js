@@ -7,7 +7,7 @@ import { marks } from "./tactics.js";
 const KIND = ["w", "c", "-", "p"], // "-": eski sürümün zabıtası, artık yok
   STATE = ["calm", "fight", "flee", "shout", "watch", "back", "cop", "leave"],
   // Yenileri sona eklenir: eski sürümdeki arkadaş bilmediğini boş sayar.
-  POSE = ["", "film", "cuff", "aim", "duck", "peek", "look", "point", "lean", "dash"],
+  POSE = ["", "film", "cuff", "aim", "duck", "peek", "look", "point", "lean", "dash", "hail"],
   MARK = ["", "?", "!"],
   MOVE = ["", ...Object.keys(MOVES)];
 const { max } = Math;
