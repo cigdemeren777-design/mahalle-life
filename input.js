@@ -56,7 +56,8 @@ export function guardZoom() {
   document.addEventListener(
     "touchend",
     (e) => {
-      if (e.target.closest?.("input")) return;
+      // Yazı alanı ve bağlantı (<a>) dokunuşu tarayıcınındır: durdurulursa bağlantı hiç açılmaz.
+      if (e.target.closest?.("input,a")) return;
       stop(e); // çift dokunma yakınlaştırması burada biter
       for (const t of e.changedTouches) {
         const p = taps.get(t.identifier);

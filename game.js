@@ -6478,26 +6478,38 @@ async function copyText(text, done, field) {
     (field?.select(), toast("Kopyalanamadı. Yazıyı basılı tutup kopyala.", 4e3));
   }
 }
+/** Davet yazısı ve WhatsApp adresi. */
+var inviteText = (code, link) => "Mahalle Life’ta odama gel! Oda kodu: " + code + "\n" + link,
+  whatsapp = (code, link) => "https://wa.me/?text=" + encodeURIComponent(inviteText(code, link));
+/** Telefonun paylaş menüsünü açar; menü yoksa bağlantıyı kopyalar. */
+async function shareLink(code, link, field) {
+  try {
+    return await navigator.share({ title: "Mahalle Life", text: "Mahalle Life’ta odama gel! Oda kodu: " + code, url: link });
+  } catch (e) {
+    if (e?.name === "AbortError") return; // menüyü kendisi kapattı
+  }
+  copyText(link, "Davet linki kopyalandı. Arkadaşına yapıştırıp gönder.", field);
+}
+/** Pencereye başka sayfaya giden düğme ekler. */
+function sheetLink(text, cls, parent = ui("sheet")) {
+  let a = document.createElement("a");
+  ((a.className = "share " + cls), (a.target = "_blank"), (a.rel = "noopener"), (a.textContent = text), parent.append(a));
+  return a;
+}
 /** Odanın kodu ve paylaşma düğmeleri; davet, ayarlar ve oyun menüsü aynı parçayı kullanır. */
 function roomShare({ btn, input, row }) {
   let code = room,
     link = gameLink() + "#oda-" + code.toLowerCase(),
-    message = "Mahalle Life’ta odama gel! Oda kodu: " + code + "\n" + link,
     big = document.createElement("output");
   ui("toast").hidden = !0; // eski yazı kodun üstünü kapatmasın
   ((big.className = "roomcode"), (big.ariaLabel = "Oda kodu"), (big.textContent = code), ui("sheet").append(big));
   let field = input(link, "Davet bağlantısı");
   field.readOnly = !0;
+  !onClaude() && navigator.share && btn("Davet linkini paylaş", () => shareLink(code, link, field), "primary");
   let two = row();
   (btn("Kodu kopyala", () => copyText(code, "Oda kodu kopyalandı"), "", two),
-    btn("Bağlantıyı kopyala", () => copyText(link, "Davet bağlantısı kopyalandı", field), "", two));
-  let wa = document.createElement("a");
-  ((wa.className = "share"),
-    (wa.href = "https://wa.me/?text=" + encodeURIComponent(message)),
-    (wa.target = "_blank"),
-    (wa.rel = "noopener"),
-    (wa.textContent = "WhatsApp’tan gönder"),
-    ui("sheet").append(wa));
+    btn("Linki kopyala", () => copyText(link, "Davet linki kopyalandı", field), "", two));
+  sheetLink("WhatsApp’tan gönder", "").href = whatsapp(code, link);
 }
 function inviteSheet() {
   let k = openSheet("Arkadaşını davet et");
@@ -6529,26 +6541,48 @@ function enterRoom(code) {
 }
 /** claude.ai’deyken arkadaşla oynama: oda, hesap istemeyen web adresinde açılır; kod ve bağlantı orada da aynıdır. */
 function webSheet() {
-  let { btn, input, p } = openSheet("Arkadaşlarla oyna"),
+  let { btn, input, p, row } = openSheet("Arkadaşlarla oyna"),
     asked = hashRoom(),
-    go = (text, main) => {
-      let a = document.createElement("a");
-      ((a.className = main ? "share go" : "share plain"), (a.target = "_blank"), (a.rel = "noopener"), (a.textContent = text), ui("sheet").append(a));
-      return a;
-    };
-  p(asked ? "Bir odaya davet edildin. Oda kodu: " + asked : "Oda, oyunun web adresinde açılır. Senin de arkadaşının da hesaba ya da davete ihtiyacı yok.");
-  let field = input(asked || "", "Oda kodu ya da davet bağlantısı"),
-    join = go("Odaya katıl", asked),
+    link = (c) => WEB_URL + "#oda-" + c.toLowerCase();
+  p(asked ? "Bir odaya davet edildin. Oda kodu: " + asked : "Oda, oyunun web sayfasında açılır. Hesap gerekmez.");
+  // Paylaşılan ya da açılan son oda alanda durur: davet ile girilen oda hep aynı olsun.
+  let field = input(asked || load("davet") || "", "Oda kodu ya da davet linki"),
+    two = row(),
+    join = sheetLink("Odaya katıl", asked ? "go" : "plain", two),
+    fresh = sheetLink("Yeni oda oluştur", asked ? "plain" : "go", two),
+    wa = sheetLink("Davet linkini WhatsApp’ta paylaş", ""),
+    next = randomCode(3).toUpperCase(),
+    // Alandaki oda; alan boşsa yeni oda alana yazılır.
+    mine = () => codeOf(field.value) || next,
+    use = (c) => {
+      ((field.value = c), store("davet", c), c === next && (next = randomCode(3).toUpperCase()), aim());
+    },
     aim = () => {
       let c = codeOf(field.value);
-      c ? (join.href = WEB_URL + "#oda-" + c.toLowerCase()) : join.removeAttribute("href");
+      c ? (join.href = link(c)) : join.removeAttribute("href");
+      fresh.href = link(next);
+      wa.href = whatsapp(mine(), link(mine()));
     };
   field.maxLength = 300;
   field.oninput = aim;
-  join.onclick = () => join.hasAttribute("href") || toast("Kod en az 4 harf veya rakam olmalı");
+  join.onclick = () => (join.hasAttribute("href") ? store("davet", codeOf(field.value)) : toast("Kod en az 4 harf veya rakam olmalı"));
+  // Adres dokunuş anında belirlenir; alan, sayfa açıldıktan sonra yenilenir.
+  fresh.onclick = () => {
+    let c = next;
+    ((fresh.href = link(c)), setTimeout(use, 0, c));
+  };
+  wa.onclick = () => {
+    let c = mine();
+    ((wa.href = whatsapp(c, link(c))), setTimeout(use, 0, c), toast("Gönderdikten sonra sen de “Odaya katıl”a bas", 6e3));
+  };
   aim();
-  go("Yeni oda oluştur", !asked).href = WEB_URL + "#oda-" + randomCode(3).toLowerCase();
-  p("Oradaki kaydın buradakinden ayrıdır.");
+  btn("Davet linkini kopyala", () => {
+    use(mine());
+    let url = link(field.value);
+    // Kopyalama engelliyse link alana yazılır ve seçilir; alan linki de kod sayar.
+    copyText(url, "Link kopyalandı. Arkadaşına gönder, sonra “Odaya katıl”a bas.", { select: () => ((field.value = url), field.select()) });
+  });
+  p("Web sayfasındaki kaydın buradakinden ayrıdır.");
   btn("Claude davetiyle oyna", () => onlineSheet(!0));
 }
 function onlineSheet(invited) {

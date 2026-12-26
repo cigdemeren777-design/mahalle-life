@@ -167,5 +167,7 @@ body:has(#race:not([hidden])) #toast:not(.greeting){top:auto;bottom:calc(var(--b
 #sheet button.ridecard{display:flex;justify-content:flex-start;align-items:center;gap:12px;text-align:left;padding:6px 12px 6px 8px}
 .ridecard span{display:flex;flex-direction:column;gap:3px;min-width:0}
 .ridecard small{font-size:.8em;font-weight:500;line-height:1.25;color:#c4cdd1}
+#sheet a.share{touch-action:manipulation;cursor:pointer;text-align:center}
+#sheet .row a.share{flex:1}
 #sheet a.share.go{background:#ffca39;color:#17130a}
 #sheet a.share.plain{background:none;border:1px solid #ffffff55;color:#fff}
