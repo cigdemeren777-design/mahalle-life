@@ -6460,6 +6460,8 @@ function toMenu() {
     refreshMenu());
 }
 const GAME_URL = "https://claude.ai/artifact/UbmsFARupCSpd4Adh7byHn",
+  // Oyunun hesap istemeyen kopyası: arkadaşlar burada buluşur.
+  WEB_URL = "https://cigdemeren777-design.github.io/mahalle-life/",
   // claude.ai dışında açıldıysa oda, telefonları doğrudan bağlayan peernet.js ile kurulur; davet de bu adresi gösterir.
   onClaude = () => !!window.claude?.use,
   gameLink = () => (onClaude() || !/^http/.test(location.protocol) ? GAME_URL : location.origin + location.pathname),
@@ -6525,11 +6527,36 @@ function enterRoom(code) {
     toast("Odaya bağlanılıyor…", 6e4),
     joinRoom(++session, alone));
 }
-function onlineSheet() {
+/** claude.ai’deyken arkadaşla oynama: oda, hesap istemeyen web adresinde açılır; kod ve bağlantı orada da aynıdır. */
+function webSheet() {
+  let { btn, input, p } = openSheet("Arkadaşlarla oyna"),
+    asked = hashRoom(),
+    go = (text, main) => {
+      let a = document.createElement("a");
+      ((a.className = main ? "share go" : "share plain"), (a.target = "_blank"), (a.rel = "noopener"), (a.textContent = text), ui("sheet").append(a));
+      return a;
+    };
+  p(asked ? "Bir odaya davet edildin. Oda kodu: " + asked : "Oda, oyunun web adresinde açılır. Senin de arkadaşının da hesaba ya da davete ihtiyacı yok.");
+  let field = input(asked || "", "Oda kodu ya da davet bağlantısı"),
+    join = go("Odaya katıl", asked),
+    aim = () => {
+      let c = codeOf(field.value);
+      c ? (join.href = WEB_URL + "#oda-" + c.toLowerCase()) : join.removeAttribute("href");
+    };
+  field.maxLength = 300;
+  field.oninput = aim;
+  join.onclick = () => join.hasAttribute("href") || toast("Kod en az 4 harf veya rakam olmalı");
+  aim();
+  go("Yeni oda oluştur", !asked).href = WEB_URL + "#oda-" + randomCode(3).toLowerCase();
+  p("Oradaki kaydın buradakinden ayrıdır.");
+  btn("Claude davetiyle oyna", () => onlineSheet(!0));
+}
+function onlineSheet(invited) {
+  if (WEB_URL && onClaude() && invited !== !0) return webSheet();
   let { btn: n, input: t, p: e } = openSheet("Arkadaşlarla oyna"),
     asked = hashRoom(),
     i = asked || load("room") || "";
-  e(asked ? "Bir odaya davet edildin. Oda kodu: " + asked : "Arkadaşının kodunu yaz ya da kendi odanı kur. Çevrim içi kaydın tek kişilik kayıttan ayrıdır.");
+  e(asked ? "Oda kodu: " + asked + ". Girince arkadaşınla aynı mahallede olursun." : "Arkadaşının kodunu yaz ya da kendi odanı kur. Çevrim içi kaydın tek kişilik kayıttan ayrıdır.");
   let r = t(i, "Oda kodu ya da davet bağlantısı");
   r.maxLength = 300;
   (n(
