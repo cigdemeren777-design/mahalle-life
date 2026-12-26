@@ -109,7 +109,7 @@ export const STOPS = [
   { name: "Devlet Hastanesi", x: 62 + 11.6, z: -100 + 19, act: "heal", label: "Muayene ol" },
   { name: "Merkez Camii", x: -100 + 34, z: 62 + 19, act: "water", label: "Şadırvandan su iç" },
   { name: "Meydan Taksi", x: -6.9, z: 40.6, act: "taxi", label: "Taksiye bin" },
-  { name: "Benzinlik", x: 116 + 7, z: 8 + 19, act: "wash", label: "Yıka ve bakım yap" },
+  { name: "Benzinlik", x: 116 + 7, z: 8 + 19, act: "wash", label: "Aracını yıkat · 10 ₺" },
   { name: "Pazar Yeri", x: 8 + 19, z: 116 + 10, act: "fruit", label: "Tezgâha bak" },
   { name: "Lunapark", x: -46 + 19, z: 116 + 11, act: "wheel", label: "Dönme dolaba bin" },
   { name: "Düğün Salonu", x: 62 + 19, z: 116 + 12, act: "dance", label: "Halaya katıl" },

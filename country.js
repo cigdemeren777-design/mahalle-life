@@ -74,7 +74,7 @@ export const COUNTRY_STOPS = [
 export const STRIP = { x0: -130, x1: 90, z: 1350, lanes: [-2, 2, -6, 6], half: 11 };
 const LIGHTS = 180, // üç sarı, sonra yeşil
   MOST = 60 * 40, // bu kadar adımda bitiremeyen elenir
-  TAKE = 150; // birincinin parası
+  TAKE = 100; // birincinin parası
 const { hypot, abs, round, max, min, PI } = Math;
 const waiting = (p) => p.drag && !p.drag.to && p.drag.st === 0;
 const atLine = (n) => abs(n.x - STRIP.x0) < 12 && abs(n.z - STRIP.z) < 13;

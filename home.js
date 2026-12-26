@@ -79,7 +79,7 @@ export function homeSpot(n, i) {
 let W;
 /** room(x, z), fits(x, z, a, b, n, peers), isCar(b) */
 export const setHome = (w) => void (W = w);
-/** Evde yapılan işler: evBuz, evUyu ve evAl3; 3 numaralı aracı garajdan kapının önüne çıkarır, bakımını da yapar. Bunlardan biri değilse null. */
+/** Evde yapılan işler: evBuz, evUyu ve evAl3; 3 numaralı aracı garajdan kapının önüne çıkarır. Bunlardan biri değilse null. */
 export function homeMove(n, t, peers = []) {
   const m = /^ev(Buz|Uyu|Al(\d+))$/.exec(t);
   if (!m) return null;
@@ -91,12 +91,12 @@ export function homeMove(n, t, peers = []) {
   const b = +m[2];
   if (b !== 1 && !n.fleet[b]) return "O araç sende yok";
   const [x, z, a] = PARK[i].ready;
-  if (n.b === b && n.park && hypot(n.park.x - x, n.park.z - z) < 1) return ((n.hp = 100), "Zaten kapının önünde · bakımı yapıldı");
+  if (n.b === b && n.park && hypot(n.park.x - x, n.park.z - z) < 1) return ((n.hp = 100), "Zaten kapının önünde");
   if (!W.fits(x, z, a, b, null, peers)) return "Kapının önü dolu, biraz sonra dene";
   n.b = b;
   n.hp = (n.hps ??= {})[b] = 100;
   n.park = { x, z, a, ...(W.isCar(b) ? { car: true } : {}) };
-  return "Kapının önünde hazır · bakımı yapıldı";
+  return "Kapının önünde hazır";
 }
 /** Araçların durduğu yerler: hazır bekleyen, duran motorlar ve arabalar. [x, z, a] */
 const flat = { ready: [58.36, 26.4, 0], bikes: [0, 1, 2, 3, 4, 5].map((k) => [58.15, 19.2 - k * 1.1, -PI / 2 - 0.42]), cars: [[58.36, 10.9, 0]] };

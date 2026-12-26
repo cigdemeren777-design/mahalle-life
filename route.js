@@ -3,7 +3,7 @@ import { BRIDGE, COUNTRY, FAR_ROADS, ROADS, TRAIL } from "./map.js";
 
 const { abs, hypot, atan2, min, max, PI } = Math;
 const TURN = 18, // her dönüş bu kadar metre uzunmuş gibi sayılır: eşit yollardan düz olanı seçilir
-  OFF = 15; // çizgiden bu kadar uzaklaşınca yol yeniden aranır
+  OFF = 8; // çizgiden bu kadar uzaklaşınca yol yeniden aranır
 
 /** Yol ağı. nodes: [x, z], links[k]: { to, path, len } — path uçlarla birlikte bütün noktalar */
 const nodes = [],
@@ -158,41 +158,50 @@ export function nextTurn(path) {
   return null;
 }
 
-/** Oyuncunun izlediği yol. Hedef değişmedikçe ve yoldan çıkılmadıkça aynı yol kısalarak sürer. */
+/** Oyuncunun izlediği yol. Yoldan sapınca hemen yeni yol aranır; geride kalan parça silinir. */
 export function makeGuide() {
-  let path = null,
+  let path = null, // çizilen yol: oyuncudan başlar
+    line = null, // aynı yolun sokak üstündeki kalan kısmı; oyuncuyu ona bağlayan parça burada yoktur
     goal = [1e9, 1e9],
+    least = 0, // çizgiye en çok bu kadar yaklaşıldı
     wait = 0;
   return {
     get path() {
       return path;
     },
-    clear: () => void (path = null),
+    clear: () => void (path = line = null),
     /** Yolu günceller. now: saniye */
     update(x, z, a, tx, tz, now) {
-      const moved = hypot(tx - goal[0], tz - goal[1]) > 2.5;
-      if (path && !moved) {
-        // yolun oyuncuya en yakın yeri; geçilen kısım düşer
+      const moved = hypot(tx - goal[0], tz - goal[1]);
+      if (path && (moved < 2.5 || (now < wait && moved < 40))) {
+        // çizginin oyuncuya en yakın yeri; geçilen kısım düşer
         let best = null,
           run = 0;
-        for (let i = 1; i < path.length && run < 90; i++) {
-          const [p, q] = [path[i - 1], path[i]],
+        for (let i = 1; i < line.length && run < 90; i++) {
+          const [p, q] = [line[i - 1], line[i]],
             l = hypot(q[0] - p[0], q[1] - p[1]) || 1,
             t = min(1, max(0, ((x - p[0]) * (q[0] - p[0]) + (z - p[1]) * (q[1] - p[1])) / (l * l))),
-            d = hypot(p[0] + (q[0] - p[0]) * t - x, p[1] + (q[1] - p[1]) * t - z);
+            c = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t],
+            d = hypot(c[0] - x, c[1] - z);
           // köşede iki parça da yakındır: ilerideki, belirgin biçimde yakınsa seçilir
-          if (!best || d < best.d - 0.4) best = { d, i, p: [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t] };
+          if (!best || d < best.d - 0.4) best = { d, i, c };
           run += l;
         }
-        if (best && best.d < OFF) {
-          path = [[x, z], ...(best.d > 1 && best.i < path.length ? [best.p] : []), ...path.slice(best.i)];
-          if (path.length > 2 && hypot(path[1][0] - x, path[1][1] - z) < 0.6) path.splice(1, 1);
-          return path;
-        }
-        if (now < wait) return path;
+        if (best) {
+          least = min(least, best.d);
+          if (best.d < max(OFF, least + 4) || now < wait) {
+            line = [best.c, ...line.slice(best.i)];
+            path = [[x, z], ...line];
+            while (path.length > 2 && hypot(path[1][0] - x, path[1][1] - z) < 0.6) path.splice(1, 1);
+            return path;
+          }
+        } else if (now < wait) return path;
       }
-      ((goal = [tx, tz]), (wait = now + 0.6));
-      return (path = findRoute(x, z, tx, tz, a));
+      ((goal = [tx, tz]), (wait = now + 0.5));
+      path = findRoute(x, z, tx, tz, a);
+      line = path.length > 2 ? path.slice(1) : path;
+      least = hypot(line[0][0] - x, line[0][1] - z);
+      return path;
     },
     /** Yol tarifi: { d, way: "sol" | "sağ" | "geri" | "düz", left: kalan yol } */
     advice(a) {

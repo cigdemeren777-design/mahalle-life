@@ -226,6 +226,8 @@ export function hazeBetween(x, z, h, u, w) {
   return hypot(u - x, w - z) * 0.0075 * ((1 - 0.66 * high) * (1 - sea) + 0.25 * sea);
 }
 
+/** Yolun ortasından kaldırım taşına uzaklık (m); köprünün yolu biraz daha dardır. */
+export const KERB = 6;
 /** Haritanın dışına taşma miktarı; içerideyse eksi. */
 export function outside(x, z) {
   const side = abs(x) - EDGE,
@@ -240,10 +242,10 @@ export function groundAt(x, z) {
     if (off < BRIDGE.wall && z < BRIDGE.z1 + 2.92) return deckAt(z) + (off < 5.08 ? 0 : 0.122);
     if (z > WOODS) return hillAt(x, z);
     z = mirror(z);
-  } else if (x > -49 && x < -5 && z > 5 && z < 49) return 0.066;
+  } else if (x > -48 && x < -6 && z > 6 && z < 48) return 0.066;
   if (z > PAVED) return z < QUAY ? 0.122 : 0.05 + (z - QUAY) * SLOPE;
   const q = (v) => abs(((((v + 27) % 54) + 54) % 54) - 27);
-  return min(q(x), q(z)) < 5.08 || max(abs(x), -z) > PAVED ? 0 : 0.122;
+  return min(q(x), q(z)) < KERB || max(abs(x), -z) > PAVED ? 0 : 0.122;
 }
 const f = (v) => v.toFixed(5);
 /** Köprü yolunun yüksekliği, gölgelendiricide. */
@@ -269,8 +271,8 @@ export const GROUND_GLSL = `${DECK_GLSL}
           return .06+(q.x+q.y<1.?a+(b-a)*q.x+(c-a)*q.y:d+(c-d)*(1.-q.x)+(b-d)*(1.-q.y));
         }
         if(p.y>${f(MIDSEA)})p.y=${f(2 * MIDSEA)}-p.y;
-      }else if(p.x>-49.&&p.x<-5.&&p.y>5.&&p.y<49.)return .082;
+      }else if(p.x>-48.&&p.x<-6.&&p.y>6.&&p.y<48.)return .082;
       if(p.y>${f(PAVED)})return p.y<${f(QUAY)}?.137:.07+(p.y-${f(QUAY)})*${f(SLOPE)};
       vec2 q=abs(mod(p+27.,54.)-27.);
-      return min(q.x,q.y)<5.08||max(abs(p.x),-p.y)>${f(PAVED)}?.03:.137;
+      return min(q.x,q.y)<${f(KERB)}||max(abs(p.x),-p.y)>${f(PAVED)}?.03:.137;
     }`;

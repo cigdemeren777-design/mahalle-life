@@ -210,7 +210,7 @@ function arrive(n) {
   T.stars += stars;
   n.yolcu = (n.yolcu || 0) + 1; // bugüne kadar taşınan müşteri ve beş yıldızlar
   if (stars === 5) n.bes = (n.bes || 0) + 1;
-  const bonus = T.n % 5 === 0 ? 250 : 0; // her beşinci müşteride durağın primi
+  const bonus = T.n % 5 === 0 ? 100 : 0; // her beşinci müşteride durağın primi
   T.sum += fare + tip + bonus;
   n.cash += fare + tip + bonus;
   Object.assign(T, { st: 4, t: 0, last: T.to });
@@ -284,7 +284,7 @@ function carryFare(n) {
     hurt(T, min(38, 9 + drop * 1.6));
     if (T.t - (T.bang ?? -999) > 240 && speak(n, 4)) T.bang = T.t;
   }
-  T.hp = n.hp;
+  T.hp = 100;
   T.fast = v > 21 ? T.fast + 1 : max(0, T.fast - 2);
   if (T.fast > 100 && T.mood !== 2) {
     T.fast = -500;

@@ -83,7 +83,9 @@ export function makeStreetView(scene, kit) {
   // --- insanlar ---
   const bodies = new Map(); // "w3", "c7" sabit; memurlar havuzdan
   const pool = [];
-  let born = false; // her karede en çok bir yeni model kurulur, takılma olmaz
+  let stocked = false,
+    bornAt = -999,
+    born = false; // her karede en çok bir yeni model kurulur, takılma olmaz
 
   function build(kind, i) {
     born = true;
@@ -114,7 +116,8 @@ export function makeStreetView(scene, kit) {
   }
   const fixed = (key, kind, i) => {
     let b = bodies.get(key);
-    if (!b && !born) bodies.set(key, (b = build(kind, i)));
+    // hareket ederken art arda kurulmaz: her kurulum arasında birkaç rahat kare kalır
+    if (!b && !born && performance.now() - bornAt > 90) (bodies.set(key, (b = build(kind, i))), (bornAt = performance.now()));
     return b;
   };
   function officer(key, kind, frameNo) {
@@ -951,6 +954,22 @@ export function makeStreetView(scene, kit) {
       born = false;
       police(0).g.visible = false;
       born = false;
+    },
+    /** Boş anda bir kişi kurar: önce yakındakiler. Herkes hazırsa boş döner. */
+    stock(me) {
+      if (stocked) return null;
+      let best = null;
+      const look = (key, kind, i, x, z) => {
+        const d = hypot(x - me.x, z - me.z);
+        if (!bodies.has(key) && (!best || d < best.d)) best = { key, kind, i, d };
+      };
+      WALKER_KEY.forEach((key, i) => look(key, "w", i, me.x + 4 * i, me.z)); // baştakiler eski mahallede yürür
+      CREWS.forEach((c, id) => [0, 1, 2, 3, 4].forEach((j) => look(CREW_KEY[id * 5 + j], "c", id * 5 + j, c.x, c.z)));
+      if (!best) return void (stocked = true);
+      const b = build(best.kind, best.i);
+      b.human.visible = false;
+      bodies.set(best.key, b);
+      return b.human;
     },
     blood,
     bleed,

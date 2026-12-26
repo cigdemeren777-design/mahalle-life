@@ -140,19 +140,10 @@ export const FAR_POSTS = [...FAR_SITES.flatMap((s) => [...s.posts, ...s.trees.ma
 export const FAR_CARS = [
   ...FAR_SITES.flatMap((s) => (s.cars || []).map(([u, v, a, c]) => [s.at[0] + u, s.at[1] + v, a, c])),
   // çarşı taksi durağı ve kaldırım kenarındakiler
-  [4.36, 681, 0, "taksi"],
-  [4.36, 687, 0, "taksi"],
-  [-4.36, 622, Math.PI, "#2f5d8a"],
-  [-4.36, 725, Math.PI, "#8e2f2a"],
-  [49.64, 668, Math.PI, "#d9d5c9"],
-  [58.36, 731, 0, "#5a6b4d"],
-  [-49.64, 676, 0, "#c9a227"],
-  [-24, 652.36, Math.PI / 2, "#343542"],
-  [76, 652.36, Math.PI / 2, "#8e2f2a"],
-  [24, 751.64, -Math.PI / 2, "#2f5d8a"],
-  [18, 598.36, Math.PI / 2, "#d9d5c9"],
-  [-33, 598.36, Math.PI / 2, "#5a6b4d"],
-  [103.64, 744, Math.PI, "#c9a227"],
+  [5.05, 681, 0, "taksi"],
+  [5.05, 687, 0, "taksi"],
+  [-5.05, 622, Math.PI, "#2f5d8a"],
+  [59.05, 731, 0, "#5a6b4d"],
 ];
 /** Karşı yakada yapılabilecek işler; STOPS gibi, PLACES listesinin en sonuna eklenir. */
 export const FAR_STOPS = [

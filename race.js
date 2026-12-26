@@ -31,7 +31,7 @@ export const RACES = [
     medals: [4000, 5000, 7000],
   },
 ];
-export const PRIZES = [400, 200, 100];
+export const PRIZES = [200, 100, 50];
 export const MEDALS = ["", "Bronz", "Gümüş", "Altın"];
 const COUNTDOWN = 210;
 

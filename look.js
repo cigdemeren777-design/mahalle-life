@@ -206,12 +206,12 @@ const ROAD = `
 void surface(vec2 p,inout vec3 c,out float puddle){
   vec2 g=abs(mod(p+27.,54.)-27.);
   if(p.y>${BRIDGE.z0}.&&p.y<${BRIDGE.z1}.)g.y=27.; // köprüde kavşak yok
-  float edge=max(5.-g.x,5.-g.y);
+  float edge=max(6.-g.x,6.-g.y);
   float big=noise(p*.13),mid=noise(p*.71+7.),fine=noise(p*5.3);
   c*=.86+.2*big+.09*(mid-.5);
   float along=g.x<g.y?g.x:g.y;
-  float open=step(5.4,max(g.x,g.y));
-  float lane=abs(along-2.02);
+  float open=step(6.4,max(g.x,g.y));
+  float lane=abs(along-2.6);
   c*=1.-open*.13*exp(-pow((lane-.74)*3.6,2.));
   c*=1.-open*.2*exp(-pow(lane*3.4,2.))*smoothstep(.35,.8,noise(vec2(p.x+p.y,p.x-p.y)*.37));
   vec2 cell=floor(p/7.3);vec2 q=fract(p/7.3);float r=hash(cell+3.);
@@ -240,9 +240,9 @@ void surface(vec2 p,inout vec3 c,out float puddle){
   float d=wall<0.?-wall:0.;
   float big=noise(p*.19),mid=noise(p*1.1);
   c*=.88+.17*big+.08*(mid-.5);
-  bool square=p.x>-49.&&p.x<-5.&&p.y>5.&&p.y<49.;
+  bool square=p.x>-48.&&p.x<-6.&&p.y>6.&&p.y<48.;
   if(!square){c*=1.-.44*exp(-d*1.25);c*=1.-.2*smoothstep(.55,.8,noise(p*.6+3.))*exp(-d*.5);}
-  float curb=22.-max(u.x,u.y);c*=1.-.2*exp(-max(curb,0.)*4.);
+  float curb=21.-max(u.x,u.y);c*=1.-.2*exp(-max(curb,0.)*4.);
   puddle=smoothstep(.7,.78,.6*big+.4*mid)*uWet*.8;
 }`;
 // Islak zeminde görünenler: gökyüzü, karşı cephe, yanan dükkânlar ve lambalar.
