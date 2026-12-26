@@ -3,7 +3,7 @@
 // Dış Cadde'deki pusu ile kovalamaca, Kübra'yla yarış, düğün sofrası, halay ve kızıl motor.
 // Hikâye yalnızca tek başına ve erkek karakterle oynanırken işler. Grafik ve ses burada yoktur;
 // dünya bilgisi setTale ile game.js'ten gelir, sözler script.js'tedir. Her adım 1/60 saniyedir.
-import { ACROSS, BEHIND, CAST, MESSAGES } from "./script.js";
+import { ACROSS, BEHIND, CAST, MESSAGES, inScene } from "./script.js";
 import { isCar } from "./cast.js";
 import { brawl, brawlEnd, callOut, dismiss, sendBack, raid } from "./street.js";
 import { finishOf, newRival, putRival, stepRival } from "./race.js";
@@ -280,15 +280,9 @@ export function placeOf(who, n) {
   const p = manAt(n, who);
   return { x: p.x, z: p.z, low: p.st !== "actor" && manOf(who).j < 2 ? 0.34 : 0 };
 }
-/** Üç dört kişinin konuştuğu son bölümlerde herkes konuşana döner; mine: konuşan sensin. */
-export function faceSpeaker(n, who, mine, dt) {
-  if (!who || taleOf(n).c < 8 || taleOf(n).c > 10 || n.ride) return;
-  const P = placeOf(who, n),
-    turn = (q, to) => (q.a += max(-5 * dt, min(5 * dt, wrap(toward(q, to) - q.a)))),
-    kp = n.kp && !n.kp.on && n.kp;
-  turn(n, P);
-  if (kp) turn(kp, mine || who === "k" ? n : P);
-  if (run.baris && !run.baris.v) turn(run.baris, who === "k" && kp && !mine ? kp : n);
+/** Hikâye konuşmasında oyuncu, baktığı kişiye (P) döner. Ötekileri çizen kod kendi baktığına çevirir. */
+export function faceSpeaker(n, P, dt) {
+  if (P && !n.ride) n.a += max(-5 * dt, min(5 * dt, wrap(toward(n, P) - n.a)));
 }
 /** Tayfadan i sıradaki kişinin hikâyedeki hâli: { hide } ya da { x, z, a }; hikâyeyle işi yoksa null. */
 export function castAt(n, i) {
@@ -1334,6 +1328,7 @@ export function stepTale(n, busy = false) {
   if (busy) return;
   const outdoors = W.room(n.x, n.z) < 0,
     trouble = n.law?.jail || n.f?.down || n.mob?.some((a) => a.st === "fight" || a.st === "cop");
+  if (n.kp && !n.kp.on && W.room(n.kp.x, n.kp.z) >= 0) delete n.kp; // Kübra dükkânlara ve abisinin evine girmez, parka döner
 
   // telefon: mesajlar arka arkaya yığılmaz, kavga ederken gelmez
   if (!trouble && !["dov", "yaris", "defter", "kac", "gezdir", "cami", "baris", "disari", "pusu", "kovala", "tuzak", "teke", "yalniz"].includes(q.s) && --run.ding <= 0) {
@@ -1706,8 +1701,8 @@ export function standFor(n, id) {
     const free = spots.filter(([x, z]) => !W.blocked(x, z, 0.4) && !W.post(x, z, 0.36) && openTo(n, P, x, z)).sort((a, b) => hypot(a[0] - n.x, a[1] - n.z) - hypot(b[0] - n.x, b[1] - n.z))[0];
     if (free) [n.x, n.z] = free;
     if (kp) n.kp = kp;
-    if (kp && !kp.on) {
-      // Kübra bir adım yanında durur
+    if (kp && !kp.on && inScene(id, "k")) {
+      // Kübra da konuşacaksa bir adım yanında durur; konuşmayacaksa olduğu yerde, dışarıda kalır
       const b = toward(P, n);
       beside: for (const r of [1.75, 2.1, 1.4])
         for (const o of [0.62, -0.62, 0.85, -0.85, 1.2, -1.2]) {

@@ -702,7 +702,9 @@ export function makeStreetView(scene, kit) {
       const time = performance.now() / 1e3;
       const speak = (p, key, k, b) => {
         if (p.dead && said.delete(key)) kit.event({ k: "hush", key }); // ölenin sözü yarıda kesilir
-        const c = p.sayT > 0 ? p.say : -1,
+        // hikâyede söyleyeceği söz varsa o önce gelir: kavgadan sonra konuşan Örs gibi
+        const told = chat.get(key),
+          c = told?.tale && !p.dead ? told.say : p.sayT > 0 ? p.say : -1,
           y = b.human.position.y;
         const hurt = (p.st === "fight" || p.st === "cop") && !p.down;
         if (c >= 0 || hurt || (k === "p" && !p.dead))
@@ -753,11 +755,13 @@ export function makeStreetView(scene, kit) {
           // yakındaysan sana döner, değilse sokağı izler
           const busy = at.walk || at.to || at.dance || at.shy, // hikâyede yürüyor, dövüşüyor, halayda
             p = busy ? { ...at, a: at.a, st: at.st || "actor" } : { x: at.x, z: at.z, a: me2 ? atan2(me.x - at.x, at.z - me.z) : at.a + 0.5 * sin(time * 0.23) };
+          const look = kit.gaze?.("k0"); // konuşurken karşısındakine, dinlerken konuşana bakar
+          if (look) p.a = atan2(look.x - p.x, p.z - look.z);
           if (spot) draw(kubra, p, dt, time, eye, true);
           else ((kubra.human.visible = false), (kubra.new = true));
           if (at.dance) kubra.human.userData.act({ pose: "halay", time, tilt: kit.beat?.() });
           else if (c?.wave) kubra.human.userData.greet((c.t / 60) % 2.3);
-          else if (kubra.human.visible && !c && !busy && kit.partner?.() !== "k0") kubra.human.userData.act({ pose: sin(time * 0.31) > 0.2 ? "film" : "", time });
+          else if (kubra.human.visible && !c && !busy && !kit.partner?.()) kubra.human.userData.act({ pose: sin(time * 0.31) > 0.2 ? "film" : "", time });
           if (kubra.human.visible) talkers.push({ key: "k0", k: "k", i: 0, b: kubra, x: p.x, y: kubra.human.position.y - 0.06, z: p.z, say: c ? c.say : -1, name: me2 ? "KÜBRA" : "" });
         }
       } else if (kubra) for (const b of [kubra.human, ...Object.values(kubra.bikes)]) b.visible = false;
@@ -773,7 +777,7 @@ export function makeStreetView(scene, kit) {
       // Hikâyenin öbür kişileri ve arabaları; arabamızdaki Nuri'nin sözü de aracın üstünde yazar
       const old = kit.guest?.() && me.ride && chat.get("nuri");
       if (old) talkers.push({ key: "nuri", k: "t", i: 0, x: me.x + 0.4 * cos(me.a), y: groundY(me.x, me.z) + 0.1, z: me.z + 0.4 * sin(me.a), say: old.say, name: "NURİ" });
-      if (kit.tale) born = kit.tale.update({ ...kit.props(), me, sky: kit.sky(), dt, eye, lens, chat, partner: kit.partner?.(), talkers, shadows: kit.level() !== 0 }) || born;
+      if (kit.tale) born = kit.tale.update({ ...kit.props(), me, sky: kit.sky(), dt, eye, lens, chat, partner: kit.partner?.(), gaze: kit.gaze, talkers, shadows: kit.level() !== 0 }) || born;
       talkAt = kit.partner?.() ? me : null;
       // 1. Olaya karışanlar: benimkiler ve arkadaşlarımınkiler
       const drawn = new Set();
@@ -787,7 +791,8 @@ export function makeStreetView(scene, kit) {
           if (!b) continue;
           p.res = p.st === "cop" && o.law?.res > 0;
           b.armed = !!(o.knife || o.pistol);
-          draw(b, p, dt, time, eye, own);
+          const look = own && p.st === "actor" && !p.pose && kit.gaze?.(key);
+          draw(b, look ? { ...p, a: atan2(look.x - p.x, p.z - look.z) } : p, dt, time, eye, own);
           b.human.visible && speak(p, key, p.k, b);
           const m = own ? marks.get(key) : p.mark && { m: p.mark, t: 60 };
           if (m && !p.down) sign(key, b, m.m, m.t, time, !!NAME[p.k] && p.k !== "c" || (p.sayT > 0 && p.say >= 0));
@@ -834,7 +839,8 @@ export function makeStreetView(scene, kit) {
           if (role?.hide) return void ((b.human.visible = false), (b.new = true));
           if (role && !facing) Object.assign(p, role);
           else if (j === 3 && !facing) ((p.x += 0.56 * sin(time * 1.3)), (p.a = cos(time * 1.3) > 0 ? PI / 2 : -PI / 2));
-          if ((c && !c.wave) || facing) p.a = atan2(me.x - p.x, p.z - me.z);
+          const look = kit.gaze?.(key) || ((c && !c.wave) || facing ? me : null);
+          if (look) p.a = atan2(look.x - p.x, p.z - look.z);
           draw(b, p, dt, time, eye, true);
           if (crew.alley != null && j < 2) b.human.userData.sit(); // ters kasada oturur
           if (j === 4) (b.human.userData.sit(), (b.human.rotation.y = PI), (b.human.position.z = p.z - 0.12));
@@ -918,7 +924,7 @@ export function makeStreetView(scene, kit) {
       for (const p of talkers)
         if (p.say >= 0 && said.get(p.key) !== p.say) {
           said.set(p.key, p.say);
-          if (hypot(p.x - eye.x, p.z - eye.z) < 28) {
+          if (hypot(p.x - eye.x, p.z - eye.z) < 28 && !chat.get(p.key)?.heard) {
             const own = ownVoice(p.say), // hikâye sözü: kendi kaydı, her zaman net duyulur
               [voice, rate] = own ? [own, 1] : p.k === "o" ? [heroVoice(p.i), 1] : voiceOf(p.k, p.i, p.k === "car" ? CARS[p.i][3] : "");
             kit.event({ k: "say", key: p.key, voice, rate, line: p.say, tone: lineTone(p.say), x: p.x, z: p.z, near: p.key === "me" || !!own });

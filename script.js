@@ -1215,3 +1215,52 @@ export const CHAPTERS = [
   { name: "Halay", about: "Bütün tayfalar ilk defa aynı sofrada." },
   { name: "Gönül", about: "Kübra’nın gönlünü almak, arabayı almaktan zor." },
 ];
+
+/** Sahnede konuşanlar: hangi dala gidilirse gidilsin ağzını açan herkes. */
+const speakersOf = (steps, out = new Set()) => {
+  for (const s of steps || []) {
+    if (Array.isArray(s)) out.add(s[0]);
+    else if (s.ask) for (const o of s.ask) speakersOf(o[2], out);
+    else if (s.if) (speakersOf(s.then, out), speakersOf(s.else, out));
+  }
+  return out;
+};
+const SPEAKERS = Object.fromEntries(Object.entries(SCENES).map(([id, steps]) => [id, speakersOf(steps)]));
+/** Kişi bu sahnede var mı? Kübra'nın sözü yoksa Kübra orada değildir: onun arkasından konuşuluyordur. */
+export const inScene = (id, who) => !!SPEAKERS[id]?.has(who);
+
+// Üç kişinin konuştuğu sahnelerde sözün kime söylendiği. Yazılmayanlarda Kübra ve ötekiler sana söyler,
+// sen de en son konuşana. Değer "x" ise sahnedeki karşımızdaki kişiye (ACROSS) söylenir.
+const TO = {};
+const say = (who, to, ...list) => list.forEach((i) => (TO[who + i] = to));
+say("k", "x", 103, 104, 105, 113, 114, 117, 121, 149, 219, 220, 222, 223, 224, 310, 311, 320, 321, 322);
+say("d", "k", 101, 104, 110, 112);
+say("v", "k", 101, 113);
+say("n", "k", 212, 213, 218, 302);
+say("z", "k", 301);
+say("z", "d", 305);
+say("d", "z", 300, 301);
+say("v", "z", 300);
+say("d", "s", 302);
+say("v", "s", 301);
+say("b", "k", 106, 326);
+say("b", "x", 220, 221, 222, 227, 228, 229, 230, 307, 308, 309, 312, 313);
+say("b", "n", 318);
+/** Sözün muhatabı. last: senden önce son konuşan. */
+export function toWhom(id, who, i, last) {
+  const across = ACROSS[id] || "k",
+    to = TO[who + i] || (who === "b" ? last || across : "b");
+  return to === "x" ? across : to;
+}
+/** Sahnede duyulacak sesler, ilk konuşanınki başta. */
+export function voicesIn(id) {
+  const out = new Set(),
+    walk = (steps) => {
+      for (const s of steps || [])
+        if (Array.isArray(s)) out.add(wordOf(...s).voice);
+        else if (s.ask) for (const o of s.ask) (out.add(wordOf("b", o[0]).voice), walk(o[2]));
+        else if (s.if) (walk(s.then), walk(s.else));
+    };
+  walk(SCENES[id]);
+  return [...out];
+}

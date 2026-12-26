@@ -8,7 +8,8 @@ const TALKING = 3, // aynı anda duyulan söz
   BEHIND = 0.45, // öndeki konuşurken arkada kalanın sesi
   KEEP = 60, // çözülmüş hâlde bekletilen söz
   LATE = 0.9, // kayıt bundan geç inerse söz yalnızca yazıda kalır (saniye)
-  PATIENT = 2; // karşındaki kişide biraz daha beklenir
+  PATIENT = 2, // karşındaki kişide biraz daha beklenir
+  STORY = 6; // sahne sözü: ekrandaki yazı onu bekler
 // Tonun taşıdığı uzaklık ve ses düzeyi
 const REACH = { sakin: 6, alay: 7.5, kizgin: 9, korku: 9, polis: 10 },
   LOUD = { sakin: 1.2, alay: 1.3, kizgin: 1.4, korku: 1.25, polis: 1.45 };
@@ -144,7 +145,7 @@ export function makeVoices(ctx, out, ear) {
       pump();
     },
     /** Bir söz başlat. near: dükkân sahibi ya da oyuncunun kendisi, uzaklığa bakılmaz. */
-    async say({ key, voice, line: i, rate = 1, tone = "sakin", x = 0, z = 0, near = false }) {
+    async say({ key, voice, line: i, rate = 1, tone = "sakin", x = 0, z = 0, near = false, tale = false }) {
       hush(key);
       spoke.delete(key);
       const turn = {},
@@ -153,13 +154,13 @@ export function makeVoices(ctx, out, ear) {
       const b = await buffer(voice, i);
       if (turns.get(key) !== turn) return false;
       turns.delete(key);
-      if (!b || ctx.currentTime - asked > (near ? PATIENT : LATE) || ctx.state !== "running") return false;
+      if (!b || ctx.currentTime - asked > (tale ? STORY : near ? PATIENT : LATE) || ctx.state !== "running") return false;
       const s = { x, z, near, loud: LOUD[tone] || 1, reach: REACH[tone] || 7 };
       place(s);
       // Kalabalıkta en uzaktaki susar.
       if (live.size >= TALKING) {
         const [far, q] = [...live].reduce((a, c) => (c[1].level < a[1].level ? c : a));
-        if (q.level >= s.level) return false;
+        if (q.level >= s.level && !tale) return false;
         hush(far);
       }
       s.src = ctx.createBufferSource();
@@ -179,6 +180,8 @@ export function makeVoices(ctx, out, ear) {
       s.src.start();
       return true;
     },
+    /** Bu kişinin sözü istendi ama kaydı daha inmedi mi? */
+    loading: (key) => turns.has(key),
     /** Her karede: konuşanlar yürüdükçe, dinleyici döndükçe ses de yer değiştirir. */
     follow(people) {
       const t = ctx.currentTime;

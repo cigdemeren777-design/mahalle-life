@@ -173,7 +173,7 @@ export function makeTaleView(scene, kit) {
     cars = new Map();
   let rider = null; // kabindeki Kübra
   /** Bir karede en çok bir yeni model kurulur; kurulduysa true döner. */
-  function update({ me, people, parked, bag, sky, dt, eye, lens, chat, partner, talkers, shadows }) {
+  function update({ me, people, parked, bag, sky, dt, eye, lens, chat, partner, gaze, talkers, shadows }) {
     const t = performance.now() / 1e3;
     let made = false;
     for (const f of folk.values()) f.on = false;
@@ -197,7 +197,8 @@ export function makeTaleView(scene, kit) {
         facing = partner === p.id;
       // otururken gövdesiyle en çok yarım döner
       let a = p.a;
-      if (facing || c) a += max(-0.75, min(0.75, wrap(atan2(me.x - p.x, p.z - me.z) - p.a)));
+      const look = gaze?.(p.id) || (facing || c ? me : null);
+      if (look) a += max(p.sit ? -0.75 : -PI, min(p.sit ? 0.75 : PI, wrap(atan2(look.x - p.x, p.z - look.z) - p.a)));
       f.a += wrap(a - f.a) * (1 - exp(-dt * 6));
       const y = groundY(p.x, p.z);
       h.position.set(p.x, y, p.z);

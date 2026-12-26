@@ -28,7 +28,7 @@ import {
 } from "./street.js";
 import { TALK, pickLine, freshLine, lineOf, linesOf, lineText, holdFor, ownVoice } from "./talk.js";
 import { isCar, voiceOf, heroVoice } from "./cast.js";
-import { CAST, CHAPTERS, MESSAGES, wordOf } from "./script.js";
+import { CAST, CHAPTERS, MESSAGES, voicesIn, wordOf } from "./script.js";
 import { setTale, faceSpeaker, tellable, taleOf, taleAim, taleAct, taleDo, taleEvents, stepTale, sceneDone, standFor, replay, resetTale, catOf, placeOf, openTo, marksOf, taleVoices, trustName, unread, SPOT } from "./story.js";
 import { LAST, TALE_RACE, armOf, armTap, bookThere, canReplay, castAt, chapterDone, guardLooks, raceGap, raceOff, raceOver, raceReady, rivalOf, stepRace07, taleNight, watchOf } from "./story.js";
 import { gunHold, guestIn, kubraLeft, lentColor, offWheel, onWheel, redBike, returnCar, shopKeeper, taleCars, taleFolk, taleHit, taleHold, taleRiders } from "./story.js";
@@ -5997,6 +5997,7 @@ function makeRenderer(n, t) {
       event: (e) => events.push(e),
       mouth: mouthOf,
       partner: () => stage.partner(),
+      gaze: gazeOf,
       cast: (i) => (!inMenu && tellable(me, room) ? castAt(me, i) : null),
       left: () => !inMenu && tellable(me, room) && kubraLeft(me),
       beat: () => (armOf()?.halay ? armOf().t / 66 : 0),
@@ -8758,6 +8759,8 @@ var controls = makeControls({
   },
 });
 guardZoom();
+// Telefon araya girince (arama, kilit, başka uygulama) ses durur; ilk dokunuşta geri gelir.
+for (const type of ["pointerup", "touchend", "keydown"]) window.addEventListener(type, () => audio && audio.state !== "running" && !document.hidden && prefs.sound && audio.resume().catch(() => {}), { capture: true, passive: true });
 window.onblur = resetInput;
 window.onpagehide = persist;
 document.onvisibilitychange = () => {
@@ -8946,7 +8949,8 @@ var hum = []; // yolda sırayla söylenecek sözler: [konuşan, sıra]
 var stage = makeStage({
   loud: () => prefs.sound && !prefs.mute && !!sound,
   name: () => prefs.name,
-  tell,
+  tell: (key, line, ticks, heard) => (tell(key, line, ticks), (chat.get(key).heard = heard)), // heard: sesini sahne kendisi istedi
+  loading: (key) => prefs.sound && !prefs.mute && !!sound?.voices.loading(key),
   hush: (key) => (chat.delete(key), sound?.voices.hush(key)),
   event: (e) => events.push(e),
   car: SPOT.araba,
@@ -8977,8 +8981,11 @@ function startScene(id) {
   putAway(me);
   delete me.dance;
   hum.length = 0;
+  for (const [key, c] of [...chat]) c.tale && (chat.delete(key), sound?.voices.hush(key)); // yolda söylenen söz sahnenin üstüne binmesin
   resetInput();
   if (!aloft) (standFor(me, id), (camYaw = me.a));
+  sound?.voices.want(voicesIn(id));
+  voicesAt = performance.now();
   stage.start(id);
 }
 function openThread(who) {
@@ -9018,6 +9025,11 @@ function startTaleRace(i) {
   });
 }
 /** Her karede: hikâyenin olaylarını ekrana ve sese çevirir. */
+/** Hikâye konuşmasında key kimliğindeki kişinin baktığı yer; konuşmada yoksa null. */
+function gazeOf(key) {
+  const who = stage.eyes(key);
+  return who ? placeOf(who, me) : null;
+}
 function taleTick(dt) {
   let free = stage.chatting;
   if (free) {
@@ -9034,7 +9046,7 @@ function taleTick(dt) {
   // Sahnenin ortasında dayak yersek ya da gözaltına alınırsak sahne kesilir; sonra baştan konuşulur.
   if (stage.on && (me.f?.hit || me.f?.down || me.law?.jail)) stage.abort();
   ui("modal").hidden && stage.tick(dt);
-  stage.on && faceSpeaker(me, stage.speaker, stage.mine, dt);
+  stage.on && faceSpeaker(me, gazeOf("me"), dt);
   // soygun sürerken hikâyenin yazıları bekler
   if ((me.rob || me.join || me.taksi || me.savas) && !stage.on) return;
   for (let e of taleEvents()) {
@@ -9137,6 +9149,7 @@ function soundscape(dt) {
   if (!prefs.mute && now - voicesAt > 2500) {
     voicesAt = now;
     sound.voices.want([
+      ...stage.voices(),
       ...(tellable(me, room) ? taleVoices(me) : []),
       ...KEEPERS.flatMap((k, i) => (k && (room === i || distTo(me, i) < 20) ? ["s" + i] : [])),
       ...lifeVoices(),

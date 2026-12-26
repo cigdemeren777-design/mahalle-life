@@ -1,6 +1,6 @@
 // Hikâyenin ekrandaki yüzü: konuşma sahnesi, seçenekler, eldeki eşya, bölüm yazısı, mesaj bildirimi ve kamera.
 // Ne söyleneceği script.js'te, ne zaman söyleneceği story.js'tedir.
-import { ACROSS, BEHIND, CAST, SCENES, CHAPTERS, MESSAGES, wordOf } from "./script.js";
+import { ACROSS, BEHIND, CAST, SCENES, CHAPTERS, MESSAGES, inScene, toWhom, voicesIn, wordOf } from "./script.js";
 import { lineOf, lineText, lengthOf } from "./talk.js";
 
 const make = (tag, cls, parent, text = "") => {
@@ -100,8 +100,10 @@ const ITEMS = {
   ],
 };
 
+const WAIT = 5000; // ms: inmekte olan sesi en çok bu kadar bekler
+
 /**
- * @param host { loud(), name(), tell(key, line, ticks), hush(key), event(e), place(who), marks(güven, izler), wall, car, sky(), open(kişi, x, z), done(id, güven, izler), stop(), arm(), tap() }
+ * @param host { loud(), name(), tell(key, line, ticks, heard), loading(key), hush(key), event(e), place(who), marks(güven, izler), wall, car, sky(), open(kişi, x, z), done(id, güven, izler), stop(), arm(), tap() }
  */
 export function makeStage(host) {
   const root = make("div", "", document.body);
@@ -153,6 +155,8 @@ export function makeStage(host) {
       { group, i: at, voice } = wordOf(who, i),
       line = lineOf(group, at);
     hush();
+    on.to = toWhom(on.id, who, i, on.last);
+    if (who !== "b") on.last = who;
     on.who = who;
     on.count++;
     on.line = line;
@@ -163,8 +167,10 @@ export function makeStage(host) {
     list.replaceChildren();
     more.hidden = false;
     box.hidden = false;
-    if (c.key === "s") host.event({ k: "say", key: "s", voice, line, near: true }); // tezgâhın arkasındaki dükkân sahibi
-    else host.tell(c.key, line, Math.ceil((on.left / 1000) * 60));
+    // Ses doğrudan istenir: konuşan o an çizilmese de (kameranın arkasında, kavgadan yeni kalkmış) duyulur.
+    host.event({ k: "say", key: c.key, voice, line, near: true, tale: true });
+    on.wait = WAIT;
+    if (c.key !== "s") host.tell(c.key, line, Math.ceil(((on.left + WAIT) / 1000) * 60), true);
   }
   /** Sözü bitmeden geçilirse sesi ve ağzı da durur. */
   function hush() {
@@ -213,6 +219,7 @@ export function makeStage(host) {
   }
   function ask(options) {
     on.asking = options;
+    on.to = toWhom(on.id, "b", options[0][0], on.last); // cevap verirken yüzüne baktığın
     more.hidden = true;
     name.textContent = CAST.b.name;
     name.className = "name b";
@@ -330,14 +337,18 @@ export function makeStage(host) {
       root.hidden = duel.hidden = false;
       document.body.classList.add("staged");
     },
-    /** Halay sürerken söylenen söz, çubuğun üstünde yazar. */
-    /** Yüzlerin döneceği kişi: konuşan ya da sen konuşurken karşındaki. */
-    get speaker() {
-      return !on || on.duel || on.chat ? "" : on.asking || on.who === "b" ? across() : on.who;
+    /**
+     * key kimliğindeki kişi kime bakar: konuşan muhatabına, dinleyenler konuşana. Sahnede yoksa boş.
+     * Oyuncu için key "me"dir; dönen, script.js'teki kişi harfidir.
+     */
+    eyes(key) {
+      if (!on?.who || on.duel || on.chat || on.id === "dolap") return "";
+      const now = on.asking ? "b" : on.who;
+      if (CAST[now].key === key) return on.to;
+      return key === "me" || Object.keys(CAST).some((w) => CAST[w].key === key && inScene(on.id, w)) ? now : "";
     },
-    get mine() {
-      return !!on && !on.chat && (!!on.asking || on.who === "b");
-    },
+    /** Süren sahnenin sesleri: öteki indirmeler bunların arkasında bekler. */
+    voices: () => (on && !on.duel && !on.chat ? voicesIn(on.id) : []),
     /** Serbest sohbet sürüyor mu? Karşımızdaki: { key, at } */
     get chatting() {
       return on?.chat || null;
@@ -364,6 +375,7 @@ export function makeStage(host) {
     get dancing() {
       return !!on?.duel?.halay;
     },
+    /** Halay sürerken söylenen söz, çubuğun üstünde yazar. */
     hear(who, said) {
       if (!on?.duel) return;
       rule.textContent = CAST[who].name + ": " + said;
@@ -392,6 +404,8 @@ export function makeStage(host) {
       }
       skip.hidden = !!on.asking || !!on.chat;
       if (on.chat || on.asking || !on.who) return;
+      // kaydı daha inmediyse söz, sesi başlayana kadar ekranda bekler
+      if (on.wait > 0 && host.loading(CAST[on.who].key)) return void (on.wait -= dt * 1000);
       if ((on.left -= dt * 1000) <= 0) next();
     },
     /** Klavye ve oyun kolu; işlediyse true döner. */
@@ -426,9 +440,10 @@ export function makeStage(host) {
         return { x: w.x + 0.25, y: 1.7, z: w.face + (tall ? 5.9 : 4.4), tx: w.x - 0.1, ty: tall ? 1.3 : 1.4, tz: w.face, fov: tall ? 64 : 44 };
       }
       const asking = !!on.asking,
-        who = asking ? across() : on.who,
+        who = asking ? on.to : on.who,
         S = on.chat?.at || host.place(who),
-        N = host.place(on.chat || who !== "b" ? "b" : across()),
+        me = host.place("b"),
+        N = on.chat || asking ? me : host.place(on.to), // kamera, söz kime söyleniyorsa onun omzundan bakar
         desk = on.chat ? !!on.chat.desk : across() in BEHIND, // tezgâhın arkasındaki
         d = Math.hypot(S.x - N.x, S.z - N.z) || 1,
         ux = (S.x - N.x) / d,
@@ -457,7 +472,7 @@ export function makeStage(host) {
         // yakından çekince yüz, uzaktan çekince gövde de girer; başın tepesi hep kadrajda kalır
         fov = tall ? 50 : 38,
         half = Math.hypot(S.x - x, S.z - z) * Math.tan((fov * Math.PI) / 360);
-      return { x, y: top + 0.2, z, tx: S.x + uz * 0.12 * s, ty: top + 0.44 - half * (tall ? 0.6 : 0.68), tz: S.z - ux * 0.12 * s, fov, near: who !== "b" && (d > 3.4 || Math.hypot(x - N.x, z - N.z) < 0.7) };
+      return { x, y: top + 0.2, z, tx: S.x + uz * 0.12 * s, ty: top + 0.44 - half * (tall ? 0.6 : 0.68), tz: S.z - ux * 0.12 * s, fov, near: who !== "b" && (d > 3.4 || Math.hypot(x - me.x, z - me.z) < 0.7) };
     },
     chapter(c, small, sub) {
       title.replaceChildren();
