@@ -6966,6 +6966,13 @@ function loadSave() {
     if (validSave(t)) return (forget(t), t);
   }
 }
+/** Arkadaşlarla oynarken para sınırsızdır; tek kişilik kayda dokunmaz. */
+function rich() {
+  return !!(room && joined && !inMenu);
+}
+function purse() {
+  return (rich() ? "Sınırsız" : me.cash) + " ₺";
+}
 function persist() {
   if (room && !inMenu && joined) return store("online", me);
   if (!room && !inMenu) {
@@ -7741,7 +7748,7 @@ async function joinRoom(n, alone) {
 }
 var range = null;
 function gunShop(note) {
-  let { btn: n, p: t } = openSheet("Kartal Silah · " + me.cash + " ₺");
+  let { btn: n, p: t } = openSheet("Kartal Silah · " + purse());
   note && t(note);
   (t("Orhan · Silahını seç. Sokakta da onu taşırsın: silah tuşuna bas, eline gelsin. İçeride arena da var. Mühimmat ücretsiz."),
     GUNS.forEach((e, i) => {
@@ -7829,7 +7836,7 @@ function ridePhoto(i) {
   return q;
 }
 function shopSheet(n) {
-  let { btn: t, p: e, row: i } = openSheet(PLACES[n][0] + " · " + me.cash + " ₺"),
+  let { btn: t, p: e, row: i } = openSheet(PLACES[n][0] + " · " + purse()),
     r = ownRide(me);
   if (
     (canTakeJob(me) && roomAt(me.x, me.z) === n && t("Paket al", () => doAct("job"), "primary"),
@@ -8092,7 +8099,7 @@ function motorsSheet(n = me.fleet[me.b] ? me.b : 1) {
     me.fleet[0] || e("Ada 50’yi Ada Motor’dan satın alabilirsin."));
 }
 function phoneSheet() {
-  let { btn: n, p: t, row: e } = openSheet(prefs.name + " · " + me.cash + " ₺");
+  let { btn: n, p: t, row: e } = openSheet(prefs.name + " · " + purse());
   (t(
     rankName() +
       "  ·  Teslimat " +
@@ -8180,7 +8187,7 @@ function buyerSheet(again) {
   if (wanted(me)) return toast("Peşinde polis varken Köstebek ortaya çıkmaz", 2600);
   again === true || greetBuyer(me);
   if (!goodsLeft(me)) return again === true ? closeSheet() : undefined;
-  let { btn: n, p } = openSheet("Köstebek · " + me.cash + " ₺"),
+  let { btn: n, p } = openSheet("Köstebek · " + purse()),
     act = (name) => () => {
       let said = act2(name);
       buyerSheet(true);
@@ -8274,7 +8281,7 @@ function openChat(t) {
   if (stage.on || race || aloft || inMenu || range || me.ride || helpless(me)) return;
   if (wanted(me)) return toast("Önce polisi atlat", 2200);
   (putAway(me), delete me.dance, resetInput());
-  stage.chat({ purse: () => me.cash + " ₺", ...t });
+  stage.chat({ purse: () => purse(), ...t });
 }
 /** Dükkânın sahibiyle sohbet; 9 Nermin'dir. */
 function chatKeeper(k) {
@@ -8376,7 +8383,7 @@ function wearSheet(shop) {
   }
   function draw() {
     lastDraw = -1e3;
-    title.textContent = (shop ? "Nermin Butik · " : "Gardırop · ") + me.cash + " ₺";
+    title.textContent = (shop ? "Nermin Butik · " : "Gardırop · ") + purse();
     tabs.replaceChildren();
     SLOT_NAMES.forEach((q, k) =>
       btn(q, () => ((slot = k), (pick = -1), (preview.wear = [...(me.wear || [0, 0, 0, 0])]), (preview.coat = me.coat), draw()), k === slot ? "primary" : "", tabs).setAttribute("aria-pressed", String(k === slot)),
@@ -8447,7 +8454,7 @@ function endShift() {
 }
 /** Telefon → Mahalle hayatı: köşeler, veresiye defteri, taksi, ev ve butik */
 function lifeSheet() {
-  let { btn: n, p } = openSheet("Mahalle hayatı · " + me.cash + " ₺"),
+  let { btn: n, p } = openSheet("Mahalle hayatı · " + purse()),
     corner = nextCorner(me),
     near = CREWS.map((c, i) => i).sort((a, b) => dist(me, CREWS[a]) - dist(me, CREWS[b]))[0];
   p("Tayfalar · " + (me.taraf ? SIDES[me.taraf].from + " · " + heldBy(me, me.taraf) + "/" + CORNERS + " köşe · " : "") + turfNews(me));
@@ -8680,8 +8687,8 @@ function updateHud() {
   if (
     ((ui("run").hidden = n),
     (ui("pad").hidden = n && !prefs.stickDrive),
-    (me.cash > shownCash && shownCash >= 0 && sound?.play({ k: "coin" }), (shownCash = me.cash)),
-    (ui("cash").textContent = me.cash + " ₺"),
+    (!rich() && me.cash > shownCash && shownCash >= 0 && sound?.play({ k: "coin" }), (shownCash = me.cash)),
+    (ui("cash").textContent = purse()),
     (ui("status").textContent = room ? (joined ? peers.length + 1 + " çevrim içi" : "Bağlanıyor…") : "Tek oyuncu"),
     (ui("nav").textContent =
       aim().name +
@@ -9507,6 +9514,7 @@ function frame(n) {
   keys.size && !me.ride && !me.seat && !inMenu && (camYaw += t * 2.2 * (keys.has("KeyR") - keys.has("KeyQ")));
   for (let p of peers) agePeer(p, t);
   inMenu || carry(t, n);
+  if (rich()) me.cash = 1e9;
   controls.gamepad(t);
   controls.tick(t);
   followWalker(t);
