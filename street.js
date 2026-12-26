@@ -3,7 +3,7 @@
 // Kimin neyi görüp duyduğu senses.js'te; siper, arama ve haberleşme tactics.js'tedir.
 import { pickLine, lineOf, linesOf, freshLine, holdFor, lengthOf, ownVoice } from "./talk.js";
 import { voiceOf, heroVoice, groanOf } from "./cast.js";
-import { ROADS as roads } from "./map.js";
+import { BRIDGE, MIDSEA, ROADS, crossRoads, elevation, onBridge } from "./map.js";
 import { LOUD, PACE, carBox, castShot, clamp, dist, hears, lastHit, learn, newMind, noise, open, refresh, sees, setSolids, sight, standsOut, toward, wrap } from "./senses.js";
 import { MUZZLE, askAround, awayFrom, brave, carLooks, dodgeFire, drop, forgetAll, glance, gunfight, gunshot, hide, hunt, mindOf, minds, path, pinDown, radio, report, think, underGun } from "./tactics.js";
 
@@ -85,7 +85,7 @@ export const lawOf = (n) => (n.law ??= lawless());
 export const wanted = (n) => !!n.law?.h;
 /** Kayıttan gelen geçici sokak durumunu siler. */
 export function forget(n) {
-  for (const k of ["mob", "f", "law", "street", "atk", "tag", "wave", "honk", "racing", "lastHello", "knife", "pistol", "sh", "dance", "kp", "kgone", "brawl", "seat", "seatV", "mate", "dead", "tally", "hits", "hitAt", "cry"]) delete n[k];
+  for (const k of ["mob", "f", "law", "street", "atk", "tag", "wave", "honk", "racing", "lastHello", "knife", "pistol", "sh", "dance", "kp", "kgone", "brawl", "seat", "seatV", "mate", "dead", "tally", "hits", "hitAt", "cry", "pr"]) delete n[k];
   if (!(n.life > 0)) delete n.life; // ölüyken kaydedildiyse sapasağlam başlar
   chat.clear();
   floor.clear();
@@ -581,13 +581,16 @@ export function aimAt(n, t, peers = []) {
     s0 = (n.x - r.x) * ux + (n.z - r.z) * uz + 0.35, // kamera arkada: ışın oyuncunun hizasından başlar
     eye = { x: r.x + ux * s0, y: r.y + up * s0, z: r.z + uz * s0 },
     m = { x: n.x + 0.22 * cos(n.a), z: n.z + 0.22 * sin(n.a) },
-    found = [];
+    found = [],
+    // Işının yüksekliği oyuncunun bastığı yere göredir; her noktada oranın kendi yerine göre söylenir.
+    own = elevation(n.x, n.z),
+    over = (x, z, y) => y + own - elevation(x, z);
   const look2 = (p, kind) => {
     const s = (p.x - r.x) * ux + (p.z - r.z) * uz,
       far = s - s0;
     if (far < 0.15 || far > RANGE) return;
     const side = (p.x - r.x) * uz - (p.z - r.z) * ux,
-      y = r.y + up * s;
+      y = over(p.x, p.z, r.y + up * s);
     // Uzaktaki hedefte nokta biraz yardım eder: telefonda parmakla nişan alınıyor.
     if (abs(side) > 0.3 + min(0.34, far * 0.013) || y < -0.25 || y > (p.low ? 1.18 : 1.95) + min(0.3, far * 0.01)) return; // çömelenin üstünden geçer
     // değeceği yer: gövdesinin noktaya en yakın yanı
@@ -598,22 +601,24 @@ export function aimAt(n, t, peers = []) {
   for (const p of peers) if (!riding(p) && !p.f?.down) look2(p, "pal");
   const K = kubraFor(n);
   if (K) look2(K, "kubra");
-  const hit = found.sort((p, q) => p.s - q.s).find((q) => castShot(eye.x, eye.z, eye.y, q.x, q.z, q.y) >= 1 && castShot(m.x, m.z, BARREL, q.x, q.z, q.y) >= 1);
+  const hit = found.sort((p, q) => p.s - q.s).find((q) => castShot(eye.x, eye.z, over(eye.x, eye.z, eye.y), q.x, q.z, q.y) >= 1 && castShot(m.x, m.z, BARREL, q.x, q.z, q.y) >= 1);
   if (hit) return { x: hit.x, y: hit.y, z: hit.z, a: atan2(hit.x - n.x, n.z - hit.z), on: hit.on, kind: hit.kind, head: hit.y > (hit.on.low ? 0.78 : 1.52), car: -1 };
   // Kimseye değmiyor: önüne çıkan ilk şey yer, duvar, eşya ya da arabadır. Alçak olanların üstünden geçer.
   let end = s0 + RANGE,
     kind = "air",
     car = -1;
-  if (up < 0 && s0 - eye.y / up < end) ((end = s0 - eye.y / up), (kind = "ground"));
+  // Yokuşta yerin nerede kestiğini ışının kendisi bulur.
+  if (up < 0 && !own && s0 - eye.y / up < end) ((end = s0 - eye.y / up), (kind = "ground"));
   const q = { x: r.x + ux * end, y: r.y + up * end, z: r.z + uz * end };
   // Önce gözün gördüğü yer bulunur, sonra namludan oraya giden yol: köşede mermi önündeki duvara çarpar.
   for (const o of [eye, { ...m, y: BARREL }]) {
-    const k = castShot(o.x, o.z, o.y, q.x, q.z, q.y);
+    const k = castShot(o.x, o.z, over(o.x, o.z, o.y), q.x, q.z, over(q.x, q.z, q.y));
     if (k >= 1) continue;
     ((q.x = o.x + (q.x - o.x) * k), (q.y = o.y + (q.y - o.y) * k), (q.z = o.z + (q.z - o.z) * k));
-    ((kind = lastHit().kind === "araba" ? "car" : "wall"), (car = lastHit().id ?? -1));
+    const stop = lastHit();
+    ((kind = stop.kind === "araba" ? "car" : stop.kind === "yer" ? "ground" : "wall"), (car = stop.id ?? -1));
   }
-  return { x: q.x, y: max(0.02, q.y), z: q.z, a: atan2(q.x - n.x, n.z - q.z), on: null, kind, head: false, car };
+  return { x: q.x, y: max(0.02, over(q.x, q.z, q.y)), z: q.z, a: atan2(q.x - n.x, n.z - q.z), on: null, kind, head: false, car };
 }
 /** Namlunun yüksekliği */
 const BARREL = 1.44;
@@ -694,7 +699,12 @@ export function copShot(n, a, P, d, parts) {
     q = { x: a.x + k * sin(dir) + off * cos(dir), y: 0.9 + random(), z: a.z - k * cos(dir) + off * sin(dir) };
     const u = castShot(a.x, a.z, MUZZLE, q.x, q.z, q.y);
     on = u >= 1 ? "air" : lastHit().kind === "araba" ? "car" : "wall";
-    if (u < 1) q = { x: a.x + (q.x - a.x) * u, y: MUZZLE + (q.y - MUZZLE) * u, z: a.z + (q.z - a.z) * u };
+    if (u < 1) {
+      const from = MUZZLE + elevation(a.x, a.z),
+        y = from + (q.y + elevation(q.x, q.z) - from) * u;
+      q = { x: a.x + (q.x - a.x) * u, z: a.z + (q.z - a.z) * u };
+      q.y = y - elevation(q.x, q.z);
+    }
   }
   emit("shot", { x: a.x + 0.6 * sin(dir) + 0.16 * cos(dir), y: BARREL, z: a.z - 0.6 * cos(dir) + 0.16 * sin(dir), tx: q.x, ty: q.y, tz: q.z, gun: 0, on, who: a.k + a.i });
   if (hit) take(n, a, "mermi", 0.5);
@@ -1242,23 +1252,35 @@ function stepOfficer(n, a, P, d, hidden, t) {
 }
 
 // --- ekip arabası: yol ızgarasında oyuncunun en son görüldüğü ya da ihbar edildiği yere gider ---
-const nearRoad = (v) => roads.reduce((b, r) => (abs(r - v) < abs(b - v) ? r : b));
+// İki yakanın sokakları ızgaradır; birinden öbürüne yalnızca x=108 caddesinin köprüsünden geçilir.
+const nearest = (list, v) => list.reduce((b, r) => (abs(r - v) < abs(b - v) ? r : b)),
+  nearRoad = (v) => nearest(ROADS, v),
+  crossNear = (z) => nearest(crossRoads(z), z),
+  farSide = (z) => z > MIDSEA,
+  zOf = (g) => (g.ax === "z" ? g.s : g.c);
+/** Yolun arabayla gidilebilen iki ucu */
+const spanOf = (ax, c, z) => (ax === "x" ? [-164, 164] : c === BRIDGE.x ? [-164, 812] : farSide(z) ? [592, 812] : [-164, 164]);
 function roadGoal(P) {
+  if (onBridge(P.x, P.z)) return { ax: "z", c: BRIDGE.x, s: P.z };
   const rx = nearRoad(P.x),
-    rz = nearRoad(P.z);
+    rz = crossNear(P.z);
   return abs(P.x - rx) <= abs(P.z - rz)
-    ? { ax: "z", c: rx, s: clamp(P.z, -164, 164) }
+    ? { ax: "z", c: rx, s: clamp(P.z, ...(farSide(P.z) ? [592, 812] : [-164, 164])) }
     : { ax: "x", c: rz, s: clamp(P.x, -164, 164) };
 }
 let carId = 0;
 function callCar(n, P) {
   const g = roadGoal(P);
-  let s = g.s + 95 * (g.s > 40 ? -1 : g.s < -40 ? 1 : random() < 0.5 ? 1 : -1);
-  s = clamp(s, -164, 164);
+  const [lo, hi] = spanOf(g.ax, g.c, zOf(g)),
+    mid = g.ax === "z" && farSide(g.s) ? 702 : 0,
+    // köprüde uzağı görürsün: ekip daha uzaktan gelir
+    way = onBridge(P.x, P.z) ? (g.s > MIDSEA ? 210 : -210) : 95 * (g.s > mid + 40 ? -1 : g.s < mid - 40 ? 1 : random() < 0.5 ? 1 : -1),
+    s = clamp(g.s + way, lo, hi);
   // crew: arabada oturan memur sayısı, men: ekipten sağ kalanlar (0 ve 1)
   const c = { id: ++carId, ax: g.ax, c: g.c, s, v: 14, dir: g.s > s ? 1 : -1, crew: 2, men: [0, 1], st: "come", t: 0, off: 2 };
   place(c, 1);
   lawOf(n).cars.push(c);
+  if (abs(way) > 95) lawOf(n).lost = -300; // yolu uzun: varana kadar izini kaybetmiş sayılmaz
 }
 function place(c, k) {
   // yönün sağındaki şerit; köşeler yumuşar
@@ -1280,14 +1302,22 @@ function stepCar(n, c, t, P) {
   // Araçla kaçanı gördüğü yere varıp bulamadıysa aynı yöne bir süre daha gider.
   if (c.st !== "go" && S.ride && beat - S.at > 60 && dist(c, S) < 16 && (S.on || 0) < 3 && abs(S.dx) + abs(S.dz) > 3) {
     const v = hypot(S.dx, S.dz);
-    l.spot = S = { ...S, x: clamp(S.x + (S.dx / v) * 46, -166, 166), z: clamp(S.z + (S.dz / v) * 46, -166, 166), on: (S.on || 0) + 1 };
+    const ends = onBridge(S.x, S.z) ? [-166, 812] : farSide(S.z) ? [590, 812] : [-166, 166];
+    l.spot = S = { ...S, x: clamp(S.x + (S.dx / v) * 46, -166, 166), z: clamp(S.z + (S.dz / v) * 46, ...ends), on: (S.on || 0) + 1 };
   }
-  const g = roadGoal(S);
-  let to, turn;
+  let g = roadGoal(S),
+    to,
+    turn;
+  // hedef öbür yakadaysa önce köprünün caddesine çıkılır
+  const over = c.st !== "go" && farSide(zOf(c)) !== farSide(zOf(g)) && !(c.ax === "z" && c.c === BRIDGE.x);
+  if (over) g = { ax: "z", c: BRIDGE.x, s: zOf(g) };
   if (c.st === "go") to = c.s + c.dir * 40;
   else if (c.ax === g.ax && c.c === g.c) to = g.s;
   else if (c.ax !== g.ax) ((to = g.c), (turn = g));
-  else ((to = nearRoad(g.s)), (turn = { ax: c.ax === "z" ? "x" : "z", c: nearRoad(g.s) }));
+  else {
+    to = c.ax === "x" ? nearRoad(g.s) : crossNear(over ? c.s : g.s);
+    turn = { ax: c.ax === "z" ? "x" : "z", c: to };
+  }
   const gap = abs(to - c.s),
     chase = S.ride && (beat - S.at < 240 ? abs(n.v) > 3 : (S.on || 0) < 3 && abs(S.dx) + abs(S.dz) > 3);
   if (c.st !== "go" && gap > 1) c.dir = to > c.s ? 1 : -1;
@@ -1334,7 +1364,11 @@ function stepCar(n, c, t, P) {
   place(c, 0.16);
   c.roll = hypot(c.x - px, c.z - pz) * 60;
   const d = dist(c, S);
-  if (c.st === "go") return dist(c, P) > 75 || abs(c.s) > 165 ? void (c.gone = true) : undefined;
+  if (c.st === "go") {
+    const [lo, hi] = spanOf(c.ax, c.c, zOf(c));
+    if (dist(c, P) > (onBridge(c.x, c.z) ? 210 : 75) || c.s < lo - 1 || c.s > hi + 1) c.gone = true;
+    return;
+  }
   // Memurlar iner / yetişemezse geri biner.
   if (c.crew >= c.men.length && c.v < 0.6 && !turn && gap < 9 && d < 38 && !chase && l.h) {
     for (const j of c.men) {

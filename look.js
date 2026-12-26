@@ -1,6 +1,6 @@
 // Görünüm: renk eğrisi, güneşli pus, sokak lambası ışığı, ıslak yol, gece camları, yağmur.
 // Işıklar ucuz olsun diye gerçek ışık kaynağı değil, gölgelendiricide hesaplanır: lambalar her
-// sokakta 18 metrede bir durduğu için en yakın lamba tek satırda bulunur.
+// sokakta 27 metrede bir durduğu için en yakın lamba tek satırda bulunur.
 import {
   AdditiveBlending,
   BufferAttribute,
@@ -17,6 +17,7 @@ import {
   Sphere,
   Vector3,
 } from "./three.module.min.js";
+import { BRIDGE, DECK_GLSL, MIDSEA } from "./map.js";
 
 /** Bütün gölgelendiricilerin paylaştığı değerler; her karede setLook ile değişir. */
 export const look = {
@@ -32,6 +33,10 @@ const NOISE = `
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}`;
+
+/** Köprünün gece ışıkları: renk halatlar boyunca yürür ve yavaşça değişir. */
+const LED = `
+vec3 ledColor(float z,float t){return .16+.84*(.5+.5*cos(6.2832*(t*.021+z*.0011+vec3(.02,.36,.66))));}`;
 
 // --- renk eğrisi: parlakları yumuşatır, gölgeleri hafif soğutur ---
 ShaderChunk.tonemapping_pars_fragment = ShaderChunk.tonemapping_pars_fragment.replace(
@@ -62,6 +67,7 @@ uniform float fogDensity;
 #else
 uniform float fogNear;uniform float fogFar;
 #endif
+${DECK_GLSL}
 float nightNow(){return 1.-smoothstep(.12,.5,fogColor.r);}
 float oneLamp(vec3 L,vec3 n){
   float d2=dot(L,L);
@@ -69,13 +75,23 @@ float oneLamp(vec3 L,vec3 n){
   return face*(1.-smoothstep(40.,330.,d2))*21./(d2+7.);
 }
 float oneFire(vec3 L,vec3 n){float d2=dot(L,L);return (.25+.75*max(0.,dot(n,L)*inversesqrt(d2)))*8./(d2+2.2)*smoothstep(190.,30.,d2);}
-/* Lambalar: yol ortasından 5.5 m, sokak boyunca 27 metrede bir (13.5, 40.5 ...); haritanın kenarında yalnız iç yanda */
+/* Lambalar: yol ortasından 5.5 m, sokak boyunca 27 metrede bir (13.5, 40.5 ...); iki yakada da aynı hizada.
+   Köprüde yalnız iki kenardadır ve yolla yükselir; kordonda 25 metrede bir alçak lambalar vardır. */
 vec3 lampLight(vec3 p,vec3 n){
-  if(max(abs(p.x),abs(p.z))>187.)return vec3(0.);
+  if(abs(p.x)>187.||p.z<-187.||p.z>835.)return vec3(0.);
+  bool over=p.z>${MIDSEA}.;
+  float zl=floor(p.z/27.)*27.+13.5,q=over?${2 * MIDSEA}.-p.z:p.z;
+  if(q>187.){
+    if(abs(p.x-${BRIDGE.x}.)>24.)return vec3(0.);
+    zl=clamp(zl,202.5,553.5);
+    return vec3(1.,.69,.36)*oneLamp(vec3((p.x<${BRIDGE.x}.?${BRIDGE.x - 5.5}:${BRIDGE.x + 5.5})-p.x,5.8+deck(zl)-p.y,zl-p.z),n);
+  }
+  zl=over?clamp(zl,607.5,796.5):clamp(zl,-148.5,148.5);
   vec2 c=p.xz-54.*floor(p.xz/54.+.5);
-  vec3 A=vec3((abs(p.x)>162.?-5.5*sign(p.x):c.x<0.?-5.5:5.5)-c.x,5.8-p.y,floor(p.z/27.)*27.+13.5-p.z);
-  vec3 B=vec3(floor(p.x/27.)*27.+13.5-p.x,5.8-p.y,(p.z<-162.?5.5:c.y<0.?-5.5:5.5)-c.y);
+  vec3 A=vec3((abs(p.x)>162.?-5.5*sign(p.x):c.x<0.?-5.5:5.5)-c.x,5.8-p.y,zl-p.z);
+  vec3 B=vec3(clamp(floor(p.x/27.)*27.+13.5,-148.5,148.5)-p.x,5.8-p.y,(p.z<-162.?5.5:p.z>810.?5.5:c.y<0.?-5.5:5.5)-c.y);
   vec3 c2=vec3(1.,.69,.36)*(oneLamp(A,n)+oneLamp(B,n));
+  if(q>150.)c2+=vec3(1.,.78,.5)*.6*oneLamp(vec3(clamp(25.*floor(p.x/25.+.5),-150.,150.)-p.x,3.9-p.y,(over?581.:175.)-p.z),n);
   /* meydandaki iki varil ateşi */
   if(p.x>-52.&&p.x<-2.&&p.z>3.&&p.z<51.)c2+=vec3(1.,.46,.15)*(oneFire(vec3(-17.,1.4,18.)-p,n)+oneFire(vec3(-37.,1.4,36.)-p,n));
   /* düğün bahçesinin iki sıra ampulü: her noktaya sıranın en yakın yeri ışık verir */
@@ -88,13 +104,19 @@ vec3 lampLight(vec3 p,vec3 n){
 #endif`;
 ShaderChunk.fog_fragment = `#ifdef USE_FOG
 #ifdef FOG_EXP2
-float fogFactor=1.-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth);
+/* boğazın üstünde hava açıktır, yüksekten bakınca da pus azalır (map.js, hazeBetween) */
+float farZ=cameraPosition.z+vToPoint.z,nearEnd=min(cameraPosition.z,farZ),farEnd=max(cameraPosition.z,farZ);
+float overSea=clamp((min(farEnd,${BRIDGE.z1}.)-max(nearEnd,${BRIDGE.z0}.))/max(farEnd-nearEnd,.01),0.,1.);
+float haziness=fogDensity*vFogDepth*mix(1.-.66*clamp((cameraPosition.y-5.)/8.,0.,1.),.25,overSea);
+float fogFactor=1.-exp(-haziness*haziness);
 #else
 float fogFactor=smoothstep(fogNear,fogFar,vFogDepth);
 #endif
 {
   float toSun=max(0.,dot(normalize(vToPoint),normalize(vec3(-.8,.18,.54))));
   vec3 haze=mix(fogColor,vec3(1.,.9,.72),.55*pow(toSun,5.)*smoothstep(.75,1.,fogColor.r));
+  /* çok uzaktakiler, arkadaki tepeler gibi mavimsi soluklaşır */
+  haze*=mix(vec3(1.),vec3(.74,.85,1.),smoothstep(100.,300.,vFogDepth)*smoothstep(.35,.7,fogColor.r));
   gl_FragColor.rgb=mix(gl_FragColor.rgb,haze,fogFactor);
 }
 #endif`;
@@ -115,37 +137,47 @@ const link = (s) => {
   s.uniforms.uDetail = look.detail;
 };
 
-/** Deniz: dalga, kıyıda köpük, ufka doğru gökyüzü yansıması; kıyı çizgisi z=187'dedir. */
+/** Deniz: dalga, iki kıyıda köpük, ufka doğru gökyüzü yansıması, köprünün gölgesi ve suya vuran ışıkları. Kıyı çizgisi z=187'dedir, karşı kıyı onun aynasıdır. */
 export function seaLook(material) {
   material.transparent = true;
   material.onBeforeCompile = (s) => {
     link(s);
     s.fragmentShader =
       "uniform float uTime,uRain;\n" +
-      s.fragmentShader.replace("void main() {", NOISE + "\nvoid main() {").replace(
+      s.fragmentShader.replace("void main() {", NOISE + LED + "\nvoid main() {").replace(
         "#include <opaque_fragment>",
         `{
-          vec3 wp=cameraPosition+vToPoint;vec2 p=wp.xz;float t=uTime,night=nightNow(),d=length(vToPoint);
+          vec3 wp=cameraPosition+vToPoint;vec2 p=wp.xz;float t=uTime,night=nightNow(),d=length(vToPoint),q=p.y>${MIDSEA}.?${2 * MIDSEA}.-p.y:p.y;
           float swell=noise(p*.09+vec2(t*.05,-t*.16)),chop=noise(p*.55+vec2(t*.3,-t*.42)),fine=noise(p*2.3+vec2(-t*.7,t*.9));
           float calm=1./(1.+d*.02);
           vec3 N=normalize(vec3((chop-.5)*.34*calm+(fine-.5)*.22*calm,1.,(swell-.5)*.4*calm+(noise(p*.55+9.-t*.3)-.5)*.34*calm));
           vec3 V=normalize(vToPoint),R=reflect(V,N);
           float fres=.04+.96*pow(1.-max(0.,dot(-V,N)),4.);
-          float deep=smoothstep(186.,214.,p.y);
+          float deep=smoothstep(186.,214.,q);
           vec3 water=mix(vec3(.30,.60,.58),vec3(.035,.20,.30),deep)*mix(1.,.06,night)*mix(1.,.6,uRain);
           vec3 sky=mix(mix(vec3(.42,.62,.84),vec3(.55,.6,.65),uRain),vec3(.012,.02,.05),night);
           vec3 c=mix(water,sky*(.75+.4*abs(R.y)),clamp(fres,0.,.8));
           float sun=pow(max(0.,dot(R,normalize(vec3(-.62,.5,.42)))),220.)*(1.-night)*(1.-uRain);
           float moon=pow(max(0.,dot(R,normalize(vec3(.31,.32,-1.)))),90.)*night;
           c+=vec3(1.,.93,.78)*sun*1.6+vec3(.5,.55,.7)*moon*.6;
+          // köprünün suya düşen gölgesi; gece halatlardaki ışıkların yansıması
+          float up=deck(p.y);
+          c*=1.-.42*(1.-night)*(1.-uRain)*smoothstep(9.5,6.5,abs(p.x-.667*up-${BRIDGE.x}.))*step(${BRIDGE.z0 + 34}.,p.y)*step(p.y,${BRIDGE.z1 - 34}.);
+          if(night>.01&&abs(R.x)>.004){
+            float k=(${BRIDGE.x}.-p.x)/R.x,z=p.y+R.z*k,m=(z-${MIDSEA}.)/${MIDSEA - BRIDGE.towers[0]}.,h=abs(R.y)*k,low=deck(z);
+            if(k>0.&&abs(m)<1.35){
+              float top=abs(m)<1.?16.9+28.5*m*m:45.4*(1.35-abs(m))/.35;
+              c+=ledColor(z,t)*night*.55*smoothstep(top+5.,top-3.,h)*smoothstep(low-4.,low+1.,h)*(.35+.65*noise(vec2(p.x*.6+p.y*.6,t*1.4)))/(1.+k*.004);
+            }
+          }
           // kıyıya gelip çekilen köpük
           float edge=187.+.75*sin(t*.55+p.x*.05)+1.1*(noise(vec2(p.x*.16,t*.12))-.5)-.6;
-          float foam=smoothstep(1.7,.1,abs(p.y-edge-.5))*smoothstep(.34,.62,noise(p*1.9+vec2(t*.2,-t*.5)));
-          float second=smoothstep(.55,.0,abs(p.y-edge-4.2-1.2*sin(t*.35)))*smoothstep(.42,.7,noise(vec2(p.x*.5,t*.3)));
+          float foam=smoothstep(1.7,.1,abs(q-edge-.5))*smoothstep(.34,.62,noise(p*1.9+vec2(t*.2,-t*.5)));
+          float second=smoothstep(.55,.0,abs(q-edge-4.2-1.2*sin(t*.35)))*smoothstep(.42,.7,noise(vec2(p.x*.5,t*.3)));
           c=mix(c,vec3(.95,.98,1.)*mix(1.,.16,night),clamp(foam+.55*second,0.,.9));
           outgoingLight=c;
-          diffuseColor.a=smoothstep(edge-.15,edge+3.2,p.y)*.5+.5*smoothstep(edge+1.,edge+16.,p.y)+foam*.5;
-          if(p.y<edge-.2)diffuseColor.a=0.;
+          diffuseColor.a=smoothstep(edge-.15,edge+3.2,q)*.5+.5*smoothstep(edge+1.,edge+16.,q)+foam*.5;
+          if(q<edge-.2)diffuseColor.a=0.;
           diffuseColor.a=clamp(diffuseColor.a,0.,1.);
         }
         #include <opaque_fragment>`,
@@ -173,6 +205,7 @@ export function groundLook(material, road) {
 const ROAD = `
 void surface(vec2 p,inout vec3 c,out float puddle){
   vec2 g=abs(mod(p+27.,54.)-27.);
+  if(p.y>${BRIDGE.z0}.&&p.y<${BRIDGE.z1}.)g.y=27.; // köprüde kavşak yok
   float edge=max(5.-g.x,5.-g.y);
   float big=noise(p*.13),mid=noise(p*.71+7.),fine=noise(p*5.3);
   c*=.86+.2*big+.09*(mid-.5);
@@ -202,6 +235,7 @@ void surface(vec2 p,inout vec3 c,out float puddle){
 const WALK = `
 void surface(vec2 p,inout vec3 c,out float puddle){
   vec2 u=abs(mod(p,54.)-27.);
+  if(p.y>${BRIDGE.z0}.&&p.y<${BRIDGE.z1}.)u.y=0.;
   float wall=19.-max(u.x,u.y);
   float d=wall<0.?-wall:0.;
   float big=noise(p*.19),mid=noise(p*1.1);
@@ -229,7 +263,7 @@ vec3 wetLook(vec3 lit,vec3 p,float puddle){
   vec3 col=sky*(.8+.3*R.y);
   bool alongZ=abs(c.x)<abs(c.y);
   float a=alongZ?c.x:c.y,ra=alongZ?R.x:R.z,s=alongZ?p.z:p.x,rs=alongZ?R.z:R.x;
-  if(abs(ra)>.02&&abs(a)<8.){
+  if(abs(ra)>.02&&abs(a)<8.&&(p.z<${BRIDGE.z0}.||p.z>${BRIDGE.z1}.)){
     float k=((ra>0.?8.:-8.)-a)/ra,h=R.y*k,w=s+rs*k;
     if(k<60.){
       vec3 wall=mix(vec3(.3,.22,.17),vec3(.02,.02,.03),night);
@@ -245,7 +279,7 @@ vec3 wetLook(vec3 lit,vec3 p,float puddle){
   if(night>.01){
     float k=5.8/max(R.y,.02);vec2 h=p.xz+R.xz*k;
     vec2 e=h-54.*floor(h/54.+.5);
-    float A=length(vec2(abs(e.x)-4.5,h.y-floor(h.y/18.)*18.-9.)),B=length(vec2(h.x-floor(h.x/18.)*18.-9.,abs(e.y)-4.5));
+    float A=length(vec2(abs(e.x)-5.5,h.y-floor(h.y/27.)*27.-13.5)),B=length(vec2(h.x-floor(h.x/27.)*27.-13.5,abs(e.y)-5.5));
     float g=exp(-A*A*1.1)+exp(-B*B*1.1)+.16*(exp(-A*.8)+exp(-B*.8));
     col+=vec3(1.,.72,.38)*g*2.4*night*smoothstep(60.,20.,k);
   }
@@ -285,7 +319,7 @@ export function markLook(mesh) {
 }
 
 /** Bina cepheleri: gece dükkânlar ve bazı pencereler yanar. */
-export function facadeLook(material) {
+export function facadeLook(material, far = false) {
   material.onBeforeCompile = (s) => {
     link(s);
     s.fragmentShader = s.fragmentShader
@@ -302,7 +336,7 @@ export function facadeLook(material) {
             float lum=dot(diffuseColor.rgb,vec3(.3,.59,.11));
             if(wp.y<3.72){
               float row=floor((1.-vMapUv.y)*8.);
-              float shop=abs(row-6.)<.5?0.:hash(vec2(floor(along/12.67+.5),floor(side/6.)));
+              float shop=${far ? "" : "abs(row-6.)<.5?0.:"}hash(vec2(floor(along/12.67+.5),floor(side/6.)));
               outgoingLight+=diffuseColor.rgb*vec3(1.6,1.02,.55)*(shop>.22?1.25:.12)*on;
             }else{
               vec2 cell=floor(vec2(along/2.11,(wp.y-3.8)/3.01));
@@ -316,9 +350,51 @@ export function facadeLook(material) {
         #include <opaque_fragment>`,
       );
   };
-  material.customProgramCacheKey = () => "facade";
+  material.customProgramCacheKey = () => "facade" + far;
   return material;
 }
+
+/** Haritanın dışındaki evler: pencereler gündüz koyu, gece yer yer yanar. */
+export function cityLook(material) {
+  material.onBeforeCompile = (s) => {
+    link(s);
+    s.fragmentShader = s.fragmentShader.replace("void main() {", NOISE + "\nvoid main() {").replace(
+      "#include <opaque_fragment>",
+      `{
+        vec3 wp=cameraPosition+vToPoint,wn=inverseTransformDirection(normal,viewMatrix);
+        if(abs(wn.y)<.3){
+          float on=nightNow(),d=length(vToPoint);
+          vec2 g=vec2((abs(wn.x)>abs(wn.z)?wp.z:wp.x)/2.7,wp.y/3.1),e=abs(fract(g)-.5);
+          float soft=.02+d*.0004,win=smoothstep(.24+soft,.24-soft,e.x)*smoothstep(.27+soft,.27-soft,e.y),id=hash(floor(g)+floor(wp.xz/19.)*7.);
+          outgoingLight*=1.-.45*win*(1.-on);
+          outgoingLight+=mix(vec3(1.,.68,.34),vec3(.8,.86,1.),step(.88,id))*win*step(.52,id)*on*.85;
+        }
+      }
+      #include <opaque_fragment>`,
+    );
+  };
+  material.customProgramCacheKey = () => "city";
+  return material;
+}
+/** Köprünün halatları: gece renkli yanar. */
+export function ledLook(material) {
+  material.onBeforeCompile = (s) => {
+    link(s);
+    s.fragmentShader = "uniform float uTime;\n" + s.fragmentShader.replace("void main() {", LED + "\nvoid main() {").replace(
+      "#include <opaque_fragment>",
+      `{float on=nightNow();if(on>.001)outgoingLight=mix(outgoingLight,ledColor(cameraPosition.z+vToPoint.z,uTime)*1.15,on*.86);}
+      #include <opaque_fragment>`,
+    );
+  };
+  material.customProgramCacheKey = () => "led" + material.type;
+  return material;
+}
+/** Sisle aynı pus hesabı (map.js, hazeBetween): noktanın kameradan ne kadar soluk göründüğü. */
+const HAZE = `
+float hazeTo(vec3 p){float a=min(cameraPosition.z,p.z),b=max(cameraPosition.z,p.z);
+  float sea=clamp((min(b,${BRIDGE.z1}.)-max(a,${BRIDGE.z0}.))/max(b-a,.01),0.,1.);
+  return distance(p,cameraPosition)*.0075*mix(1.-.66*clamp((cameraPosition.y-5.)/8.,0.,1.),.25,sea);}`;
+export { HAZE, LED };
 
 /** Ağaçlar: rüzgârda salınır, yaprağın içinden ışık geçer. */
 export function treeLook(material) {

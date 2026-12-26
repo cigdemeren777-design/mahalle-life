@@ -1281,6 +1281,7 @@ export function buildHero(kind, main, rig, kit) {
   /** fist: aynı parçanın yumruklu hâli */
   const mesh = (parent, key, make, mat = cloth, fist) => {
     const m = new Mesh(shape(key, make, NEAR), mat);
+    m.name = key;
     m.castShadow = true;
     m.userData.shadowShape = shape(key, make, FAR);
     parent.add(m);

@@ -83,7 +83,7 @@ export function readStreet(o, d) {
         k,
         i,
         x: num(a[2], 220),
-        z: num(a[3], 220),
+        z: num(a[3], 960),
         a: num(a[4], 4),
         st: STATE[int(a[5], STATE.length - 1)],
         mv,
@@ -109,7 +109,7 @@ export function readStreet(o, d) {
     o.law.res = d.law[0] === 1 ? 1 : 0;
     for (const c of d.law[1].slice(0, 2))
       if (Array.isArray(c) && c.length === 6)
-        o.law.cars.push({ x: num(c[0], 220), z: num(c[1], 220), a: num(c[2], 4), v: num(c[3], 40), st: c[4] === 1 ? "go" : "come", turn: num(c[5], 1) });
+        o.law.cars.push({ x: num(c[0], 220), z: num(c[1], 960), a: num(c[2], 4), v: num(c[3], 40), st: c[4] === 1 ? "go" : "come", turn: num(c[5], 1) });
   }
   const k = d.atk;
   if (k && typeof k === "object" && typeof k.to === "string" && Number.isInteger(k.n) && MOVES[k.m]?.at && k.m !== "jop") o.atk = { to: k.to.slice(0, 80), n: k.n, m: k.m };
@@ -135,4 +135,5 @@ export function agePeer(p, dt) {
   if (p.f) down(p.f);
   for (const a of p.mob || []) (down(a), (a.t += k));
   if (p.wave > 0) p.wave = Math.max(0, p.wave - k);
+  if (p.pr) p.pr.t += dt;
 }

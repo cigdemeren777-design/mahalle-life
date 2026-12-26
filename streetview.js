@@ -15,6 +15,7 @@ import { lineText, lineTone, ownVoice } from "./talk.js";
 import { busy, crewBusy, chat, MOVES } from "./street.js";
 import { marks, TORCH } from "./tactics.js";
 import { reach } from "./senses.js";
+import { BRIDGE, elevation, slopeAt } from "./map.js";
 import { crewOf } from "./folk.js";
 import { makeBlood } from "./blood.js";
 import { falling } from "./ragdoll.js";
@@ -125,6 +126,16 @@ export function makeStreetView(scene, kit) {
   }
 
   const solid = (x, z) => blocked(x, z, 0.05);
+  /** Yokuşta: araç yolun eğimine oturur, yatan insan eğime uzanır. w: ne kadar */
+  function slope(g, w = 1, car = true) {
+    const { x, z } = g.position,
+      s = sin(-g.rotation.y),
+      c = cos(g.rotation.y);
+    if (z < BRIDGE.z0 - 2 && !g.rotation.x && !g.rotation.z) return;
+    g.rotation.order = "YXZ";
+    g.rotation.x = Math.atan(slopeAt(x, z, s, -c, car ? 1.3 : 0.5)) * w;
+    g.rotation.z = Math.atan(slopeAt(x, z, c, s, 0.8)) * w;
+  }
   let talkAt = null; // hikâye sahnesindeysek yerimiz: dibimizden geçen yaya kadraja girmesin
   /** Bir kişiyi çizer. p: konum, hareket ve durum; mine: kendi hesabımız (yumuşatma gerekmez). */
   function draw(b, p, dt, time, eye, mine) {
@@ -148,6 +159,7 @@ export function makeStreetView(scene, kit) {
     if (b.new || !p.down) h.rotation.y = b.new ? -p.a : h.rotation.y + wrap(-p.a - h.rotation.y) * (1 - exp(-dt * 11));
     const fell = falling(b, h, h, p, dt, solid, (q) => kit.event({ k: "thud", x: h.position.x, z: h.position.z, p: q })),
       { lie } = fell;
+    slope(h, lie, false);
     const moved = b.new ? 0 : min(6, hypot(h.position.x - px, h.position.z - pz) / max(dt, 0.008));
     b.new = false;
     const sliding = p.down || p.hit || p.mt;
@@ -409,6 +421,7 @@ export function makeStreetView(scene, kit) {
     f.s.material.color.set(o.color ?? 0xffffff);
     f.s.material.needsUpdate = true;
     f.s.position.set(x, y, z);
+    f.low = elevation(x, z) + 0.05; // yerin altına düşmez
     f.s.visible = true;
   }
   const blood = makeBlood(scene, { canvasTex, groundY, night: kit.night, spawn });
@@ -441,7 +454,7 @@ export function makeStreetView(scene, kit) {
   function shotView(e, eye) {
     const y0 = groundY(e.x, e.z),
       a = new Vector3(e.x, y0 + e.y, e.z),
-      b = new Vector3(e.tx, y0 + e.ty, e.tz);
+      b = new Vector3(e.tx, y0 + e.ty + elevation(e.tx, e.tz) - elevation(e.x, e.z), e.tz);
     if (e.who) for (const q of pool) if (q.key === e.who) q.kick = 1;
     trail(a, b, eye);
     if (hypot(e.x - eye.x, e.z - eye.z) < 60) {
@@ -497,8 +510,8 @@ export function makeStreetView(scene, kit) {
       puff(e.x, y0, e.z, 0.6 + 0.5 * e.p);
     } else if (e.k === "crash") {
       for (let i = 0; i < 9; i++)
-        spawn(flare, e.x, 0.6, e.z, { life: 0.4, vx: (random() - 0.5) * 7, vy: random() * 4, vz: (random() - 0.5) * 7, g: 9, s0: 0.09, s1: 0.03, add: true });
-      for (let i = 0; i < 4; i++) puff(e.x, 0, e.z, 1.4);
+        spawn(flare, e.x, y0 + 0.6, e.z, { life: 0.4, vx: (random() - 0.5) * 7, vy: random() * 4, vz: (random() - 0.5) * 7, g: 9, s0: 0.09, s1: 0.03, add: true });
+      for (let i = 0; i < 4; i++) puff(e.x, y0, e.z, 1.4);
     } else if (e.k === "block") spawn(burst, e.x, y0 + 1.35, e.z, { life: 0.12, s0: 0.12, s1: 0.4, add: true, o0: 0.6 });
     else if (e.k === "dust") puff(e.x, y0, e.z, e.p || 1);
   }
@@ -532,7 +545,7 @@ export function makeStreetView(scene, kit) {
       }
       f.vy -= f.g * dt;
       f.s.position.x += f.vx * dt;
-      f.s.position.y = max(0.05, f.s.position.y + f.vy * dt);
+      f.s.position.y = max(f.low, f.s.position.y + f.vy * dt);
       f.s.position.z += f.vz * dt;
       f.s.scale.setScalar(f.s0 + (f.s1 - f.s0) * (1 - (1 - q) ** 2));
       f.s.material.opacity = f.o0 * (1 - q * q);
@@ -838,14 +851,17 @@ export function makeStreetView(scene, kit) {
           a = q[3],
           d = hypot(x - eye.x, z - eye.z);
         let c = traffic[i];
+        // köprü dümdüz ve havası açıktır: oradaki arabalar uzaktan da görünür
+        const range = abs(x - BRIDGE.x) < 9 && z > BRIDGE.z0 - 20 && z < BRIDGE.z1 + 20 && eye.z > 120 && eye.z < 640 ? 330 : 88;
         if (!c) {
-          if (!slot || d > 96) continue;
+          if (!slot || d > range + 8) continue;
           c = traffic[i] = makeCar(CARS[i], i);
           slot = false;
         }
-        if (!(c.g.visible = d < 88)) continue;
-        c.g.position.set(x, 0, z);
+        if (!(c.g.visible = d < range)) continue;
+        c.g.position.set(x, elevation(x, z), z);
         c.g.rotation.y = -a;
+        slope(c.g);
         c.g.userData.far(d > (c.g.userData.isFar ? 24 : 27) && (c.g.userData.isFar = true) || (c.g.userData.isFar = false));
         c.g.userData.inside.visible = d < 46;
         const v = 7 * delays.cf[i],
@@ -856,7 +872,7 @@ export function makeStreetView(scene, kit) {
         const s = kit.level() !== 0 && d < 26;
         for (const m of c.shadow) m.visible = s;
         const t = chat.get(CAR_KEY[i]);
-        if (t) talkers.push({ key: CAR_KEY[i], k: "car", i, x: x - sin(a) * 0.2, y: -0.25, z, say: t.say });
+        if (t) talkers.push({ key: CAR_KEY[i], k: "car", i, x: x - sin(a) * 0.2, y: elevation(x, z) - 0.25, z, say: t.say });
       }
       // 5. Ekip arabaları
       let n = 0;
@@ -871,7 +887,9 @@ export function makeStreetView(scene, kit) {
           g.g.visible = true;
           g.g.position.x += (c.x - g.g.position.x) * k;
           g.g.position.z += (c.z - g.g.position.z) * k;
+          g.g.position.y = elevation(g.g.position.x, g.g.position.z);
           g.g.rotation.y += wrap(-c.a - g.g.rotation.y) * k;
+          slope(g.g);
           const slow = (c.v || 0) < (g.v ?? 0) - 0.02;
           g.v = c.v || 0;
           g.g.userData.roll((c.v || 0) * dt, clamp((c.turn || 0) * 0.8, -1, 1), slow || !c.v);

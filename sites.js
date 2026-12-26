@@ -24,7 +24,9 @@ import {
 import { block, glows, tint, tube } from "./city.js";
 import { gent, lady, seated, standing, wrap } from "./folk.js";
 import { seaLook } from "./look.js";
-import { EDGE, QUAY, PAVED, SEA_LEVEL, WATERLINE, groundAt } from "./map.js";
+import { FAR_SITES } from "./far.js";
+import { farShore, farSites, makeSkyline } from "./farview.js";
+import { BRIDGE, EDGE, MIDSEA, QUAY, PAVED, SEA_LEVEL, SHORE, WATERLINE, groundAt, hazeBetween } from "./map.js";
 import { BEACH, SITES, TAXI } from "./places.js";
 
 const { PI, sin, cos, hypot, max, min, abs } = Math;
@@ -136,20 +138,22 @@ export function makeSites(scene, kit) {
     return m;
   }
 
-  /** Bir yer: build(p, q) parçaları doldurur. Oyun çabuk açılsın diye yaklaşılınca kurulur. */
-  function site(id, reach, build) {
-    const s = SITES.find((v) => v.id === id),
-      [a, b] = s ? s.at : id === "taksi" ? [TAXI.x, TAXI.z] : [0, 0],
+  /** Bir yer: build(p, q) parçaları doldurur. Oyun çabuk açılsın diye yaklaşılınca kurulur. spot: adada değilse yeri [x, y, z] */
+  function site(id, reach, build, spot) {
+    const s = SITES.find((v) => v.id === id) || FAR_SITES.find((v) => v.id === id),
+      [a, b] = s ? s.at : spot ? [spot[0], spot[2]] : id === "taksi" ? [TAXI.x, TAXI.z] : [0, 0],
       far = s ? 19 : 0;
-    all.push({ x: a + far, z: b + far, reach, make: () => Object.assign(all.find((v) => v.id === id), raise(s, build)), id });
+    all.push({ x: a + far, z: b + far, reach, steps: raise(s, build, spot), id, hold: 0 });
   }
-  function raise(s, build) {
-    const [a, b] = s ? s.at : [0, 0],
+  /** Yeri adım adım kurar; hepsi bir kareye sığmaz. */
+  function* raise(s, build, spot = [0, 0, 0]) {
+    const [a, b] = s ? s.at : [spot[0], spot[2]],
       g = new Object3D(),
       p = [],
       q = { g, glass: [], warm: [], folk: [], live: null, lamps: [] };
-    g.position.set(a, s ? G : 0, b);
+    g.position.set(a, s ? G : spot[1], b);
     build(p, q, s);
+    yield;
     const add = (list, m, shade) => {
       if (!list.length) return null;
       for (const v of list) for (const k of Object.keys(v.attributes)) if (!["position", "normal", "color"].includes(k) || (k === "color" && m !== mat)) v.deleteAttribute(k);
@@ -160,12 +164,13 @@ export function makeSites(scene, kit) {
       return o;
     };
     add(p, mat, true);
+    yield;
     add(q.glass, glass, false);
     add(q.warm, warm, false);
     const folk = add(q.folk, mat, true);
     scene.add(g);
     const glow = q.lamps.map(([list, hex]) => glows(scene, list.map(([x, y, z, r]) => [x + a, y + g.position.y, z + b, r]), hex));
-    return { g, folk, glow, live: q.live, make: null };
+    return { g, folk, glow, live: q.live };
   }
   const bench = (p, x, z, a) => {
     const add = (g) => p.push(g.rotateY(a).translate(x, 0, z));
@@ -653,6 +658,10 @@ export function makeSites(scene, kit) {
   });
 
   // ------------------------------------------------------------------ sahil
+  const swatch = new Object3D(); // yerin altında duran malzeme örnekleri
+  swatch.position.y = -300;
+  swatch.add(...farSites({ site, sign, bench, bush, dome, cone, drum, ball, arch, flat, canvasTex, mergeGeometries, kit, G }));
+  scene.add(swatch);
   const W = 2 * EDGE + 70,
     grain = canvasTex(256, 256, (c) => {
       c.fillStyle = "#ffffff";
@@ -670,23 +679,29 @@ export function makeSites(scene, kit) {
       }
     });
   grain.wrapS = grain.wrapT = RepeatWrapping;
-  const sand = new PlaneGeometry(W, 34, 1, 34).rotateX(-PI / 2).translate(0, 0, QUAY + 17),
-    at = sand.attributes.position,
-    hue = new Float32Array(at.count * 3),
-    dry = new Color(0xe6cf9e),
-    damp = new Color(0xa98c5e),
-    tone = new Color();
-  for (let i = 0; i < at.count; i++) {
-    const z = at.getZ(i);
-    at.setY(i, groundAt(0, z));
-    tone.copy(dry).lerp(damp, max(0, min(1, (z - WATERLINE + 3.4) / 2.6)));
-    hue.set([tone.r, tone.g, tone.b], i * 3);
-    sand.attributes.uv.setXY(i, at.getX(i) / 5, z / 5);
-  }
-  sand.setAttribute("color", new BufferAttribute(hue, 3));
-  sand.computeVertexNormals();
-  const shore = new Mesh(sand, new MeshLambertMaterial({ map: grain, vertexColors: true }));
-  shore.receiveShadow = true;
+  /** Kumsal: iki kıyıda da kordondan suyun altına iner. */
+  const sandMat = new MeshLambertMaterial({ map: grain, vertexColors: true }),
+    beach = (far) => {
+      const sand = new PlaneGeometry(W, 34, 1, 34).rotateX(-PI / 2).translate(0, 0, far ? 2 * MIDSEA - QUAY - 17 : QUAY + 17),
+        at = sand.attributes.position,
+        hue = new Float32Array(at.count * 3),
+        dry = new Color(0xe6cf9e),
+        damp = new Color(0xa98c5e),
+        tone = new Color();
+      for (let i = 0; i < at.count; i++) {
+        const z = at.getZ(i),
+          out = far ? 2 * MIDSEA - z : z;
+        at.setY(i, groundAt(0, z));
+        tone.copy(dry).lerp(damp, max(0, min(1, (out - WATERLINE + 3.4) / 2.6)));
+        hue.set([tone.r, tone.g, tone.b], i * 3);
+        sand.attributes.uv.setXY(i, at.getX(i) / 5, z / 5);
+      }
+      sand.setAttribute("color", new BufferAttribute(hue, 3));
+      sand.computeVertexNormals();
+      const m = new Mesh(sand, sandMat);
+      m.receiveShadow = true;
+      return m;
+    };
   // kordon taşları: dalgalı İzmir deseni
   const paving = canvasTex(256, 256, (c) => {
     c.fillStyle = "#d8cdb9";
@@ -702,13 +717,34 @@ export function makeSites(scene, kit) {
     for (let i = 0; i < 256; i += 16) (c.fillRect(i, 0, 1, 256), c.fillRect(0, i, 256, 1));
   });
   paving.wrapS = paving.wrapT = RepeatWrapping;
-  paving.repeat.set((2 * EDGE + 4) / 4.4, (QUAY - PAVED) / 4.4);
-  const walk = new Mesh(new PlaneGeometry(2 * EDGE + 4, QUAY - PAVED).rotateX(-PI / 2).translate(0, G, (QUAY + PAVED) / 2), new MeshLambertMaterial({ map: paving }));
-  walk.receiveShadow = true;
-  const sea = new Mesh(new PlaneGeometry(1200, 420, 1, 1).rotateX(-PI / 2).translate(0, SEA_LEVEL, WATERLINE - 3 + 210), seaLook(new MeshLambertMaterial({ color: 0x2f7f98 })));
-  scene.add(shore, walk, sea);
+  // kordon, köprünün yolunun geçtiği yerde açıktır
+  const GAP = [BRIDGE.x - 6.7, BRIDGE.x + 6.7],
+    STRIPS = [[-EDGE - 2, GAP[0]], [GAP[1], EDGE + 2]],
+    walkMat = new MeshLambertMaterial({ map: paving }),
+    promenade = (far) => {
+      const list = STRIPS.map(([a, b]) => {
+        const g = new PlaneGeometry(b - a, QUAY - PAVED).rotateX(-PI / 2).translate((a + b) / 2, G, far ? 2 * MIDSEA - (QUAY + PAVED) / 2 : (QUAY + PAVED) / 2);
+        for (let i = 0; i < 4; i++) g.attributes.uv.setXY(i, g.attributes.position.getX(i) / 4.4, -g.attributes.position.getZ(i) / 4.4);
+        return g.toNonIndexed();
+      });
+      const m = new Mesh(mergeGeometries(list), walkMat);
+      m.receiveShadow = true;
+      return m;
+    };
+  const near = [beach(false), promenade(false)],
+    over = [beach(true), promenade(true)],
+    sea = new Mesh(new PlaneGeometry(1900, 2 * (MIDSEA - WATERLINE + 3), 1, 1).rotateX(-PI / 2).translate(0, SEA_LEVEL, MIDSEA), seaLook(new MeshLambertMaterial({ color: 0x2f7f98 })));
+  scene.add(...near, ...over, sea);
+  /** Kordonun iki kenar taşı, köprünün geçtiği yer hariç. */
+  const curbs = (p, far) => {
+    for (const [a, b] of STRIPS) for (const [h, d, y, v, hex] of [[0.26, 0.34, 0.05, QUAY - 0.1, 0xf1ece0], [0.2, 0.26, 0.06, PAVED - 0.05, 0xe9ddc6]]) p.push(block(b - a, h, d, (a + b) / 2, y, far ? 2 * MIDSEA - v : v, hex));
+  };
+  site("karsi", 1e4, (p, q) => {
+    curbs(p, true);
+    farShore(p, q, { drum, ball, sign });
+  });
   site("sahil", 1e4, (p, q) => {
-    p.push(block(2 * EDGE + 4, 0.26, 0.34, 0, 0.05, QUAY - 0.1, 0xf1ece0), block(2 * EDGE + 4, 0.2, 0.26, 0, 0.06, PAVED - 0.05, 0xe9ddc6));
+    curbs(p, false);
     // iki uçta kayalık mendirek
     for (const s of [-1, 1])
       for (let k = 0; k < 46; k++) p.push(ball(0.9 + ((k * 37) % 10) / 12, s * (EDGE + 1.6 + ((k * 53) % 24) / 10), -0.25 + ((k * 29) % 10) / 14, 176.4 + k * 1.15, [0x8d8a80, 0x77756d, 0xa09a8c][k % 3], 1.2, 0.8, 1));
@@ -762,7 +798,7 @@ export function makeSites(scene, kit) {
     const lamps = [];
     for (let k = 0; k < 13; k++) {
       const x = -150 + k * 25;
-      if (abs(x) > 5) (p.push(tube(0.06, 3.6, x, 1.9, 175, 0x2f4a56, 8), ball(0.19, x, 3.8, 175, 0xfdf3d8)), lamps.push([x, 3.8, 175, 1.5]));
+      if (abs(x) > 5 && abs(x - BRIDGE.x) > 9) (p.push(tube(0.06, 3.6, x, 1.9, 175, 0x2f4a56, 8), ball(0.19, x, 3.8, 175, 0xfdf3d8)), lamps.push([x, 3.8, 175, 1.5]));
     }
     for (let k = 0; k < 4; k++) lamps.push([27 + (k % 2 ? 1.88 : -1.88), 1.7, 186 + k * 7.5, 0.8]);
     q.lamps.push([lamps, 0xffdf9e]);
@@ -781,44 +817,77 @@ export function makeSites(scene, kit) {
       s.computeVertexNormals();
       return tint(s, hex);
     };
-    const yachts = [[-60, 236, 0xf7f3ea], [70, 252, 0xf0b8a0], [130, 230, 0xf7f3ea]].map(([x, z, hex], k) => ({ m: boat([hull(6, 1.1, 0.8, k === 1 ? 0x2f5d8a : 0xf4efe4), tube(0.06, 7.4, 0, 4.4, 0, 0xc9a878, 6), sail(hex)]), x, z, k }));
+    const yachts = [[-110, 238, 0xf7f3ea], [-10, 268, 0xf0b8a0], [38, 236, 0xf7f3ea], [-70, 505, 0xf7f3ea], [28, 482, 0xf0b8a0]].map(([x, z, hex], k) => ({ m: boat([hull(6, 1.1, 0.8, k === 1 ? 0x2f5d8a : 0xf4efe4), tube(0.06, 7.4, 0, 4.4, 0, 0xc9a878, 6), sail(hex)]), x, z, k }));
     const ferry = boat([hull(26, 3.6, 2.2, 0x1f3a5c), block(5.6, 2.2, 17, 0, 3.2, 0.6, 0xf7f3ea), block(5, 2, 12, 0, 5.2, 0.6, 0xf7f3ea), block(5.64, 0.7, 16, 0, 3.4, 0.6, 0x33475a), block(5.04, 0.7, 11, 0, 5.4, 0.6, 0x33475a), drum(0.9, 2.6, 0, 7.4, 2, 0xe2473f, 12), block(3, 1.2, 2.4, 0, 6.8, -3.6, 0xf7f3ea)]);
+    // yük gemisi: boğazın ortasından ağır ağır geçer, köprünün altına sığar
+    const cargo = boat([hull(62, 5.2, 3.6, 0x7a2f28), block(9.4, 0.5, 58, 0, 3.7, 0, 0x5a5f58), ...[-20, -10, 0, 10].flatMap((v, i) => [block(8.2, 2.4, 9, 0, 5.1, v, [0x2f6fae, 0xb5532a, 0x3f8a5a, 0xc9a227][i])]), block(8.6, 5.4, 6.5, 0, 6.6, 21.5, 0xf4efe4), block(8.7, 0.8, 5, 0, 8, 20.9, 0x33475a), drum(0.8, 1.7, 0, 9.9, 23, 0x23262b, 12), tube(0.08, 3, 0, 7, -25, 0xf4efe4, 6)]),
+      sister = new Mesh(ferry.geometry, ferry.material);
+    q.g.add(sister);
     q.live = (t) => {
       for (const { m, x, z, k } of yachts) {
         const a = t * 0.012 + k * 2;
         m.position.set(x + 34 * sin(a), SEA_LEVEL - 0.15 + 0.07 * sin(t * 0.9 + k), z + 6 * cos(a * 1.7));
         m.rotation.set(0.02 * sin(t * 0.8 + k), cos(a) > 0 ? -PI / 2 : PI / 2, 0.06 * sin(t * 0.6 + k));
       }
-      const f = ((t * 3.2) % 620) - 310;
-      ferry.position.set(f, SEA_LEVEL - 0.3 + 0.05 * sin(t * 0.7), 262);
+      // iki vapur karşılıklı işler, gemi uzaktan gelip geçer
+      ferry.position.set(((t * 4.2) % 1300) - 650, SEA_LEVEL - 0.3 + 0.05 * sin(t * 0.7), 318);
       ferry.rotation.y = -PI / 2;
+      sister.position.set(650 - ((t * 4.2 + 540) % 1300), SEA_LEVEL - 0.3 + 0.05 * sin(t * 0.7 + 2), 436);
+      sister.rotation.y = PI / 2;
+      cargo.position.set(((t * 3 + 500) % 1700) - 850, SEA_LEVEL - 0.6, 378);
+      cargo.rotation.y = -PI / 2;
     };
   });
 
+  const skyline = makeSkyline(scene),
+    coastal = (s) => s.reach > 1e3,
+    lightKeys = all.filter((s) => FAR_SITES.some((v) => v.id === s.id));
   let was = -1;
-  /** Her karede: görünürlük, gece ışıkları ve hareketli parçalar. Yeni kurulan yerin grubunu verir. idle: menüdeyken uzaktakiler de kurulur. */
-  return (t, x, z, night, inside, idle) => {
-    const lit = max(0, min(1, (night - 0.5) / 0.35));
-    let fresh = null;
+  /**
+   * Her karede: görünürlük, gece ışıkları ve hareketli parçalar. Yeni kurulan yerin grubunu verir.
+   * h: bakanın yüksekliği. Yüksekten ve denizin üstünden uzak yerler de görünür. idle: menüdeyken yakındakiler de kurulur.
+   */
+  return (t, x, z, h, night, inside, idle) => {
+    const lit = max(0, min(1, (night - 0.5) / 0.35)),
+      wide = 1 + 1.3 * min(1, max(0, (h - 5) / 8)),
+      // o kıyının suyu ve kumu buradan seçiliyor mu?
+      hereSeen = !inside && hazeBetween(x, z, h, x, min(max(z, PAVED), SHORE)) < 1.9,
+      overSeen = !inside && hazeBetween(x, z, h, x, max(min(z, 2 * MIDSEA - PAVED), 2 * MIDSEA - SHORE)) < 1.9;
+    let fresh = null,
+      busy = false;
     for (const s of all) {
-      const d = hypot(x - s.x, z - s.z);
-      if (s.make) {
-        // bir karede en çok bir yer kurulur; oyun sırasında yaklaşınca, menüdeyken sırayla
-        if (fresh || inside || (!idle && (s.id === "sahil" ? z < 20 : d > s.reach + 12))) continue;
-        s.make();
+      const shore = coastal(s),
+        d = shore ? 0 : hypot(x - s.x, z - s.z),
+        reach = shore ? 1 : s.reach * wide,
+        there = shore ? (s.id === "sahil" ? hereSeen || (!inside && z > 0) : overSeen) : d < reach;
+      if (!s.g) {
+        // karede bir adım: oyun sırasında yaklaşınca, menüdeyken (yalnız bu yaka) sırayla; dibindekiler hemen
+        const want = shore ? there : d < min(reach, s.reach + 60) + 12,
+          now = want && (shore ? (s.id === "sahil" ? z > 70 && z < 300 : z > 480) : d < 110);
+        if (busy || inside || !(want || (idle && s.z < MIDSEA && s.id !== "karsi"))) continue;
+        busy = true;
+        let step;
+        do step = s.steps.next();
+        while (now && !step.done);
+        if (!step.done) continue;
+        Object.assign(s, step.value);
+        s.hold = now ? 0 : 24; // görünmeden önce parçaları ekran kartına gitsin
         fresh = s.g;
         was = -1;
       }
-      s.g.visible = !inside && d < s.reach;
-      if (s.folk) s.folk.visible = s.reach > 1e3 ? z > 118 : d < 62;
+      if (s.hold) s.hold--;
+      s.g.visible = !inside && there && !s.hold;
+      if (s.folk) s.folk.visible = s.id === "sahil" ? z > 118 && z < 250 : shore ? overSeen : d < 62;
       for (const g of s.glow) ((g.visible = lit > 0.01 && s.g.visible), (g.material.uniforms.power.value = lit));
       if (s.g.visible) s.live?.(t, lit, d < 70);
     }
-    const coast = !inside && z > 40;
-    shore.visible = walk.visible = !inside && z > 60;
-    sea.visible = !inside && z > 0;
-    const beach = all[all.length - 1];
-    if (!coast && beach.g) beach.g.visible = !inside && z > 60;
+    for (const m of near) m.visible = hereSeen;
+    for (const m of over) m.visible = overSeen;
+    sea.visible = !inside && hazeBetween(x, z, h, x, min(max(z, WATERLINE), 2 * MIDSEA - WATERLINE)) < 1.9;
+    // uzaktaki karşı yaka: ayrıntılısı kurulup görünene kadar kabası durur
+    const far = overSeen || (!inside && z > MIDSEA);
+    skyline.see(far);
+    if (far) for (const s of lightKeys) skyline.show(s.id, !(s.g && s.g.visible));
     if (abs(lit - was) > 0.004) {
       was = lit;
       warm.emissiveIntensity = lit * 0.95;

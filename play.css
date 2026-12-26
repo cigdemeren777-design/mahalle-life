@@ -120,7 +120,7 @@ body:has(#race:not([hidden])) #toast:not(.greeting){top:auto;bottom:calc(var(--b
 /* Taksi yolculuğunun perdesi ve büyük harita */
 #curtain:not([hidden]){position:fixed;inset:0;z-index:30;background:#0a0d10;display:flex;align-items:center;justify-content:center;color:#ffd45c;font-weight:800;font-size:20px;opacity:0;transition:opacity .4s;pointer-events:none}
 #curtain.on{opacity:1!important}
-#sheet .bigmap{width:auto;max-width:100%;height:auto;max-height:calc(92dvh - 96px);align-self:center;border-radius:12px;cursor:pointer;touch-action:pan-y;flex:none}
+#sheet .bigmap{width:100%;height:auto;align-self:center;border-radius:12px;cursor:pointer;touch-action:pan-y;flex:none}
 #sheet:has(.bigmap){width:min(94vw,560px)}
 .who button[aria-pressed=true]{background:#ffca39;color:#1a1410;font-weight:800}
 #hud.aloft #pad,#hud.aloft #moves,#hud.aloft #run,#hud.aloft .run{display:none!important}
@@ -171,3 +171,21 @@ body:has(#race:not([hidden])) #toast:not(.greeting){top:auto;bottom:calc(var(--b
 
 /* Arkadaşın aracında yolcu: yürüme ve kavga düğmeleri kalkar */
 #hud.aboard :is(#pad,#run,#moves,#interact){display:none!important}
+
+/* Namazda koşu düğmesi durmaz */
+#hud.praying :is(#run,.run){display:none!important}
+
+/* Yol tarifi: hedef kutusunun altında sıradaki dönüş */
+#turn{position:absolute;left:50%;top:calc(var(--v) + 47px);transform:translate(-50%);display:flex;align-items:center;gap:6px;height:28px;padding:0 11px 0 7px;border-radius:9px;background:#10202bba;color:#fff;font:700 13px/1 Barlow,system-ui,sans-serif;white-space:nowrap;pointer-events:none}
+#turn[hidden]{display:none}
+#turn svg{width:19px;height:19px;fill:none;stroke:#ffca39;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+#turn.near{background:#ffca39;color:#17130a}#turn.near svg{stroke:#17130a}
+@media(orientation:landscape) and (min-width:701px){#turn{left:max(16px,env(safe-area-inset-left));top:calc(var(--v) + clamp(84px,23vh,130px) + 46px);transform:none}}
+@media(max-width:700px){#turn{left:16px;top:calc(var(--v) + 146px);transform:none}}
+@media(max-width:700px) and (orientation:portrait){#turn{top:calc(var(--v) + 188px)}}
+.arranging #turn,.aloft #turn,.aboard #turn{display:none}
+
+/* Uzun listelerde başlık ve kapatma düğmesi yerinde kalır */
+#modal:not(.fitting) #sheet{padding-top:0}
+#modal:not(.fitting) #sheet>.head{position:sticky;top:0;z-index:2;margin:0 -20px;padding:18px 20px 10px;background:#172128;border-radius:20px 20px 0 0;flex:none}
+@media(max-height:490px){#modal:not(.fitting) #sheet>.head{margin:0 -14px;padding:10px 14px 7px}}

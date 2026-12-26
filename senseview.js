@@ -4,6 +4,7 @@ import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, MeshBasicMater
 import { dist, fieldOf, reach, sees, soundsAfter } from "./senses.js";
 import { minds } from "./tactics.js";
 import { beat, people, rangeNow } from "./street.js";
+import { elevation } from "./map.js";
 
 const { sin, cos, PI, min, max, hypot } = Math;
 const RAYS = 30, // bir konide ışın sayısı
@@ -60,7 +61,7 @@ export function makeSenseView(scene) {
       strong = goal === CALM ? 0.2 : 0.34;
     c.who = p.k + p.i;
     for (let i = 0; i < 3; i++) c.tint[i] += (goal[i] - c.tint[i]) * e;
-    const put = (n, x, z, a) => (pos.setXYZ(n, x, LIFT, z), col.setXYZW(n, ...c.tint, a));
+    const put = (n, x, z, a) => (pos.setXYZ(n, x, LIFT + elevation(x, z), z), col.setXYZW(n, ...c.tint, a));
     put(0, p.x, p.z, strong);
     for (let i = 0; i <= RAYS; i++) {
       const q = dir - half + (2 * half * i) / RAYS,
@@ -75,7 +76,7 @@ export function makeSenseView(scene) {
     c.m.visible = true;
   }
   const place = (q, x, z, r, opacity) => {
-    ((q.m.visible = true), q.m.position.set(x, LIFT + 0.02, z), q.m.scale.setScalar(r));
+    ((q.m.visible = true), q.m.position.set(x, LIFT + 0.02 + elevation(x, z), z), q.m.scale.setScalar(r));
     q.m.material.opacity = opacity;
   };
 

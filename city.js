@@ -18,7 +18,8 @@ import {
   PlaneGeometry,
   ShaderMaterial,
 } from "./three.module.min.js";
-import { look } from "./look.js";
+import { HAZE, LED } from "./look.js";
+import { BRIDGE, MIDSEA, elevation } from "./map.js";
 
 const { PI, atan2, hypot, abs, max, min } = Math;
 const unindexed = (g) => (g.index ? g.toNonIndexed() : g);
@@ -35,8 +36,8 @@ export const tint = (g, hex) => {
 export const tube = (r, h, x, y, z, hex, seg = 6, top = r) => tint(new CylinderGeometry(top, r, h, seg, 1, true).translate(x, y, z), hex);
 export const block = (w, h, d, x, y, z, hex) => tint(new BoxGeometry(w, h, d).translate(x, y, z), hex);
 
-/** Hep kameraya bakan ışık haleleri; tek çizim. list: [x, y, z, boy] */
-export function glows(scene, list, hex) {
+/** Hep kameraya bakan ışık haleleri; tek çizim, pusla birlikte söner. list: [x, y, z, boy]. led: rengi köprününki gibi değişir */
+export function glows(scene, list, hex, { led = false } = {}) {
   const g = new InstancedBufferGeometry();
   g.setAttribute("position", new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
   g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -53,10 +54,10 @@ export function glows(scene, list, hex) {
       transparent: true,
       depthWrite: false,
       blending: AdditiveBlending,
-      uniforms: { power: { value: 1 } },
-      vertexShader: `attribute vec4 spot;attribute vec3 tint;varying vec2 q;varying vec3 c;varying float f;
-        void main(){q=position.xy;c=tint;vec4 v=viewMatrix*vec4(spot.xyz,1.);float d=-v.z;
-          f=smoothstep(95.,45.,d);v.xy+=position.xy*spot.w*(1.+d*.012);v.z+=.35;gl_Position=projectionMatrix*v;}`,
+      uniforms: { power: { value: 1 }, clock: { value: 0 } },
+      vertexShader: `attribute vec4 spot;attribute vec3 tint;uniform float clock;varying vec2 q;varying vec3 c;varying float f;${HAZE}${led ? LED : ""}
+        void main(){q=position.xy;c=${led ? "ledColor(spot.z,clock)" : "tint"};vec4 v=viewMatrix*vec4(spot.xyz,1.);float d=-v.z;
+          float h=hazeTo(spot.xyz);f=exp(-h*h);v.xy+=position.xy*spot.w*(1.+min(d,150.)*.012);v.z+=.35;gl_Position=projectionMatrix*v;}`,
       fragmentShader: `uniform float power;varying vec2 q;varying vec3 c;varying float f;
         void main(){float r=length(q);if(r>1.)discard;
           float a=.75*exp(-r*r*26.)+.3*exp(-r*r*5.)*(1.-r);gl_FragColor=vec4(c*a*power*f,1.);}`,
@@ -144,23 +145,35 @@ export function makeCity(scene, kit) {
     tint(new CylinderGeometry(0.018, 0.018, 1.62, 5).rotateZ(PI / 2 - 0.26).translate(-1.66, 6.27, 0), IRON),
     lampHead(0),
   ]);
-  const posts = LAMPS.filter((l) => !l[4]),
-    hung = LAMPS.filter((l) => l[4]);
-  const poles = new InstancedMesh(pole, mat, posts.length),
-    brackets = new InstancedMesh(bracket, mat, hung.length);
-  poles.castShadow = true;
-  const head = new InstancedMesh(new BoxGeometry(0.6, 0.03, 0.22), new MeshBasicMaterial({ color: 0xffffff }), LAMPS.length);
+  const headMat = new MeshBasicMaterial({ color: 0xffffff }),
+    headShape = new BoxGeometry(0.6, 0.03, 0.22);
   const put = (mesh, i, [x, z, dx, dz], y) => {
-    o.position.set(x, y, z);
+    o.position.set(x, y + elevation(x, z), z);
     o.rotation.y = atan2(-dz, dx);
     o.updateMatrix();
     mesh.setMatrixAt(i, o.matrix);
   };
-  posts.forEach((l, i) => put(poles, i, l, 0));
-  hung.forEach((l, i) => put(brackets, i, l, 0));
-  LAMPS.forEach((l, i) => put(head, i, l, 5.96));
-  scene.add(poles, brackets, head);
-  const halo = glows(scene, LAMPS.map(([x, z]) => [x, 5.89, z, 1.5]), 0xffc06a);
+  // iki yaka ve köprü ayrı ayrı çizilir: uzaktakinin yükü binmez
+  const shoreOf = (z) => (z > BRIDGE.z1 ? 2 : z > BRIDGE.z0 ? 1 : 0);
+  const rows = [0, 1, 2].map((side) => {
+    const all = LAMPS.filter((l) => shoreOf(l[1]) === side),
+      posts = all.filter((l) => !l[4]),
+      hung = all.filter((l) => l[4]),
+      meshes = [];
+    const add = (shape, m, list, y) => {
+      if (!list.length) return null;
+      const q = new InstancedMesh(shape, m, list.length);
+      list.forEach((l, i) => put(q, i, l, y));
+      scene.add(q);
+      meshes.push(q);
+      return q;
+    };
+    const poles = add(pole, mat, posts, 0);
+    if (poles) poles.castShadow = true;
+    add(bracket, mat, hung, 0);
+    add(headShape, headMat, all, 5.96);
+    return { meshes, halo: glows(scene, all.map(([x, z]) => [x, 5.89 + elevation(x, z), z, 1.5]), 0xffc06a) };
+  });
 
   // --- trafik ışıkları: kavşağın ortasında tele asılı, dört yana bakan kutu ---
   const BOX = 5.05; // kutunun ortası yerden bu kadar yüksekte
@@ -171,60 +184,66 @@ export function makeCity(scene, kit) {
       [0, 1, 2].map((k) => tint(new CylinderGeometry(0.135, 0.135, 0.14, 10, 1, true, PI * 0.5, PI).rotateX(PI / 2).translate(0, BOX + 0.3 - k * 0.3, 0.24).rotateY((s * PI) / 2), 0x16191b)),
     ),
   ]);
-  const boxes = new InstancedMesh(box4, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), SIGNALS.length);
-  const lens = new InstancedMesh(new CircleGeometry(0.112, 16), new MeshBasicMaterial({ color: 0xffffff }), SIGNALS.length * 12);
-  const spots = [],
-    wires = [];
-  SIGNALS.forEach(([x, z, corners], i) => {
-    o.position.set(x, 0, z);
-    o.rotation.y = 0;
-    o.updateMatrix();
-    boxes.setMatrixAt(i, o.matrix);
-    for (let s = 0; s < 4; s++) {
-      // 0 güneye, 1 doğuya, 2 kuzeye, 3 batıya bakan yüz
-      const sx = Math.sin((s * PI) / 2),
-        sz = Math.cos((s * PI) / 2);
-      o.rotation.y = (s * PI) / 2;
-      for (let k = 0; k < 3; k++) {
-        o.position.set(x + sx * 0.19, BOX + 0.3 - k * 0.3, z + sz * 0.19);
-        o.updateMatrix();
-        lens.setMatrixAt((i * 4 + s) * 3 + k, o.matrix);
+  const boxMat = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }),
+    lensShape = new CircleGeometry(0.112, 16),
+    lensMat = new MeshBasicMaterial({ color: 0xffffff }),
+    ON = [new Color(0xff2a1f), new Color(0xffb21a), new Color(0x2cff72)],
+    OFF = [new Color(0x3a0c0a), new Color(0x3a2a08), new Color(0x0a3018)];
+  const crossings = [false, true].map((far) => {
+    const list = SIGNALS.filter((s) => s[1] > MIDSEA === far),
+      boxes = new InstancedMesh(box4, boxMat, list.length),
+      lens = new InstancedMesh(lensShape, lensMat, list.length * 12),
+      spots = [],
+      wires = [];
+    list.forEach(([x, z, corners], i) => {
+      o.position.set(x, 0, z);
+      o.rotation.y = 0;
+      o.updateMatrix();
+      boxes.setMatrixAt(i, o.matrix);
+      for (let s = 0; s < 4; s++) {
+        // 0 güneye, 1 doğuya, 2 kuzeye, 3 batıya bakan yüz
+        const sx = Math.sin((s * PI) / 2),
+          sz = Math.cos((s * PI) / 2);
+        o.rotation.y = (s * PI) / 2;
+        for (let k = 0; k < 3; k++) {
+          o.position.set(x + sx * 0.19, BOX + 0.3 - k * 0.3, z + sz * 0.19);
+          o.updateMatrix();
+          lens.setMatrixAt((i * 4 + s) * 3 + k, o.matrix);
+        }
+        spots.push([x + sx * 0.22, BOX, z + sz * 0.22, 0.66]);
       }
-      spots.push([x + sx * 0.22, BOX, z + sz * 0.22, 0.66]);
-    }
-    // teller köşedeki binalara çıkar
-    for (const [cx, cz] of corners) {
-      const u = cx - x,
-        w = cz - z,
-        l = Math.hypot(u, w),
-        rise = 0.5;
-      wires.push(tint(new BoxGeometry(0.022, 0.022, Math.hypot(l, rise)).rotateX(-atan2(rise, l)).rotateY(atan2(u, w)).translate(x + u / 2, BOX + 0.95 + rise / 2, z + w / 2), 0x2a2c30));
-    }
+      // teller köşedeki binalara çıkar
+      for (const [cx, cz] of corners) {
+        const u = cx - x,
+          w = cz - z,
+          l = Math.hypot(u, w),
+          rise = 0.5;
+        wires.push(tint(new BoxGeometry(0.022, 0.022, Math.hypot(l, rise)).rotateX(-atan2(rise, l)).rotateY(atan2(u, w)).translate(x + u / 2, BOX + 0.95 + rise / 2, z + w / 2), 0x2a2c30));
+      }
+    });
+    const meshes = [boxes, lens];
+    if (wires.length) meshes.push(new Mesh(mergeGeometries(wires), mat));
+    scene.add(...meshes);
+    return { count: list.length, meshes, lens, glow: glows(scene, spots, 0xffffff), phase: "" };
   });
   o.rotation.y = 0;
-  scene.add(boxes, lens, new Mesh(mergeGeometries(wires), mat));
-  const signalGlow = glows(scene, spots, 0xffffff);
-  const ON = [new Color(0xff2a1f), new Color(0xffb21a), new Color(0x2cff72)],
-    OFF = [new Color(0x3a0c0a), new Color(0x3a2a08), new Color(0x0a3018)];
-  let phase = "";
-  function signals(clock) {
+  function signals(clock, c) {
     const l = lightAt(clock),
       key = l.z + "" + l.x;
-    if (key === phase) return;
-    phase = key;
-    const at = signalGlow.geometry.attributes;
-    for (let i = 0; i < SIGNALS.length * 4; i++) {
+    if (key === c.phase) return;
+    c.phase = key;
+    const at = c.glow.geometry.attributes;
+    for (let i = 0; i < c.count * 4; i++) {
       const lit = 2 - l[i % 2 ? "x" : "z"]; // 0 kırmızı, 1 sarı, 2 yeşil mercek
-      for (let k = 0; k < 3; k++) lens.setColorAt(i * 3 + k, k === lit ? ON[k] : OFF[k]);
+      for (let k = 0; k < 3; k++) c.lens.setColorAt(i * 3 + k, k === lit ? ON[k] : OFF[k]);
       at.spot.array[i * 4 + 1] = BOX + 0.3 - lit * 0.3;
       at.tint.array.set([ON[lit].r, ON[lit].g, ON[lit].b], i * 3);
     }
-    lens.instanceColor.needsUpdate = true;
+    c.lens.instanceColor.needsUpdate = true;
     at.spot.needsUpdate = at.tint.needsUpdate = true;
   }
 
-  // --- park etmiş arabalar: renge göre tek geometri ---
-  const cars = [];
+  // --- park etmiş arabalar: renge göre tek geometri; karşı yakadakiler yaklaşınca kurulur ---
   const smudge = new MeshBasicMaterial({
     transparent: true,
     depthWrite: false,
@@ -238,10 +257,11 @@ export function makeCity(scene, kit) {
     }),
   });
   const flat = (color) => flatVehicle(makeVehicle, paintMat, mergeGeometries, 2, color);
-  for (const [x, z, a, color] of PARKED) {
+  function leave(c) {
+    const { x, z, a, color } = c;
     const g =
       color === "polis" || color === "taksi" ? makeVehicle(scene, 2, color === "taksi" ? "#f5b81c" : "#f1f3f6", false, color) : color === "ambulans" ? makeVehicle(scene, "van", "#f7f7f4", false, "ambulans") : new Mesh(flat(color), paintMat);
-    g.position.set(x, 0, z);
+    g.position.set(x, elevation(x, z), z);
     g.rotation.y = -a;
     g.traverse((m) => (m.castShadow = m.isMesh && !m.material.transparent));
     const s = new Mesh(new PlaneGeometry(3, 5.3), smudge);
@@ -249,8 +269,10 @@ export function makeCity(scene, kit) {
     s.position.y = 0.036;
     g.add(s);
     scene.add(g);
-    cars.push(g);
+    c.g = g;
   }
+  const cars = PARKED.map(([x, z, a, color]) => ({ x, z, a, color, g: null }));
+  for (const c of cars) if (c.z < MIDSEA) leave(c);
 
   // --- karakol önü: mavi lamba, bayrak direği, korkuluk ---
   const [px, pz] = [61.6, -27];
@@ -399,21 +421,38 @@ export function makeCity(scene, kit) {
   let wasNight = -1;
   return (clock, x, z, night, rain, inside) => {
     const time = performance.now() / 1e3;
-    signals(clock);
     const lit = max(0, min(1, (night - 0.6) / 0.3));
     if (abs(lit - wasNight) > 0.004) {
       wasNight = lit;
-      halo.material.uniforms.power.value = lit * 1.05;
-      halo.visible = lit > 0.01;
-      head.material.color.setRGB(0.32 + 1.6 * lit, 0.33 + 1.15 * lit, 0.34 + 0.6 * lit);
-      signalGlow.material.uniforms.power.value = 0.35 + 0.75 * lit;
+      for (const r of rows) r.halo.material.uniforms.power.value = lit * 1.05;
+      headMat.color.setRGB(0.32 + 1.6 * lit, 0.33 + 1.15 * lit, 0.34 + 0.6 * lit);
+      for (const c of crossings) c.glow.material.uniforms.power.value = 0.35 + 0.75 * lit;
       blueGlow.material.uniforms.power.value = 0.12 + 0.9 * lit;
       front.material.emissiveIntensity = 0.9 * lit;
     }
-    poles.visible = brackets.visible = head.visible = boxes.visible = lens.visible = signalGlow.visible = !inside;
-    if (inside) halo.visible = false;
-    else halo.visible = lit > 0.01;
-    for (const c of cars) c.visible = !inside && hypot(c.position.x - x, c.position.z - z) < 78;
+    rows.forEach((r, side) => {
+      const gap = side === 0 ? z - BRIDGE.z0 : side === 2 ? BRIDGE.z1 - z : max(BRIDGE.z0 - z, z - BRIDGE.z1), // o yakaya uzaklık
+        on = !inside && gap < 240;
+      for (const m of r.meshes) m.visible = on;
+      r.halo.visible = !inside && lit > 0.01 && gap < 620;
+    });
+    crossings.forEach((c, far) => {
+      const gap = far ? BRIDGE.z1 - z : z - BRIDGE.z0,
+        on = !inside && gap < 150;
+      for (const m of c.meshes) m.visible = on;
+      c.glow.visible = !inside && gap < 420;
+      if (c.glow.visible) signals(clock, c);
+    });
+    let slot = !inside;
+    for (const c of cars) {
+      const d = hypot(c.x - x, c.z - z);
+      if (!c.g) {
+        if (!slot || d > 150) continue;
+        leave(c);
+        slot = false;
+      }
+      c.g.visible = !inside && d < 78;
+    }
     const near = !inside && hypot(px - x, pz - z) < 75;
     post.visible = flag.visible = blue.visible = blueGlow.visible = board.visible = front.visible = steps.visible = near;
     if (near) {

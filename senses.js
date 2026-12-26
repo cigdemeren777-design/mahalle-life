@@ -2,7 +2,9 @@
 // Burada görüntü yok, karar da yok; yalnızca "kim neyi görür, duyar, bilir, nereye saklanabilir" sorularının yanıtı var.
 // Kararları tactics.js ile street.js verir. Zaman birimi oyun adımıdır (saniyede 60). Açı 0 iken kuzeye (−z) bakılır, doğuya doğru artar.
 
-const { sin, cos, abs, PI, hypot, min, max, atan2, floor, sqrt, random } = Math;
+import { BRIDGE, WOODS, deckAt, elevation } from "./map.js";
+
+const { sin, cos, abs, PI, hypot, min, max, atan2, floor, ceil, sqrt, random } = Math;
 export const clamp = (v, a, b) => min(b, max(a, v));
 export const wrap = (a) => atan2(sin(a), cos(a));
 export const toward = (a, b) => atan2(b.x - a.x, a.z - b.z);
@@ -11,6 +13,7 @@ export const dist = (a, b) => hypot(a.x - b.x, a.z - b.z);
 // ---------------------------------------------------------------- IŞIN ---
 // Duvarlar kutu, ağaç ve eşyalar daire, arabalar dönmüş kutudur; hepsinin boyu vardır.
 // Bu yüzden bir arabanın üstünden ayaktaki adamın başı görünür, arkasında çömelen görünmez.
+// Yükseklikler hep basılan yere göre söylenir. Köprüde ve tepelerde yerin kendi yüksekliği burada eklenir; yokuşun sırtı da engeldir.
 
 const CELL = 16, // engeller 16 metrelik karelere bölünür; ışın yalnızca geçtiği karelere bakar
   TALL = 1.75; // bundan alçak engelin arkasında çömelmek gerekir
@@ -20,18 +23,21 @@ let grid = new Map(),
   carsWere = null,
   movers = [], // ekip arabaları gibi yer değiştirenler
   struck = null,
-  bullet = false; // atılan ışın mermi mi? İnce direğe yalnızca o takılır
+  bullet = false, // atılan ışın mermi mi? İnce direğe yalnızca o takılır
+  crawl = false; // ışın yerin yokuşunu izler (yürünebilir mi, arada kaç duvar var?)
+const SOIL = { kind: "yer" };
 const cellOf = (v) => floor(v / CELL) + 64;
 
-const wallBox = ([x0, z0, x1, z1, h = 10]) => ({ kind: "duvar", x0, z0, x1, z1, h });
-const post = ([x, z, r, h = 3]) => ({ kind: h < TALL ? "eşya" : "ağaç", x, z, r, h, thin: r < 0.15, x0: x - r, z0: z - r, x1: x + r, z1: z + r });
+/** top: engelin tepesi (deniz seviyesinden); köprünün korkuluğunda yolla birlikte yükselir. */
+const wallBox = ([x0, z0, x1, z1, h = 10]) => ({ kind: "duvar", x0, z0, x1, z1, h, top: h + elevation((x0 + x1) / 2, (z0 + z1) / 2), rail: z0 > BRIDGE.z0 && z1 < BRIDGE.z1 && x0 > 100 && z1 - z0 > 99 });
+const post = ([x, z, r, h = 3]) => ({ kind: h < TALL ? "eşya" : "ağaç", x, z, r, h, top: h + elevation(x, z), thin: r < 0.15, x0: x - r, z0: z - r, x1: x + r, z1: z + r });
 /** Araba: yeri, açısı, [yarı en, yarı boy], tavan yüksekliği. */
 export function carBox(x, z, a, [w, l] = [0.86, 2.08], h = 1.42) {
   const c = cos(a),
     s = sin(a),
     u = w * abs(c) + l * abs(s),
     v = w * abs(s) + l * abs(c);
-  return { kind: "araba", x, z, c, s, w, l, h, x0: x - u, z0: z - v, x1: x + u, z1: z + v };
+  return { kind: "araba", x, z, c, s, w, l, h, top: h + elevation(x, z), x0: x - u, z0: z - v, x1: x + u, z1: z + v };
 }
 function build(list) {
   grid = new Map();
@@ -95,10 +101,24 @@ function enter(o, ax, az, ay, dx, dz, dy) {
   }
   if (t0 >= t1 || t0 <= 0 || t0 >= 1) return 2;
   const h0 = ay + dy * t0,
-    h1 = ay + dy * min(1, t1);
-  if (h0 < o.h) return t0;
-  return h1 < o.h ? t0 + ((h0 - o.h) / (h0 - h1)) * (min(1, t1) - t0) : 2; // üstünden girip içine iniyor
+    h1 = ay + dy * min(1, t1),
+    top = crawl ? o.h : o.rail ? o.h + deckAt(az + dz * t0) : o.top;
+  if (h0 < top) return t0;
+  return h1 < top ? t0 + ((h0 - top) / (h0 - h1)) * (min(1, t1) - t0) : 2; // üstünden girip içine iniyor
 }
+/** Işın köprünün sırtına ya da bir tepeye nerede girer? Girmiyorsa 2. */
+function soil(ax, az, ay, dx, dz, dy, L) {
+  const n = ceil(L / 1.5);
+  let was = 1;
+  for (let i = 1; i < n; i++) {
+    const t = i / n,
+      gap = ay + dy * t - elevation(ax + dx * t, az + dz * t);
+    if (gap < 0) return (i - 1 + max(0, was) / (max(0, was) - gap)) / n;
+    was = gap;
+  }
+  return 2;
+}
+const raised = (z) => z > BRIDGE.z0 && (z < BRIDGE.z1 || z > WOODS);
 /**
  * (ax, az) noktasının ay yüksekliğinden (bx, bz) noktasının by yüksekliğine ışın atar.
  * Dönen: 0–1 arası, yolun neresinde çarptığı; 1 ise arası açık. Neye çarptığını lastHit söyler.
@@ -106,11 +126,17 @@ function enter(o, ax, az, ay, dx, dz, dy) {
 export function cast(ax, az, ay, bx, bz, by) {
   const dx = bx - ax,
     dz = bz - az,
-    dy = by - ay,
-    L = hypot(dx, dz);
+    L = hypot(dx, dz),
+    high = !crawl && (raised(az) || raised(bz));
   let best = 1;
   struck = null;
   if (L < 1e-4) return 1;
+  if (high) ((ay += elevation(ax, az)), (by += elevation(bx, bz)));
+  const dy = by - ay;
+  if (high) {
+    const t = soil(ax, az, ay, dx, dz, dy, L);
+    if (t < 1) ((best = t), (struck = SOIL));
+  }
   const i1 = cellOf(max(ax, bx)),
     j1 = cellOf(max(az, bz));
   for (let i = cellOf(min(ax, bx)); i <= i1; i++)
@@ -137,7 +163,7 @@ export function castShot(ax, az, ay, bx, bz, by) {
   bullet = false;
   return t;
 }
-/** Son ışının çarptığı engel: { kind: "duvar" | "araba" | "eşya" | "ağaç", ... } ya da null */
+/** Son ışının çarptığı engel: { kind: "duvar" | "araba" | "eşya" | "ağaç" | "yer", ... } ya da null */
 export const lastHit = () => struck;
 /** İki nokta arası verilen yükseklikte açık mı? */
 export const open = (a, b, ha = 1.45, hb = 1.2) => cast(a.x, a.z, ha, b.x, b.z, hb) >= 1;
@@ -148,9 +174,11 @@ function wallsBetween(a, b) {
   const dx = b.x - a.x,
     dz = b.z - a.z,
     seen = new Set();
+  crawl = true;
   for (let i = cellOf(min(a.x, b.x)); i <= cellOf(max(a.x, b.x)); i++)
     for (let j = cellOf(min(a.z, b.z)); j <= cellOf(max(a.z, b.z)); j++)
       for (const o of grid.get(i * 256 + j) || []) if (o.kind === "duvar" && o.h > 2.2 && !seen.has(o) && enter(o, a.x, a.z, 1.5, dx, dz, 0) < 1) seen.add(o);
+  crawl = false;
   return seen.size;
 }
 
@@ -277,7 +305,10 @@ export function walkable(p, q) {
   if (d < 0.05) return true;
   const ux = ((q.z - p.z) / d) * 0.27,
     uz = ((p.x - q.x) / d) * 0.27;
-  return [-1, 1].every((s) => cast(p.x + ux * s, p.z + uz * s, 0.25, q.x + ux * s, q.z + uz * s, 0.25) >= 1);
+  crawl = true;
+  const clear = [-1, 1].every((s) => cast(p.x + ux * s, p.z + uz * s, 0.25, q.x + ux * s, q.z + uz * s, 0.25) >= 1);
+  crawl = false;
+  return clear;
 }
 /** Arabanın çevresinde, kendi eksenlerine göre bir nokta */
 const beside = (o, u, v) => ({ x: o.x + u * o.c - v * o.s, z: o.z + u * o.s + v * o.c });

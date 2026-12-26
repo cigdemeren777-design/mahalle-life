@@ -1,6 +1,7 @@
 // Mahallenin özel yerleri: nerede oldukları, neresinin duvar olduğu ve orada ne yapılabildiği.
 // Yalnızca kurallar buradadır (grafiksiz testlerde de çalışır); görüntüleri sites.js çizer.
-// Ölçüler adanın köşesine göredir: u doğuya, v güneye doğru artar, ada 38 × 38 metredir.
+// Ölçüler adanın köşesine göredir: u doğuya, v güneye doğru artar, ada 38 × 38 metredir. Karşı yakanınkiler far.js'tedir.
+import { BRIDGE } from "./map.js";
 
 /**
  * id, tabelalı giriş, adanın köşesi, duvarlar [u0, v0, u1, v1, yükseklik], direkler [u, v, yarıçap, yükseklik], ağaçlar [u, v, boy].
@@ -89,13 +90,15 @@ export const SITES = [
 ];
 /** Meydanın köşesindeki taksi durağı: [duvar], bankı ve direği. */
 export const TAXI = { x: -9.9, z: 40.6, solid: [-11.5, 39.3, -8.3, 41.9], posts: [[-9.9, 38, 0.45, 0.8]] };
+/** Köprünün kumsala oturan başı boş kalır. */
+const offBridge = ([x]) => Math.abs(x - BRIDGE.x) > BRIDGE.wall + 2.4;
 /** Sahil büfesi, iskele ve kumsaldaki şemsiyeler. */
 export const BEACH = {
   kiosk: [-3.2, 170.2, 3.2, 173.4],
   pier: { x: 27, z0: 176, z1: 212, w: 1.9 },
   fishers: [[28.35, 204], [25.65, 208.4]],
-  shades: Array.from({ length: 17 }, (_, i) => [-136 + i * 17 + ((i * 29) % 5), 180.2 + ((i * 7) % 4)]).filter(([x]) => Math.abs(x) > 6 && Math.abs(x - 27) > 5),
-  palms: Array.from({ length: 21 }, (_, i) => [-160 + i * 16, 174.4]).filter(([x]) => Math.abs(x) > 7 && Math.abs(x - 27) > 4),
+  shades: Array.from({ length: 17 }, (_, i) => [-136 + i * 17 + ((i * 29) % 5), 180.2 + ((i * 7) % 4)]).filter(([x]) => Math.abs(x) > 6 && Math.abs(x - 27) > 5).filter(offBridge),
+  palms: Array.from({ length: 21 }, (_, i) => [-160 + i * 16, 174.4]).filter(([x]) => Math.abs(x) > 7 && Math.abs(x - 27) > 4).filter(offBridge),
 };
 
 /**

@@ -1,58 +1,4 @@
-import {
-  BackSide,
-  BoxGeometry,
-  BufferAttribute,
-  BufferGeometry,
-  CanvasTexture,
-  CatmullRomCurve3,
-  Color,
-  ConeGeometry,
-  CustomToneMapping,
-  CylinderGeometry,
-  DirectionalLight,
-  DoubleSide,
-  EqualStencilFunc,
-  ExtrudeGeometry,
-  Float32BufferAttribute,
-  FogExp2,
-  Group,
-  HemisphereLight,
-  IcosahedronGeometry,
-  IncrementStencilOp,
-  InstancedMesh,
-  MathUtils,
-  Matrix3,
-  Matrix4,
-  Mesh,
-  MeshBasicMaterial,
-  MeshLambertMaterial,
-  MeshPhongMaterial,
-  MeshStandardMaterial,
-  MirroredRepeatWrapping,
-  Object3D,
-  OctahedronGeometry,
-  PCFSoftShadowMap,
-  PerspectiveCamera,
-  PlaneGeometry,
-  RepeatWrapping,
-  RingGeometry,
-  SRGBColorSpace,
-  Quaternion,
-  Scene,
-  ShaderMaterial,
-  Shape,
-  SphereGeometry,
-  SpotLight,
-  Sprite,
-  SpriteMaterial,
-  Texture,
-  TextureLoader,
-  TorusGeometry,
-  TubeGeometry,
-  Vector2,
-  Vector3,
-  WebGLRenderer,
-} from "./three.module.min.js";
+import { BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, ConeGeometry, CustomToneMapping, CylinderGeometry, DirectionalLight, DoubleSide, EqualStencilFunc, ExtrudeGeometry, Float32BufferAttribute, FogExp2, Group, HemisphereLight, IcosahedronGeometry, IncrementStencilOp, InstancedMesh, MathUtils, Matrix3, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial, MirroredRepeatWrapping, Object3D, OctahedronGeometry, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, RepeatWrapping, RingGeometry, SRGBColorSpace, Quaternion, Scene, ShaderMaterial, Shape, SphereGeometry, SpotLight, Sprite, SpriteMaterial, Texture, TextureLoader, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer, DataTexture, RedFormat, FloatType } from "./three.module.min.js";
 import { MODEL_DATA, picture } from "./assets.js";
 import { guardZoom, makeControls } from "./input.js";
 import {
@@ -95,9 +41,16 @@ import { makeSound } from "./sound.js";
 import { packStreet, readStreet, agePeer } from "./share.js";
 import { look, groundLook, facadeLook, treeLook, markLook, makeRain, weatherAt, overcast } from "./look.js";
 import { makeAlleys } from "./alleys.js";
-import { ROADS, EDGE, PAVED, SHORE, outside, groundAt, GROUND_GLSL } from "./map.js";
+import { ROADS, FAR_ROADS, EDGE, PAVED, QUAY, WATERLINE, SHORE, MIDSEA, WOODS, FAR_END, BRIDGE, RAILS, TRAIL, HILLS, LOOKOUT, crossRoads, elevation, slopeAt, mirror, outside, groundAt, hazeBetween, GROUND_GLSL } from "./map.js";
 import { SITES, SITE_SOLIDS, SITE_POSTS, SITE_CARS, STOPS, BEACH, onPier, siteAt } from "./places.js";
+import { FAR_SITES, FAR_BLOCKS, FAR_SOLIDS, FAR_POSTS, FAR_CARS, FAR_STOPS } from "./far.js";
+import { FIRST_HALL, HALLS, hallAt, hallBlocked, hallDoor } from "./halls.js";
+import { TIMES, endPrayer, packPrayer, prayerNow, readPrayer, startPrayer, stepPrayer } from "./prayer.js";
+import { makeMosque, posePrayer } from "./mosque.js";
 import { block, makeCity, tint } from "./city.js";
+import { makeBridge, makeCoast } from "./bridge.js";
+import { makeWoods } from "./farview.js";
+import { findRoute, makeGuide } from "./route.js";
 import { seated } from "./folk.js";
 import { WHEEL as WHEEL_AT, cabinAt, makeSites, stepBall } from "./sites.js";
 import { headlamps, personLook } from "./look.js";
@@ -484,7 +437,7 @@ function makeSky(n) {
       depthWrite: !1,
       uniforms: { night: { value: 0 }, rain: { value: 0 }, time: look.time, flash: look.flash, mountains: { value: t } },
       vertexShader:
-        "varying vec3 pos; void main(){pos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+        "varying vec3 pos; void main(){pos=position;gl_Position=(projectionMatrix*modelViewMatrix*vec4(position,1.)).xyww;}",
       fragmentShader: `varying vec3 pos; uniform sampler2D mountains; uniform float night,rain,time,flash;
  float h2(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
  float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -525,13 +478,26 @@ function makeSky(n) {
  }`,
     }),
   );
+  e.frustumCulled = !1;
   return ((e.renderOrder = 10), n.add(e), e);
 }
+/** Yolun ve kaldırımın dokusu: köprü ve karşı yaka da aynı ölçekle döşenir. */
+var roadUv = (x, z) => [(x + 187) / 374, (176 - z) / 362],
+  walkUv = (x, z) => [x / 44, z / 44];
 function makeGround(n) {
   let t = tex("paving", 0.003, 0.494);
   ((t.wrapS = t.wrapT = RepeatWrapping), t.repeat.set(38, 72));
   let e = new Mesh(new PlaneGeometry(374, 362).translate(0, 5, 0), groundLook(new MeshLambertMaterial({ map: t, color: 13815505 }), !0));
   ((e.rotation.x = -Math.PI / 2), (e.receiveShadow = !0), n.add(e));
+  {
+    // karşı yakanın yolları
+    let a = 2 * MIDSEA - QUAY,
+      b = WOODS,
+      q = new PlaneGeometry(374, b - a).rotateX(-Math.PI / 2).translate(0, 0, (a + b) / 2),
+      over = new Mesh(q, e.material);
+    for (let k = 0; k < 4; k++) q.attributes.uv.setXY(k, ...roadUv(q.attributes.position.getX(k), q.attributes.position.getZ(k)));
+    ((over.receiveShadow = !0), n.add(over));
+  }
   let i = tex("paving", 0.502, 0.496);
   ((i.wrapS = i.wrapT = RepeatWrapping), i.repeat.set(7, 14));
   let r = groundLook(new MeshLambertMaterial({ map: i, color: 16316144 }), !1),
@@ -548,13 +514,30 @@ function makeGround(n) {
   u.shadowSide = DoubleSide;
   let f = tex("facade", 0.001, 0.748);
   ((f.wrapS = RepeatWrapping), (f.repeat.x = 3));
-  let p = new MeshLambertMaterial({ map: f, color: 16248544 }),
-    g = new BoxGeometry(38, 10, 38),
+  let p = facadeLook(new MeshLambertMaterial({ map: f, color: 16248544 }), !0),
+    g = new BoxGeometry(38, 10, 38).translate(0, 5, 0),
+    lid = new BoxGeometry(38.6, 0.5, 38.6).translate(0, 10.1, 0),
+    lidMat = new MeshLambertMaterial({ color: 11818038 }),
     x = new Map();
   return {
-    distant(m, d, M) {
-      let y = new Mesh(g, p);
-      (y.position.set(d, 5, M), m.add(y));
+    roadMat: e.material,
+    walkMat: r,
+    /** Uzaktaki adalar: bir yakanın bütün blokları iki çizimde. hide(i, on): ayrıntılısı görünen adanın kabası çekilir. */
+    distant(list) {
+      let parts = [new InstancedMesh(g, p, list.length), new InstancedMesh(lid, lidMat, list.length)],
+        q = new Object3D(),
+        state = [],
+        hide = (k, on) => {
+          if (state[k] === on) return;
+          state[k] = on;
+          q.position.set(list[k][0] + 19, 0, list[k][1] + 19);
+          q.scale.set(on ? 0 : 1, on ? 0 : 0.93 + 0.09 * ((k * 5) % 3), on ? 0 : 1);
+          q.updateMatrix();
+          for (let m of parts) (m.setMatrixAt(k, q.matrix), (m.instanceMatrix.needsUpdate = !0));
+        };
+      for (let m of parts) ((m.frustumCulled = !1), n.add(m));
+      list.forEach((_, k) => hide(k, !1));
+      return { hide, see: (on) => parts.forEach((m) => (m.visible = on)) };
     },
     sidewalk(m, d, M) {
       let y = new Mesh(s, r);
@@ -1465,7 +1448,7 @@ function makePerson(n, t, e = !1, i = 0, r = !1, s = !1, o = !1, job = "", hair 
         }));
     }),
     (shoulder = M.map((q) => q.position.clone())),
-    (c.userData.rig = { head: y, arms: M, elbows: d, thighs: x, knees: m, hips: h, chest: u, shoulder }),
+    (c.userData.rig = { head: y, arms: M, elbows: d, thighs: x, knees: m, hips: h, chest: u, shoulder, fine }),
     e ||
       ((c.userData.sit = () => {
         h.position.y = 0.56;
@@ -2633,13 +2616,15 @@ var planarMat = new ShaderMaterial({
   stencilFunc: EqualStencilFunc,
   stencilRef: 0,
   stencilZPass: IncrementStencilOp,
-  uniforms: { strength: { value: 0.44 } },
+  uniforms: { strength: { value: 0.44 }, least: { value: -1 }, hills: { value: Object.assign(new DataTexture(HILLS.y, HILLS.nx, HILLS.nz, RedFormat, FloatType), { needsUpdate: !0 }) } },
+  // least: büyük yapıların içinde gölgenin düştüğü döşeme
   vertexShader: `${GROUND_GLSL}
+    uniform float least;
     void main(){
       vec4 p=modelMatrix*vec4(position,1.);
-      float g=ground(p.xz);
+      float g=max(ground(p.xz),least);
       vec2 q=p.xz+vec2(.667,-.452)*max(0.,p.y-g);
-      g=ground(q);
+      g=max(ground(q),least);
       p.xz+=vec2(.667,-.452)*max(0.,p.y-g);
       p.y=g;
       gl_Position=projectionMatrix*viewMatrix*p;
@@ -2659,7 +2644,8 @@ function castPlanar(root) {
 }
 /** Ayağın bastığı yükseklik. */
 function groundY(x, z) {
-  if (roomAt(x, z) >= 0 || inGarage(x, z)) return 0.15;
+  let r = roomAt(x, z);
+  if (r >= 0 || inGarage(x, z)) return r >= FIRST_HALL ? 0.155 : 0.15;
   return onPier(x, z) ? Math.min(0.42, 0.122 + Math.max(0, z - 176) * 0.3) : groundAt(x, z);
 }
 function disposeTree(n) {
@@ -2686,12 +2672,14 @@ var KEEPERS = [
   null,
   [-27, -27, "Orhan", "#283e53", 8],
 ];
+/** İçinde bulunulan yer: dükkânın sırası, büyük yapılarda FIRST_HALL + sırası, dışarıda -1. */
 function roomAt(n, t) {
   for (let i = 0; i < KEEPERS.length; i++) {
     let e = KEEPERS[i];
     if (e && Math.abs(n - e[0]) < 4 && Math.abs(t - e[1]) < 4) return i;
   }
-  return -1;
+  let h = hallAt(n, t);
+  return h < 0 ? -1 : FIRST_HALL + h;
 }
 // Yere sabit eşyalar 4, duvarlar 12 metrelik karelerde durur; her adımda yalnızca yakındaki karelere bakılır.
 var posts = new Map(),
@@ -2813,10 +2801,8 @@ function placePosts() {
 var onlineRules = !0,
   fullRules = () => !room || onlineRules,
   // Arabalar yolun bir ucundan öbürüne gider, uçta dönüp karşı şeritten geri gelir.
-  // [eksen, yolun çizgisi, turun neresinde olduğu (m), tür]
-  LOOP = 162,
+  // [eksen, yolun çizgisi, turun neresinde olduğu (m), tür, turun ortası, ortadan uca (m)]; son ikisi yazılmazsa 0 ve 162
   TURN = 2,
-  LAP = 4 * LOOP + 2 * Math.PI * TURN,
   CARS = [
     ["z", -54, 0, "taksi"],
     ["z", -54, 214, "araba"],
@@ -2838,13 +2824,21 @@ var onlineRules = !0,
     ["x", 0, 455, "araba"],
     ["z", -108, 150, "araba"],
     ["z", -108, 480, "dolmus"],
-    ["z", 108, 40, "araba"],
-    ["z", 108, 370, "taksi"],
+    // x=108 caddesi köprüden geçer: karşı yakanın sonuna kadar gidip gelirler
+    ["z", 108, 40, "araba", 324, 486],
+    ["z", 108, 370, "taksi", 324, 486],
     ["x", -108, 200, "araba"],
     ["x", -108, 530, "araba"],
     ["x", 108, 110, "taksi"],
     ["x", 108, 430, "araba"],
+    ...[610, 850, 1100, 1345, 1590, 1800].map((s, i) => ["z", 108, s, ["araba", "dolmus", "araba", "taksi", "araba", "araba"][i], 324, 486]),
+    // karşı yaka
+    ...[[648, 60, "araba"], [648, 330, "dolmus"], [648, 520, "araba"], [702, 140, "taksi"], [702, 390, "araba"], [702, 600, "araba"], [756, 20, "araba"], [756, 270, "taksi"], [756, 480, "araba"]].map(([r, s, k]) => ["x", r, s, k]),
+    ...[[-108, 40, "araba"], [-54, 120, "taksi"], [-54, 330, "araba"], [0, 60, "araba"], [0, 290, "dolmus"], [54, 200, "araba"]].map(([r, s, k]) => ["z", r, s, k, 702, 108]),
   ],
+  /** Aracın bir turu (m) ve önünden geçtiği ışıklı kavşaklar. */
+  LAPS = CARS.map((c) => 4 * (c[5] || 162) + 2 * Math.PI * TURN),
+  CROSSINGS = CARS.map(([ax, , , , mid = 0, half = 162]) => (ax === "x" ? ROADS.slice(1, -1) : [...ROADS.slice(1, -1), ...FAR_ROADS.slice(1, -1)]).filter((c) => Math.abs(c - mid) < half - 1)),
   // Kaldırımda yürüyenlerin yolu: [eksen, yolun çizgisi, yanı, yol ortasına uzaklığı, yürüyüşün ortası]
   WALKS = [
     ["z", 0, 1, 6.05],
@@ -2877,6 +2871,24 @@ var onlineRules = !0,
     ["z", 108, 1, 6.5],
     ["x", 54, 1, 6.6, -54],
     ["z", 0, 1, 6.4, 108],
+    // karşı yakada dolaşanlar
+    ["x", 648, 1, 6.4],
+    ["x", 648, -1, 6.5, 54],
+    ["z", 0, 1, 6.4, 702],
+    ["z", 0, -1, 6.6, 648],
+    ["x", 702, 1, 6.5, 54],
+    ["x", 702, -1, 6.4, -54],
+    ["z", 54, -1, 6.3, 702],
+    ["z", 108, 1, 6.6, 702],
+    ["z", -108, 1, 6.4, 756],
+    ["x", 756, -1, 6.6, -108],
+    ["x", 594, -1, 7, 0],
+    ["x", 594, 1, 6.6, 54],
+    ["x", 756, 1, 6.4, 108],
+    ["z", -108, -1, 6.5, 648],
+    // köprüden yürüyerek geçenler; son sayı: önlerinde kavşak yok
+    ["z", 108, 1, 5.8, 262, 1],
+    ["z", 108, -1, 5.8, 446, 1],
   ],
   WALKERS = 9 + WALKS.length,
   walkerGroup = (n) => (n < 5 ? 0 : n < 9 ? 1 : n - 7),
@@ -3001,19 +3013,21 @@ function stepTraffic(n, t, P = NONE) {
     // karşıya geçen yayaya yol ver
     let foot = clearAhead(feet, x, z, h, 0.95, l, 1.2, 5);
     if (light[ax])
-      for (let k = 1; k < ROADS.length - 1; k++) {
-        let gap = ROADS[k] - 7.5 - l - u;
+      for (let k = 0; k < CROSSINGS[i].length; k++) {
+        let gap = CROSSINGS[i][k] * carsNow[i][2] - 7.5 - l - u;
         gap > -0.4 && gap < 9 && !(light[ax] === 1 && gap < 2.5 && delays.cf[i] > 0.6) && (byLight = clamp(gap / 7, 0, 1));
       }
     // yolun ucunda yavaşlayıp döner
-    if (Math.abs(s) > LOOP - 9) byLight = Math.min(byLight, clamp((LOOP - Math.abs(s)) / 11 + 0.42, 0.42, 1));
+    let end = (CARS[i][5] || 162) - Math.abs(s - (CARS[i][4] || 0));
+    if (end < 9) byLight = Math.min(byLight, clamp(end / 11 + 0.42, 0.42, 1));
     let lane = 1;
     for (let j = 0; j < CARS.length; j++) {
       if (j === i) continue;
       let bx = CARS[j][0];
-      if (bx === ax && CARS[j][1] === road) {
+      if (bx === ax && CARS[j][1] === road && CARS[j][4] === CARS[i][4]) {
         // aynı yoldaki öndeki araç
-        let gap = ((CARS[j][2] - start - 7 * (delays.c[j] - delays.c[i])) % LAP + LAP) % LAP - l - bodyOf(j)[1];
+        let lap = LAPS[i],
+          gap = ((CARS[j][2] - start - 7 * (delays.c[j] - delays.c[i])) % lap + lap) % lap - l - bodyOf(j)[1];
         if (gap < 12) ((lane = Math.min(lane, clamp((gap - 1.8) / 7, 0, 1))), (room = Math.min(room, Math.max(0, gap - 0.9))));
       } else if (bx !== ax && delays.cf[j] < 0.15) {
         // kavşakta kalmış araç
@@ -3054,7 +3068,7 @@ function stepTraffic(n, t, P = NONE) {
       way = i < 9 ? null : WALKS[i - 9],
       ax = way ? way[0] : "z",
       m = busy.has(i) ? 0 : clearAhead(inWay, x, z, ax === "z" ? (d > 0 ? Math.PI : 0) : (d * Math.PI) / 2, 0.3, 0.3, 0.6, 0.5);
-    if (way && !light.walk[ax]) {
+    if (way && !way[5] && !light.walk[ax]) {
       let gap = -((ax === "z" ? z : x) - (way[4] || 0)) * d - 6;
       gap > -0.3 && gap < 0.9 && (m = Math.min(m, clamp(gap / 0.6, 0, 1)));
     }
@@ -3155,20 +3169,21 @@ function planLane([ax, road, side, pref, mid = 0]) {
 }
 /** [x, z, yön, bakış açısı] */
 function trafficAt(n, t) {
-  t = delayed(t, delays.c[n], LAP / 7);
+  t = delayed(t, delays.c[n], LAPS[n] / 7);
   let memo = trafficMemo[n],
     q = memo.q;
   if (memo.t === t) return q;
   memo.t = t;
   let c = CARS[n][1],
-    u = (t * 7 + CARS[n][2]) % LAP,
-    half = LAP / 2,
+    half = LAPS[n] / 2,
+    end = CARS[n][5] || 162,
+    u = (t * 7 + CARS[n][2]) % LAPS[n],
     d = u < half ? 1 : -1, // gidiş ya da dönüş
     w = u % half,
-    s = Math.min(w, 2 * LOOP) - LOOP,
-    k = Math.max(0, w - 2 * LOOP) / TURN, // uçtaki dönüşün açısı, 0–π
+    s = Math.min(w, 2 * end) - end,
+    k = Math.max(0, w - 2 * end) / TURN, // uçtaki dönüşün açısı, 0–π
     side = -2 * d * Math.cos(k),
-    along = d * (s + TURN * Math.sin(k));
+    along = d * (s + TURN * Math.sin(k)) + (CARS[n][4] || 0);
   q[2] = k > PI2 ? -d : d;
   if (CARS[n][0] === "z") ((q[0] = c + side), (q[1] = along), (q[3] = (d > 0 ? Math.PI : 0) - k));
   else ((q[0] = along), (q[1] = c - side), (q[3] = (d * Math.PI) / 2 - k));
@@ -3396,10 +3411,16 @@ var RING_R = 1.64,
     ["Kübra", -8.1, 7.7],
     ...STOPS.map((q) => [q.name, q.x, q.z]),
     ["Polis Merkezi", 58.6, -27],
+    ...FAR_STOPS.map((q) => [q.name, q.x, q.z]),
   ],
   // STOPS listesinin PLACES içindeki ilk sırası ve oralara giden uzak teslimatlar
   FIRST_STOP = 9 + CREWS.length + 1,
+  POLICE = FIRST_STOP + STOPS.length,
+  /** Bir iş yapılabilen yerler: iki yakanın durakları. */
+  ACTS = [...STOPS, ...FAR_STOPS],
+  // sonrakiler köprünün öte yanındadır; oralara ancak on teslimattan sonra gidilir
   FAR_JOBS = [0, 7, 4, 6, 3, 8, 1].map((k) => FIRST_STOP + k),
+  BRIDGE_JOBS = [1, 4, 7, 3, 5, 6].map((k) => POLICE + 1 + k),
   VEHICLES = [
     { name: "Ada 50", max: 16, power: 4, brake: 8, price: 650, color: "#ffdeb0" },
     { name: "Yaman CG 125", max: 140 / 3.6, power: 7.5, brake: 10, price: 1e3, color: "#b32028" },
@@ -3469,9 +3490,16 @@ var LAMPS = [],
     ...SITE_CARS,
     [-4.36, 36.6, Math.PI, "taksi"],
     [-4.36, 42.4, Math.PI, "taksi"],
+    ...FAR_CARS,
   ];
 for (let c of ROADS)
-  for (let k of [-1, 1]) for (let s = -148.5; s < 149; s += 27) LAMPS.push([c + k * 5.5, s, -k, 0], [s, c + k * 5.5, 0, -k]);
+  for (let k of [-1, 1]) {
+    for (let s = -148.5; s < 149; s += 27) LAMPS.push([c + k * 5.5, s, -k, 0], [s, c + k * 5.5, 0, -k]);
+    for (let s = 607.5; s < 810; s += 27) LAMPS.push([c + k * 5.5, s, -k, 0]);
+  }
+for (let c of FAR_ROADS) for (let k of [-1, 1]) for (let s = -148.5; s < 149; s += 27) LAMPS.push([s, c + k * 5.5, 0, -k]);
+// köprünün lambaları, kaldırımın dış kenarında
+for (let k of [-1, 1]) for (let z = 202.5; z < 556; z += 27) LAMPS.push([BRIDGE.x + k * 5.5, z, -k, 0]);
 // Bina adaları. Eski mahalle önce gelir, sonra çevresine eklenen halka.
 for (let ring of [0, 1])
   for (let n of ROADS.slice(0, -1))
@@ -3497,6 +3525,16 @@ var SHOPS = [
     [-100, 116, 3, "BALIKÇI", "DONDURMACI", "DENİZ PANSİYON"],
     [116, 116, 0, "MİDYECİ", "SAHİL KAFE", "KİTAPÇI"],
     [116, 62, 0, "HALI YIKAMA", "ECZANE", "BÜFE"],
+    // karşı yaka
+    [-46, 602, 2, "BOĞAZ OTEL", "KIYI KAHVESİ", "HEDİYELİK"],
+    [8, 602, 3, "MODA GİYİM", "KUYUMCU", "AYAKKABICI"],
+    [8, 602, 2, "PASTANE", "BÜFE", "ÇİÇEKÇİ"],
+    [-46, 656, 1, "KÖFTECİ", "ECZANE", "KİTABEVİ"],
+    [62, 656, 0, "MARKET", "ELEKTRONİK", "KUAFÖR"],
+    [-46, 710, 1, "FIRIN", "KASAP", "MANAV"],
+    [8, 710, 2, "LOKANTA", "BERBER", "TUHAFİYE"],
+    [62, 710, 1, "OTO YIKAMA", "LASTİKÇİ", "ÇAY OCAĞI"],
+    [8, 764, 2, "KIRTASİYE", "TERZİ", "NALBUR"],
   ],
   shopName = (a, b, side, k) => SHOPS.find((q) => q[0] === a && q[1] === b && q[2] === side)?.[3 + k] || null,
   /** Tabelanın yeri ve baktığı yön: [x, z, dx, dz] */
@@ -3521,6 +3559,9 @@ var ALLEYS = [
   SOLIDS = [
     ...BLOCKS.flatMap(([a, b, c, d]) => (alleyOf(a, b) < 0 ? [[a, b, c, d]] : [[a, b, c, b + ALLEY[0]], [a, b + ALLEY[1], c, d]])),
     ...SITE_SOLIDS,
+    ...FAR_BLOCKS,
+    ...FAR_SOLIDS,
+    ...RAILS,
   ];
 for (let w of SOLIDS)
   for (let i = Math.floor((w[0] - WALL_PAD) / WALL_CELL); i <= Math.floor((w[2] + WALL_PAD) / WALL_CELL); i++)
@@ -3530,10 +3571,10 @@ for (let w of SOLIDS)
     }
 // Kuzey, doğu ve batı duvarının dibinde lamba yoktur; oraları yolun iç yanındakiler aydınlatır.
 LAMPS = LAMPS.filter(([x, z]) => Math.abs(x) < 164 && z > -164);
-var houseAt = (x, z) => BLOCKS.some(([a, b, c, d]) => x > a - 0.1 && x < c + 0.1 && z > b - 0.1 && z < d + 0.1);
+var houseAt = (x, z) => (z > MIDSEA ? FAR_BLOCKS : BLOCKS).some(([a, b, c, d]) => x > a - 0.1 && x < c + 0.1 && z > b - 0.1 && z < d + 0.1);
 for (let l of LAMPS) l[4] = houseAt(l[0] - 2.6 * l[2], l[1] - 2.6 * l[3]);
 for (let x of ROADS.slice(1, -1))
-  for (let z of ROADS.slice(1, -1)) {
+  for (let z of [...ROADS.slice(1, -1), ...FAR_ROADS.slice(1, -1)]) {
     let corners = [[1, 1], [-1, -1], [1, -1], [-1, 1]].map(([i, j]) => [x + 8 * i, z + 8 * j]),
       up = corners.map(([a, b]) => houseAt(a, b)),
       k = up[0] && up[1] ? [0, 1] : up[2] && up[3] ? [2, 3] : [0, 1, 2, 3].filter((i) => up[i]).slice(0, 2);
@@ -3566,7 +3607,7 @@ for (let list of ALLEY_PROPS)
   }
 placePosts();
 for (let [x, z, dx, dz, hung] of LAMPS) hung || addPost(x - dx, z - dz, 0.1);
-for (let [x, z, r, h] of SITE_POSTS) addPost(x, z, r, h);
+for (let [x, z, r, h] of [...SITE_POSTS, ...FAR_POSTS]) addPost(x, z, r, h);
 // Mahallenin içinde kaldırım ağacı yoktur, sokaklar açık kalır; ağaçlar meydanda, parklarda ve sahildedir.
 // Yalnız en dıştaki adaların kenarında birer tane vardır; tabelaların, geçitlerin ve başka eşyaların önünü kapatmaz.
 var TREES = [];
@@ -3578,7 +3619,10 @@ for (let [a, b] of BLOCKS)
 for (let [x, z] of TREES) addPost(x, z, 0.2);
 LANES.push(...WALKS.map(planLane));
 function nearDoor(n) {
-  return n.ride || roomAt(n.x, n.z) >= 0 ? -1 : KEEPERS.findIndex((t, e) => t && distTo(n, e) <= RING_R + 1e-9);
+  if (n.ride || roomAt(n.x, n.z) >= 0) return -1;
+  let k = KEEPERS.findIndex((t, e) => t && distTo(n, e) <= RING_R + 1e-9),
+    h = k < 0 ? hallDoor(n.x, n.z, RING_R) : -1;
+  return h < 0 ? k : FIRST_HALL + h;
 }
 function inGarage(n, t) {
   return n >= 8 && n < 13.6 && Math.abs(t - 14.33) < 2.35;
@@ -3594,6 +3638,7 @@ function inWall(x, z, e) {
 }
 function blocked(n, t, e = 0.42) {
   let i = roomAt(n, t);
+  if (i >= FIRST_HALL) return hallBlocked(HALLS[i - FIRST_HALL], n, t, e);
   if (i >= 0) {
     let k = KEEPERS[i];
     return e > 0.42 || Math.abs(n - k[0]) > 2.67 - e || t > k[1] + 3 - e || t < k[1] - 0.98 + e;
@@ -3623,8 +3668,12 @@ function newPlayer() {
     bank: 0,
   };
 }
-/** Kameranın önünü kesen duvar. Kumsalda ve iskelede açık havadır. */
-var wall = (x, z) => (z > 175 ? !1 : blocked(x, z, 0.25));
+/** Kameranın önünü kesen duvar. Kumsalda, iskelede, köprüde ve ormanda açık havadır. */
+var wall = (x, z) => {
+  if ((z > 171 && z < 585) || z > WOODS) return !1;
+  let h = hallAt(x, z);
+  return h < 0 ? blocked(x, z, 0.25) : hallBlocked(HALLS[h], x, z, 0.25, !0);
+};
 /** Harita değişince bina içinde kalan eski kayıt başlangıç yerine alınır, para ve araçlar durur. */
 function rescue(n) {
   if (!n || typeof n !== "object") return n;
@@ -3715,7 +3764,12 @@ function overlap(x, z, r, n, others, time) {
       let [d, px, pz] = boxGap(x, z, cx, cz, a, size);
       d < r - 0.06 && out(r - 0.06 - d, px, pz);
     };
-  (out(Math.abs(x) + r - EDGE, -Math.sign(x), 0), out(r - EDGE - z, 0, 1), out(z + r - SHORE, 0, -1));
+  // haritanın kenarı; köprüde korkuluklar, karşı yakada oranın kıyısı ile ormanın sonu
+  if (z > BRIDGE.z0 && z < BRIDGE.z1 && Math.abs(x - BRIDGE.x) < 7.3) z > BRIDGE.z0 + 2 && z < BRIDGE.z1 - 2 && out(Math.abs(x - BRIDGE.x) + r - BRIDGE.half, -Math.sign(x - BRIDGE.x), 0);
+  else {
+    out(Math.abs(x) + r - EDGE, -Math.sign(x), 0);
+    z < MIDSEA ? (out(r - EDGE - z, 0, 1), out(z + r - SHORE, 0, -1)) : (out(z + r - FAR_END, 0, -1), out(2 * MIDSEA - SHORE + r - z, 0, 1));
+  }
   let near = wallGrid.get(Math.floor(x / WALL_CELL) * SPAN + Math.floor(z / WALL_CELL)) || NONE;
   for (let k = 0; k < near.length; k++) {
     let a = near[k][0],
@@ -3842,7 +3896,11 @@ function movePlayer(n, t, e = [], i) {
     a = STEP,
     l = VEHICLES[n.b],
     old = [n.x, n.z, n.a];
-  if (n.ride) stepVehicle(n, r, s, l, a, topSpeed(n), o);
+  if (n.ride) {
+    stepVehicle(n, r, s, l, a, topSpeed(n), o);
+    let tilt = Math.abs(n.v) > 0.4 && n.z > BRIDGE.z0 ? slopeAt(n.x, n.z, Math.sin(n.a), -Math.cos(n.a)) : 0;
+    if (tilt) n.v = Math.sign(n.v) * Math.max(0, Math.min(topSpeed(n) * 1.06, Math.abs(n.v - tilt * 7 * a)));
+  }
   else if (t.length === 4) {
     let g = Math.hypot(r, s);
     if (g > 0) {
@@ -4051,10 +4109,10 @@ function carry(dt, now) {
 /** Yakındaki özel yerin sırası, yoksa -1. Araçla biraz daha uzaktan da olur. */
 function nearStop(n) {
   if (roomAt(n.x, n.z) >= 0) return -1;
-  return STOPS.findIndex((q) => q.act && Math.hypot(n.x - q.x, n.z - q.z) < (n.ride ? 4.2 : 2.6));
+  return ACTS.findIndex((q) => q.act && Math.hypot(n.x - q.x, n.z - q.z) < (n.ride ? 4.2 : 2.6));
 }
 /** Taksi ücreti: açılış + 25 metrede 5 lira; duraktan binince açılış ucuzdur. */
-var taxiFare = (n, k) => (STOPS[nearStop(n)]?.act === "taxi" ? 15 : 25) + Math.ceil(roadDist(n, k) / 25) * 5;
+var taxiFare = (n, k) => (ACTS[nearStop(n)]?.act === "taxi" ? 15 : 25) + Math.ceil(roadDist(n, k) / 25) * 5;
 /** Taksi şoförünün sözü; mesajda yazar, afterAct kendi sesiyle söyletir. */
 var taxiSays = (i) => "Şoför: " + lineText(lineOf("taksici", i));
 /** Varış noktasının çevresinde boş yer: [x, z] ya da null. */
@@ -4073,7 +4131,7 @@ function actStop(n, t, e) {
   if (t === "dance") {
     if (n.ride || roomAt(n.x, n.z) >= 0) return "Oynamak için sokakta ve ayakta ol";
     n.dance = !n.dance;
-    if (n.dance && STOPS[nearStop(n)]?.act === "dance") n.danced = 1;
+    if (n.dance && ACTS[nearStop(n)]?.act === "dance") n.danced = 1;
     return n.dance ? "Haydi eller havaya!" : "Güzel oynadın";
   }
   let far = t.match(/^taxi(\d+)$/);
@@ -4098,7 +4156,7 @@ function actStop(n, t, e) {
     n.a = [0, Math.PI, Math.PI / 2, -Math.PI / 2].reduce((a, b) => (open(b) > open(a) + 0.5 ? b : a));
     return PLACES[k][0] + " · taksi " + c + " ₺ · " + taxiSays(2);
   }
-  let q = STOPS[nearStop(n)];
+  let q = ACTS[nearStop(n)];
   if (!q || q.act !== t) return null;
   let pay = (c) => (n.cash < c ? !1 : ((n.cash -= c), !0));
   if (t === "wash") {
@@ -4111,10 +4169,39 @@ function actStop(n, t, e) {
   if (t === "water") return ((n.food = Math.min(100, n.food + 8)), "Buz gibi su içtin, oh be");
   if (t === "fruit") return n.food >= 100 ? "Pazarcı: Karnın tok, yarın gel" : pay(10) ? ((n.food = Math.min(100, n.food + 45)), "Karpuz kesildi, bal gibi · −10 ₺") : "Bakiye yetersiz";
   if (t === "ice") return pay(8) ? ((n.food = Math.min(100, n.food + 20)), "Maraş dondurması · −8 ₺") : "Bakiye yetersiz";
+  if (t === "simit") return n.food >= 100 ? "Simitçi: Karnın tok, dönüşte uğra" : pay(6) ? ((n.food = Math.min(100, n.food + 25)), "Çıtır çıtır simit · −6 ₺") : "Bakiye yetersiz";
+  if (t === "fish") return n.food >= 100 ? "Balıkçı: Doymuşsun, akşam gel" : pay(18) ? ((n.food = 100), "Balık ekmek, bol soğanlı · −18 ₺") : "Bakiye yetersiz";
+  if (t === "tea") return pay(5) ? ((n.food = Math.min(100, n.food + 10)), (n.life < 100 && (n.life = Math.min(100, n.life + 20))), "Tavşan kanı çay, karşında boğaz · −5 ₺") : "Bakiye yetersiz";
   if (t === "wheel") return pay(20) ? ((n.wheel = 1), "Dönme dolaptasın · −20 ₺") : "Bakiye yetersiz";
   return null;
 }
+var skyMode = 2, // Ayarlar'daki gökyüzü: 0 hep gündüz, 1 hep gece, 2 döner
+  /** Oyundaki günün dakikası; gökyüzü sabitse öğle ya da yatsı vaktidir. */
+  dayMinute = () => (dark || skyMode === 1 ? 1290 : skyMode === 0 ? 780 : worldTime % 1440);
+/** Büyük yapıya giriş. Camiye elde silahla, kavgayla ya da peşinde polisle girilmez. */
+function enterHall(n, h, e) {
+  if (wanted(n)) return "Önce polisi atlat";
+  if (inFight(n)) return "Önce kavgayı bitir";
+  (putAway(n), delete n.dance);
+  n.door = [n.x, n.z, n.a];
+  [n.x, n.z, n.a] = h.in;
+  for (let p of [0, -0.82, 0.82, -1.65, 1.65])
+    if (!e.some((g) => Math.hypot(g.x - n.x, g.z - h.in[1] - p) < 0.7)) {
+      n.z += p;
+      break;
+    }
+  stopVehicle(n);
+  return "Ayakkabıların kapıda";
+}
+/** Namaza başlar; kılıyorsa selam verip bitirir. */
+function pray(n, e) {
+  if (n.pr) return n.pr.s === 2 ? "" : (endPrayer(n), "Allah kabul etsin");
+  startPrayer(n, dayMinute(), n.style === KUBRA_STYLE_ID, e);
+  return TIMES[n.pr.k][0] + " namazı";
+}
 function actBase(n, t, e = []) {
+  if (n.pr && t === "home") delete n.pr;
+  if (n.pr && t !== "namaz") return /^(gard|vur)0$/.test(t) ? "" : "Önce namazını bitir";
   if (/^(ride|home|kubra|fix|kit|(spawn|buy|color).*)$/.test(t) && taleHold(n)) return taleHold(n);
   if (t === "kubra") return kubraAct(n);
   let i = playerMove(n, t, worldTime, e);
@@ -4126,6 +4213,7 @@ function actBase(n, t, e = []) {
   if (t === "enter") {
     let l = nearDoor(n);
     if (l < 0) return "Giriş halkasına yaklaş";
+    if (l >= FIRST_HALL) return enterHall(n, HALLS[l - FIRST_HALL], e);
     let [c, h, u, , f] = KEEPERS[l];
     ((n.door = [n.x, n.z, n.a]), (n.x = c), (n.z = h));
     for (let p of [0, -0.82, 0.82, -1.65, 1.65])
@@ -4139,9 +4227,10 @@ function actBase(n, t, e = []) {
       u + " · " + (n.job && n.job === l ? "Teşekkürler, paketi bekliyordum." : n.job ? "Kolay gelsin!" : f)
     );
   }
+  if (t === "namaz") return HALLS[r - FIRST_HALL]?.id === "cami" ? pray(n, e) : "Önce camiye gir";
   if (t === "leave" && r >= 0)
     return (
-      ([n.x, n.z, n.a] = n.door || [PLACES[r][1], PLACES[r][2], 0]),
+      ([n.x, n.z, n.a] = n.door || (r >= FIRST_HALL ? [...HALLS[r - FIRST_HALL].door, Math.PI / 2] : [PLACES[r][1], PLACES[r][2], 0])),
       delete n.door,
       stopVehicle(n),
       "Sokağa çıktın"
@@ -4219,7 +4308,9 @@ function actBase(n, t, e = []) {
           e.find((l) => l.job && roomAt(l.x, l.z) === r)?.job ||
           // beşinci teslimattan sonra her iki paketten biri uzaktaki yeni yerlere gider
           (n.xp > 4 && n.xp % 2
-            ? FAR_JOBS[(n.xp >> 1) % FAR_JOBS.length]
+            ? n.xp > 9 && n.xp % 4 === 3
+              ? BRIDGE_JOBS[(n.xp >> 2) % BRIDGE_JOBS.length]
+              : FAR_JOBS[(n.xp >> 1) % FAR_JOBS.length]
             : [1, 4, 5, 6, 7].filter((l) => l !== r)[n.xp % ([1, 4, 5, 6].includes(r) ? 4 : 5)])),
         o || (n.b = 1),
         "Paket alındı · " + PLACES[n.job][0])
@@ -4358,6 +4449,7 @@ function step(n, t, e = [], i) {
   stepRider(n, e);
   stepPark(n, e, i);
   if (n.seat) return void ((n.v = n.side = n.forward = 0), n.recent > 0 && n.recent--, n.job && n.left > 0 && n.left--); // yerini carry taşır
+  if (n.pr) return void (stepPrayer(n, e), n.recent > 0 && n.recent--, n.job && n.left > 0 && n.left--); // namazda çubuk işlemez
   e = e.filter((q) => !q.seat); // yolcuya çarpılmaz, bindiği araca çarpılır
   let k = n.ride ? 1 : walkScale(n),
     v = n.v,
@@ -4849,9 +4941,11 @@ function makeStreetLights(n, t, e, i) {
     g = new Color(1517386),
     low = new Color(0xffa566),
     lowFog = new Color(0xe2a27c),
-    grey = new Color(0xc9d2dc);
+    grey = new Color(0xc9d2dc),
+    lampHue = new Color(0xffd9a4);
   return (x, m, d) => {
-    let inside = roomAt(d.x, d.z) >= 0,
+    let at0 = roomAt(d.x, d.z),
+      inside = at0 >= 0,
       M = inside ? 0 : nightAmount(x, m),
       R = inside ? 0 : look.rain.value,
       F = inside ? 0 : look.flash.value,
@@ -4866,10 +4960,18 @@ function makeStreetLights(n, t, e, i) {
       (i.intensity = (1.5 - 1.02 * M) * (1 - 0.12 * R) + 1.4 * F),
       i.color.set(14542847).lerp(f, M),
       (h.intensity = d.ride ? 78 * M : 0));
+    if (at0 >= FIRST_HALL) {
+      // caminin içi: gündüz pencereden yumuşak gün ışığı, gece kandillerin sıcak ışığı
+      let k = nightAmount(x, m);
+      (e.color.set(0xfff0d8).lerp(lampHue, k), (e.intensity = 0.7 - 0.25 * k));
+      (i.color.set(0xfff3e2).lerp(lampHue, k), (i.intensity = 1.75 - 0.4 * k));
+      n.fog.density = 0.002;
+    }
     let y = Math.sin(d.a),
       _ = -Math.cos(d.a),
       T = isCar(d.b) ? 2.16 : 0.77;
-    return (h.position.set(d.x + y * T, 0.97, d.z + _ * T), h.target.position.set(d.x + y * 8, 0, d.z + _ * 8), M);
+    let at = (q, up) => [d.x + y * q, up + elevation(d.x + y * q, d.z + _ * q), d.z + _ * q];
+    return (h.position.set(...at(T, 0.97)), h.target.position.set(...at(8, 0)), M);
   };
 }
 function makeShopRoom(n, t) {
@@ -4914,7 +5016,7 @@ function makeShopRoom(n, t) {
     l = 0;
   return (c, h, u, f) => {
     let p = roomAt(h, u);
-    if (((e.visible = p >= 0), p < 0)) {
+    if (((e.visible = p >= 0 && p < FIRST_HALL), !e.visible)) {
       a = -1;
       return;
     }
@@ -5235,12 +5337,15 @@ var OLD_SEEDS = {
   "62,62": 893838988,
 };
 // Küçük haritada özel yerlerin rengi ve işareti
-var SITE_TINT = { hastane: "#d9dde0", cami: "#cbbf9f", okul: "#c9a25c", lunapark: "#c778a8", pazar: "#c78b4a", dugun: "#b98aa0", benzinlik: "#7f8d99", zeytinlik: "#5f8a54", koru: "#4d7c4a" },
+var SITE_TINT = { hastane: "#d9dde0", cami: "#cbbf9f", okul: "#c9a25c", lunapark: "#c778a8", pazar: "#c78b4a", dugun: "#b98aa0", benzinlik: "#7f8d99", zeytinlik: "#5f8a54", koru: "#4d7c4a", banka: "#cdbf9e", barinak: "#9fb7c4", carsi: "#cdb287", saha: "#3f8f55", villa: "#86a564", tepe: "#b08a62", sanayi: "#8b9298" },
+  tintOf = (id) => SITE_TINT[id.replace(/\d/, "")],
+  FAR_MARKS = FAR_STOPS.map((q, i) => [q.x, q.z, ["∩", "Ç", "T", "₺", "≈", "V", "▲", "S", "✦"][i], ["#16498d", "#b9641e", "#d9a400", "#14503c", "#1f7ba3", "#7a4f9a", "#9a5f34", "#4a5a68", "#2f7a4a"][i]]),
   MAP_MARKS = STOPS.map((q, i) => [q.x, q.z, ["H", "☾", "T", "B", "₺", "◎", "♥", "O", "≈"][i], ["#d3202a", "#1f7a5c", "#d9a400", "#4a5a68", "#b9641e", "#a83c86", "#c2447a", "#b07a1c", "#1f7ba3"][i]]);
-function makeWorld(n) {
+/** scene: ışıklar ve sis; n: dışarının konduğu küme */
+function makeWorld(scene, n) {
   let t = new DirectionalLight(16772042, 2.65),
     e = new HemisphereLight(14542847, 16240811, 1.57);
-  (n.add(e, t, t.target),
+  (scene.add(e, t, t.target),
     t.position.set(-28, 42, 19),
     (t.castShadow = !0),
     t.shadow.mapSize.set(1536, 1536),
@@ -5248,40 +5353,47 @@ function makeWorld(n) {
     t.shadow.camera.updateProjectionMatrix(),
     (t.shadow.normalBias = 0.016),
     (t.shadow.bias = -3e-4),
-    (n.fog = new FogExp2(16772055, 0.0075)));
+    (scene.fog = new FogExp2(16772055, 0.0075)));
   let i = makeSky(n),
     r = makeGround(n),
     s = group(n),
     o = new IcosahedronGeometry(1, 0),
-    a = new PlaneGeometry();
+    a = new PlaneGeometry(),
+    edge = group(n), // duvarlar ve arkalarındaki ağaçlar
+    sheetNow = s;
+  /** Yol çizgisi. Köprünün iki başındaki geçitler dışında sahile taşmaz. */
   function l(F, O, it, st, $ = 0.017, N = 16247511) {
-    if (Math.max(Math.abs(F), Math.abs(O)) > PAVED) return;
-    part(s, a, N, F, $, O, it, st, 1).rotation.x = -PI / 2;
+    if (Math.abs(F) > PAVED || O < -PAVED || O > WOODS - 1 || (O > PAVED && O < 2 * MIDSEA - PAVED && (Math.abs(F - BRIDGE.x) > 5.08 || (O > BRIDGE.z0 && O < BRIDGE.z1)))) return;
+    part(sheetNow, a, N, F, $, O, it, st, 1).rotation.x = -PI / 2;
   }
   function c(F, O, it, st = 4) {
     r.tree(F, O, it, st * 1.68 + rnd() * 0.98, rnd());
   }
-  for (let F of ROADS)
-    for (let O = -161; O < 162; O += 6)
-      ROADS.some((it) => Math.abs(O - it) < 9) || (l(F, O, 0.114, 2.5), l(O, F, 2.5, 0.114));
-  for (let F of ROADS)
-    for (let O of ROADS)
-      for (let st of [-1, 1]) {
-        // dört yaya geçidi ve durma çizgileri
-        for (let it = -4; it <= 4; it++) (l(F + it, O + st * 6, 0.478, 1.56), l(O + st * 6, F + it, 1.56, 0.478));
-        (l(F - st * 2.42, O - st * 7.36, 4.3, 0.34), l(O - st * 7.36, F + st * 2.42, 0.34, 4.3));
-      }
-  for (let F of ROADS)
-    for (let O of ROADS.slice(0, -1))
-      for (let it of [-4.72, 4.72]) (l(F + it, O + 27, 0.09, 40), l(O + 27, F + it, 40, 0.09));
-  // kuzey, doğu ve batı duvarı ile arkasındaki ağaçlar; güneyi sahile açıktır
-  for (let F of [-1, 1]) box(s, 13087640, (EDGE + 1) * F, 0.4, 0, 0.42, 0.8, 2 * EDGE + 2);
-  box(s, 13087640, 0, 0.4, -EDGE - 1, 2 * EDGE + 2, 0.8, 0.42);
-  for (let O = -EDGE + 4; O < EDGE; O += 11) {
-    for (let F of [-1, 1]) c(s, F * (EDGE + 4), O, 4 + rnd() * 2);
-    c(s, O, -EDGE - 4, 4 + rnd() * 2);
+  /** Bir yakanın çizgileri: X kuzey-güney yolları, Z doğu-batı yolları. */
+  function lines(X, Z) {
+    for (let F of X) for (let O = Z[0] + 1; O < Z.at(-1); O += 6) Z.some((it) => Math.abs(O - it) < 9) || l(F, O, 0.114, 2.5);
+    for (let F of Z) for (let O = X[0] + 1; O < X.at(-1); O += 6) X.some((it) => Math.abs(O - it) < 9) || l(O, F, 2.5, 0.114);
+    for (let F of X)
+      for (let O of Z)
+        for (let st of [-1, 1]) {
+          // dört yaya geçidi ve durma çizgileri
+          for (let it = -4; it <= 4; it++) (l(F + it, O + st * 6, 0.478, 1.56), l(F + st * 6, O + it, 1.56, 0.478));
+          (l(F - st * 2.42, O - st * 7.36, 4.3, 0.34), l(F - st * 7.36, O + st * 2.42, 0.34, 4.3));
+        }
+    for (let it of [-4.72, 4.72]) {
+      for (let F of X) for (let O of Z.slice(0, -1)) l(F + it, O + 27, 0.09, 40);
+      for (let F of Z) for (let O of X.slice(0, -1)) l(O + 27, F + it, 40, 0.09);
+    }
   }
-  bake(s, !1);
+  lines(ROADS, ROADS);
+  // kuzey, doğu ve batı duvarı ile arkasındaki ağaçlar; güneyi sahile açıktır
+  for (let F of [-1, 1]) box(edge, 13087640, (EDGE + 1) * F, 0.4, 0, 0.42, 0.8, 2 * EDGE + 2);
+  box(edge, 13087640, 0, 0.4, -EDGE - 1, 2 * EDGE + 2, 0.8, 0.42);
+  for (let O = -EDGE + 4; O < EDGE; O += 11) {
+    for (let F of [-1, 1]) c(edge, F * (EDGE + 4), O, 4 + rnd() * 2);
+    c(edge, O, -EDGE - 4, 4 + rnd() * 2);
+  }
+  (bake(s, !1), bake(edge, !1));
   markLook(s.children[0]);
   let h = [
       "ÇAY OCAĞI",
@@ -5336,7 +5448,7 @@ function makeWorld(n) {
         });
     x.set(J, tt);
     let Tt = new Mesh(new PlaneGeometry(G ? 1.81 : 6.1, G ? 1.2 : 0.94), new MeshBasicMaterial({ map: tt }));
-    (Tt.position.set(F, O, it), (Tt.rotation.y = st), n.add(Tt), g.push(Tt));
+    (Tt.position.set(F, O, it), (Tt.rotation.y = st), (Tt.visible = !1), n.add(Tt), g.push(Tt));
   }
   let d = (F, O, it, st, $, N, G) => part(F, a, O, it, st, $, N, G, 1),
     M = [],
@@ -5464,11 +5576,14 @@ function makeWorld(n) {
     }
   }
   bake(T);
-  let b = [];
+  let b = [],
+    boxes = [r.distant(BLOCKS), r.distant(FAR_BLOCKS)],
+    fresh = [], // yeni kurulan parçalar: ekran kartına görünmeden önce gönderilir
+    hush = (q) => ((q.visible = !1), q);
   /** Ada: kaldırım, kenar taşı ve ağaçlar. */
   function pavement(F, O, trees) {
-    let it = group(n);
-    box(it, 14207155, F + 19, 0.05, O + 19, 44, 0.13, 44);
+    let it = hush(group(n));
+    box(it, 14207155, F + 19, 0.03, O + 19, 44, 0.13, 44); // döşemenin epey altında: uzaktan bakınca karışmasınlar
     for (let N of [-1, 1])
       for (let G = 0; G < 22; G++) {
         let J = G % 2 ? 13351845 : 15588809;
@@ -5478,37 +5593,94 @@ function makeWorld(n) {
     for (let [x, z, h] of trees) c(it, x, z, h);
     return it;
   }
-  for (let [F, O] of BLOCKS) {
+  /** Bir bina adası. Adım adım kurulur, bitene kadar görünmez; kurulan parçaları verir. */
+  function* raise(F, O, shore, k) {
     // Her adanın görünüşü kendi tohumundan gelir; eski mahallenin binaları eskisi gibi kalır.
     seed = OLD_SEEDS[F + "," + O] || 7e5 + (F + 200) * 911 + (O + 200) * 7919;
-    let st = [0, 1, 2, 3].map(() => group(n)),
+    let st = [0, 1, 2, 3].map(() => hush(group(n))),
       alley = alleyOf(F, O) >= 0;
-    // Geçitli adada doğu ve batı cephesi karşıdan da görünür.
-    for (let N = 0; N < 4; N++) M.push([st[N], F + 19, O + 19, alley && N < 2 ? 4 + N : N]);
     if (alley) {
-      let q = group(n);
+      let q = hush(group(n));
       for (let k of [0, 1]) (backWall(q, F + 12.68 + k * 12.66, O + 12.58, 0, k), backWall(q, F + 12.68 + k * 12.66, O + 25.42, PI, k + 1));
-      (bake(q), M.push([q, F + 19, O + 19, 6]), st.push(q));
+      (bake(q), st.push(q));
     }
     for (let N = 0; N < 3; N++) {
       let G = N * 12.67 + 6.33;
       (alley && N === 1) ||
         (_(st[0], F, O + G, -PI / 2, N, shopName(F, O, 0, N)), _(st[1], F + 38, O + G, PI / 2, N, shopName(F, O, 1, N)));
+      yield;
       (_(st[2], F + G, O, PI, N, shopName(F, O, 2, N)), _(st[3], F + G, O + 38, 0, N, shopName(F, O, 3, N)));
+      yield;
     }
     let it = pavement(F, O, TREES.filter(([x, z]) => x > F - 4 && x < F + 42 && z > O - 4 && z < O + 42));
     (bake(it), r.sidewalk(it, F + 19, O + 19));
+    yield;
     for (let N of st.slice(0, 4)) bake(N);
-    let $ = group(n);
-    (box($, p, F + 19, 10.1, O + 19, 38.6, 0.5, 38.6),
-      bake($, !1),
-      r.distant($, F + 19, O + 19),
-      b.push([it, $, F + 19, O + 19]));
+    r.finish();
+    // Geçitli adada doğu ve batı cephesi karşıdan da görünür.
+    st.forEach((q, N) => M.push([q, F + 19, O + 19, N === 4 ? 6 : alley && N < 2 ? 4 + N : N]));
+    b.push([it, F + 19, O + 19, boxes[shore], k]);
+    return [...st, it];
   }
-  for (let q of SITES) {
+  /** Binasız bir yerin kaldırımı. */
+  function* floor(q) {
     let [F, O] = q.at,
       it = pavement(F, O, q.trees.map(([u, v, h]) => [F + u, O + v, h]));
-    (bake(it), r.sidewalk(it, F + 19, O + 19), b.push([it, null, F + 19, O + 19]));
+    (bake(it), r.sidewalk(it, F + 19, O + 19), r.finish(), b.push([it, F + 19, O + 19, null]));
+    return [it];
+  }
+  BLOCKS.forEach(([F, O], k) => {
+    for (let _ of raise(F, O, 0, k));
+  });
+  for (let q of SITES) for (let _ of floor(q));
+  // Karşı yaka yaklaşınca, her karede bir adım kurulur; taksiyle birden gidilince yakındakiler hemen.
+  let overLines = hush(group(n)),
+    overEdge = hush(group(n)),
+    queue = [
+      { z: 2 * MIDSEA - QUAY, seed: 5150, steps: outline() },
+      ...FAR_BLOCKS.map(([F, O], k) => ({ x: F + 19, z: O + 19, steps: raise(F, O, 1, k) })),
+      ...FAR_SITES.map((q) => ({ x: q.at[0] + 19, z: q.at[1] + 19, seed: 9e5 + (q.at[0] + 200) * 911 + q.at[1] * 79, steps: floor(q) })),
+    ];
+  /** Karşı yakanın yol çizgileri, yan duvarları ve arkalarındaki ağaçlar. */
+  function* outline() {
+    sheetNow = overLines;
+    lines(ROADS, FAR_ROADS);
+    sheetNow = s;
+    bake(overLines, !1);
+    markLook(overLines.children[0]);
+    yield;
+    let [z0, z1] = [2 * MIDSEA - QUAY, WOODS + 1];
+    for (let F of [-1, 1]) {
+      box(overEdge, 13087640, (EDGE + 1) * F, 0.4, (z0 + z1) / 2, 0.42, 0.8, z1 - z0);
+      for (let O = z0 + 8; O < z1; O += 13) c(overEdge, F * (EDGE + 4), O, 4 + rnd() * 2);
+    }
+    // yolun bittiği yerde ormana karşı alçak bordür; iki orman yolunun ağzı açıktır
+    for (let [p, q] of [[-EDGE - 1, -113.4], [-102.6, 102.6], [113.4, EDGE + 1]]) box(overEdge, 13087640, (p + q) / 2, 0.14, WOODS + 0.1, q - p, 0.3, 0.34);
+    (bake(overEdge, !1), r.finish());
+    return [overLines, overEdge];
+  }
+  function build(x, z) {
+    let done = !1,
+      keep = seed;
+    for (; queue.length; ) {
+      let best = 250,
+        q = null;
+      for (let o of queue) {
+        let d = o.x == null ? Math.max(0, o.z - z) : Math.hypot(o.x - x, o.z - z);
+        d < best && ((best = d), (q = o));
+      }
+      if (!q) break;
+      let now = best < 90,
+        step;
+      if (q.seed) seed = q.seed;
+      do step = q.steps.next();
+      while (now && !step.done);
+      q.seed = seed;
+      step.done && (queue.splice(queue.indexOf(q), 1), fresh.push(...step.value), (done = !0));
+      if (!now) break;
+    }
+    seed = keep;
+    return done;
   }
   let P = group(n);
   box(P, 13877158, -27, 0.026, 27, 44, 0.08, 44);
@@ -5562,13 +5734,14 @@ function makeWorld(n) {
     ((it.rotation.x = -Math.PI / 2), (it.position.y = 0.039), k.add(it));
   }
   let mt = makeShopRoom(n, canvasTex),
-    gt = makeStreetLights(n, i, t, e),
+    gt = makeStreetLights(scene, i, t, e),
     sawX = 1e9,
-    sawZ = 1e9;
-  return (F, O, it, st, $, N) => {
+    sawZ = 1e9,
+    sawH = 0;
+  /** H: kameranın yüksekliği. Yüksekten (köprüden) bakınca uzak adalar da ayrıntılı ve dört yanıyla görünür. */
+  let update = (F, O, it, st, $, N, H) => {
     ((nightNow = gt($, F, N)),
       mt(F, O, it, st),
-      i.position.set(O, 0, it),
       Z(F, O, it),
       dt(O, it),
       (B.visible = Math.hypot(O, it) < 67));
@@ -5580,10 +5753,12 @@ function makeWorld(n) {
         R.setMatrixAt(J, tt.matrix));
     }
     ((R.instanceMatrix.needsUpdate = !0), (y.visible = Math.hypot(O - 8, it - 14.33) < 32));
-    let G = !1;
+    let G = !1,
+      high = Math.min(1, Math.max(0, (H - 5) / 8));
     // Neyin göründüğü yalnızca yer değişince yeniden hesaplanır; duran oyuncuda ve her karede boşuna dönmez.
-    if (Math.abs(O - sawX) + Math.abs(it - sawZ) > 0.35) {
-      ((sawX = O), (sawZ = it));
+    if (build(O, it) || Math.abs(O - sawX) + Math.abs(it - sawZ) > 0.35 || Math.abs(high - sawH) > 0.05) {
+      ((sawX = O), (sawZ = it), (sawH = high));
+      let range = 70 + 40 * high;
       for (let k = 0; k < M.length; k++) {
         let J = M[k][0],
           tt = M[k][1],
@@ -5593,8 +5768,9 @@ function makeWorld(n) {
           I =
             (tt === 27 && Tt === 27 && wt === 0 && y.visible) ||
             ((front > 12 ||
+                high > 0.1 ||
                 // geçidin içi yalnızca hizasından bakınca görünür
-                (wt > 3 && Math.abs(Tt - it) < 9 + Math.max(0, Math.abs(tt - O) - 14) * 0.75)) && Math.hypot(tt - O, Tt - it) < 70);
+                (wt > 3 && Math.abs(Tt - it) < 9 + Math.max(0, Math.abs(tt - O) - 14) * 0.75)) && Math.hypot(tt - O, Tt - it) < range);
         // uzaktakinin gölgesi zaten haritaya girmez, onun için gölge yeniden çizilmez
         (J.visible !== I && Math.hypot(tt - O, Tt - it) < 48 && (G = !0), (J.visible = I));
       }
@@ -5605,18 +5781,25 @@ function makeWorld(n) {
         J.visible = tt * tt + Tt * Tt < 2e3 && tt * Math.sin(J.rotation.y) + Tt * Math.cos(J.rotation.y) > -1;
       }
       for (let k = 0; k < b.length; k++) {
-        let J = b[k][0],
-          tt = b[k][1],
-          I = Math.hypot(b[k][2] - O, b[k][3] - it) < (tt ? 70 : 95);
-        ((J.visible = I), tt && (tt.visible = !I));
+        let [J, tt, Tt, coarse, at] = b[k],
+          d = Math.hypot(tt - O, Tt - it);
+        J.visible = d < (coarse ? 70 + 100 * high : 95 + 85 * high);
+        coarse?.hide(at, d < range);
       }
+      // iki yakadan pusun izin verdiği
+      let here = it < 300 || hazeBetween(O, it, H, O, QUAY) < 1.9,
+        over = it > 460 || hazeBetween(O, it, H, O, 2 * MIDSEA - QUAY) < 1.9;
+      ((s.visible = edge.visible = here), (overLines.visible = overEdge.visible = over && !queue.some((q) => q.x == null)));
+      (boxes[0].see(here), boxes[1].see(over));
     }
+    let up = elevation(O, it);
     return (
       Math.abs(t.target.position.x - O) + Math.abs(t.target.position.z - it) > 8 &&
-        ((G = !0), t.position.set(O - 28, 42, it + 19), t.target.position.set(O, 0, it)),
+        ((G = !0), t.position.set(O - 28, 42 + up, it + 19), t.target.position.set(O, up, it)),
       G
     );
   };
+  return Object.assign(update, { dome: i, ground: { roadMat: r.roadMat, walkMat: r.walkMat, roadUv, walkUv }, fresh });
 }
 function makeCrews(n) {
   let t = CREWS.map((e, i) => {
@@ -5645,15 +5828,20 @@ function makeRenderer(n, t) {
   ((e.shadowMap.enabled = !0), (e.shadowMap.type = PCFSoftShadowMap), (e.shadowMap.autoUpdate = !1));
   ((e.toneMapping = CustomToneMapping), (e.toneMappingExposure = 0.92));
   let i = new Scene(),
-    r = new PerspectiveCamera(56, 1, 0.095, 350),
-    s = makeCrews(i),
-    o = makeWorld(i),
+    outdoors = group(i), // sokaklar, yapılar, insanlar: cami gibi büyük bir yapının içindeyken çizilmez
+    r = new PerspectiveCamera(56, 1, 0.095, 1200),
+    s = makeCrews(outdoors),
+    o = makeWorld(i, outdoors),
     rainFall = makeRain(i),
     raceView = makeRaceView(i, { canvasTex, makeVehicle }),
     sharedKit = { LAMPS, SIGNALS, PARKED, CREWS, STATION, makeVehicle, mergeGeometries, paintMat, canvasTex, lightAt, groundY },
-    city = makeCity(i, sharedKit),
-    sites = makeSites(i, sharedKit),
-    alleys = makeAlleys(i, {
+    city = makeCity(outdoors, sharedKit),
+    sites = makeSites(outdoors, sharedKit),
+    bridge = makeBridge(outdoors, { mergeGeometries, canvasTex, ...o.ground }),
+    coast = makeCoast(outdoors, { mergeGeometries }),
+    woods = makeWoods(outdoors, { canvasTex, mergeGeometries, treeMap: tex("tree") }),
+    mosque = makeMosque(i, { canvasTex, mergeGeometries, makePerson, castPlanar }),
+    alleys = makeAlleys(outdoors, {
       ALLEYS, ALLEY_PROPS, CREWS, makeVehicle, paintMat, mergeGeometries, canvasTex,
       blob: () => new IcosahedronGeometry(1, 1),
       ring: (r, w) => new TorusGeometry(r, w, 6, 14),
@@ -5661,7 +5849,7 @@ function makeRenderer(n, t) {
     a = new Map(),
     l = t.getContext("2d"),
     level = 3,
-    street = makeStreetView(i, {
+    street = makeStreetView(outdoors, {
       makePerson,
       makeVehicle,
       canvasTex,
@@ -5717,6 +5905,8 @@ function makeRenderer(n, t) {
     camP = new Vector3(),
     camGap = 0,
     camLift = 0,
+    camHill = 0, // kameranın yolun eğimine uyması
+    stood = 0, // oyuncunun durduğu süre (sn): uzaktaki yerler o zaman hazırlanır
     gunGap = 9,
     crowd = 0;
   let h = canvasTex(128, 78, (L) => {
@@ -5740,13 +5930,42 @@ function makeRenderer(n, t) {
   ((p.rotation.x = -Math.PI / 2), i.add(p));
   let g = p.clone();
   (g.position.set(PLACES[0][1], 0.17, PLACES[0][2]), i.add(g));
+  // büyük yapıların kapısındaki halkalar
+  let gates = HALLS.map((h) => {
+    let q = p.clone();
+    return (q.position.set(h.door[0], elevation(...h.door) + 0.19, h.door[1]), i.add(q), q);
+  });
+  /** Duran aracı yere oturtur: köprüde ve tepelerde yolun eğimine uyar. */
+  function slope(g, car) {
+    let { x, z } = g.position,
+      s = Math.sin(-g.rotation.y),
+      c = Math.cos(g.rotation.y);
+    g.position.y = groundY(x, z);
+    g.rotation.x = Math.atan(slopeAt(x, z, s, -c, 1.2));
+    if (car) g.rotation.z = Math.atan(slopeAt(x, z, c, s, 0.8));
+  }
+  /** Yokuşta: süren araç yola uyar, ayaktaki insan dik durur, yerde yatan eğime yatar; altındaki gölge hep eğimlidir. */
+  function slant(F, D, car, k) {
+    let { x, z } = F.g.position;
+    if (z < BRIDGE.z0 - 2 && !F.sloped) return;
+    F.sloped = z >= BRIDGE.z0 - 2;
+    let s = Math.sin(-F.g.rotation.y),
+      c = Math.cos(F.g.rotation.y),
+      up = Math.atan(slopeAt(x, z, s, -c, D.ride ? 1.2 : 0.5)),
+      side = Math.atan(slopeAt(x, z, c, s, 0.8)),
+      w = (F.lie = D.ride ? 1 : (F.lie || 0) + ((D.f?.down ? 1 : 0) - (F.lie || 0)) * (1 - Math.exp(-k * 6))),
+      r = D.ride && !car ? 0 : w;
+    ((F.g.rotation.x = up * w), (F.g.rotation.z = side * r));
+    F.blob.rotation.set(-Math.PI / 2 + up * (1 - w), -side * (1 - r), 0);
+  }
   function x(L, D, k, V, K, Z) {
     let dt = group(i, L.x, 0, L.z);
-    dt.rotation.y = -L.a;
+    ((dt.rotation.order = "YXZ"), (dt.rotation.y = -L.a), slope(dt, isCar(V)));
     // sürücüsü atladıysa kayar; arkadaşınkinin yeri seyrek gelir, arası yumuşatılır
     let glide = ($, q, own) => {
       let k = own || Math.hypot(q.x - dt.position.x, q.z - dt.position.z) > 6 ? 1 : 1 - Math.exp(-$ * 12);
       ((dt.position.x += (q.x - dt.position.x) * k), (dt.position.z += (q.z - dt.position.z) * k), (dt.rotation.y += wrapAngle(-q.a - dt.rotation.y) * k));
+      slope(dt, isCar(V));
     };
     if (isCar(V)) {
       makeVehicle(dt, V, D, K, Z);
@@ -5811,8 +6030,9 @@ function makeRenderer(n, t) {
       let it = F?.motor && !F.menu;
       (F?.parking && disposeTree(F.parking.anchor), F && disposeTree(F.g));
       let st = group(i),
-        $ = group(st),
-        N = D.ride || (V && !D.preview) ? makeVehicle($, K, Z, dt, mt, D.ride && isCar(K) ? ownCrew(D, K) : null) : null;
+        $ = group(st);
+      st.rotation.order = "YXZ";
+      let N = D.ride || (V && !D.preview) ? makeVehicle($, K, Z, dt, mt, D.ride && isCar(K) ? ownCrew(D, K) : null) : null;
       if (N && !isCar(K)) {
         let tt = new Mesh(new PlaneGeometry(0.223, 0.134), new MeshBasicMaterial({ map: h, transparent: !0 }));
         (tt.position.set(0, 0.545, 0.983), N.add(tt));
@@ -5854,7 +6074,7 @@ function makeRenderer(n, t) {
       ) {
         castPlanar($);
       }
-      ((F = { g: st, body: $, human: G, rider, motor: N, mode: gt, phase: 0, rate: 0, dive: 0, lift: 0 }),
+      ((F = { g: st, body: $, human: G, rider, motor: N, blob: J, mode: gt, phase: 0, rate: 0, dive: 0, lift: 0, step: 0 }),
         (F.menu = V),
         !V &&
           !D.ride &&
@@ -5887,10 +6107,13 @@ function makeRenderer(n, t) {
     if (
       ((F.g.position.x += (D.x - F.g.position.x) * O),
       (F.g.position.z += (D.z - F.g.position.z) * O),
-      (F.g.position.y += (groundY(D.x, D.z) - F.g.position.y) * (V || F.fresh !== !1 ? 1 : 1 - Math.exp(-k * 13))),
+      // kaldırıma ve iskeleye yumuşakça çıkar; köprünün ve tepelerin yokuşunu olduğu gibi izler
+      (F.step += (groundY(D.x, D.z) - elevation(D.x, D.z) - F.step) * (V || F.fresh !== !1 ? 1 : 1 - Math.exp(-k * 13))),
+      (F.g.position.y = F.step + elevation(F.g.position.x, F.g.position.z)),
       (F.fresh = !1),
       // yerdeyken gövdeyi savrulma döndürür (ragdoll.js)
       (F.g.rotation.y += D.f?.down && !D.ride ? 0 : wrapAngle(-D.a - F.g.rotation.y) * (!D.ride && L === "self" ? 1 - Math.exp(-k * 17) : O)),
+      slant(F, D, isCar(K), k),
       (F.phase += k * strideRate(D.v)),
       D.ride || posePlayer(F, D, k),
       D.ride || L !== "self" || inMenu || !catOf()?.held || F.human.userData.arms.forEach((q, j) => q.rotation.set(1.02, 0, j ? -0.34 : 0.34)),
@@ -5927,6 +6150,20 @@ function makeRenderer(n, t) {
     if (D === me && fell.rise) me.a = -F.g.rotation.y; // doğrulduğu yöne bakarak kalkar
     D.style !== KUBRA_STYLE_ID && f && street.bleed(F, F.g.position, F.human, f, fell, dt);
     h.walk(F.phase, D.v, D.side, D.forward, t);
+    if (!inMenu) mosque.dress(F.human, roomAt(D.x, D.z) === FIRST_HALL, D.style === KUBRA_STYLE_ID);
+    // namaz: yerine varınca başlar, bitince ayaktaki duruşa yumuşakça döner
+    let rite = !inMenu && D.pr?.s ? prayerNow(D.pr) : null;
+    F.pray = rite ? Math.min(1, (F.pray || 0) + dt * 2.6) : Math.max(0, (F.pray || 0) - dt * 2.6);
+    if (F.pray > 0) {
+      if (rite) F.rite = rite;
+      h.act({}); // önceki duruştan kalanları sıfırlar
+      h.arm?.(!1);
+      h.gun?.(-1);
+      posePrayer(F.human, F.rite.mix, (F.prayAt ??= {}), dt, D.style === KUBRA_STYLE_ID, F.rite.up, F.pray);
+      F.fought = !0;
+      return;
+    }
+    F.prayAt = null;
     // koşarken her adımda ayağın dibinden toz kalkar
     let foot = Math.floor(F.phase / Math.PI);
     if (foot !== F.foot && !inMenu && sprintOf(D.v) > 0.1 && roomAt(D.x, D.z) < 0)
@@ -5994,9 +6231,10 @@ function makeRenderer(n, t) {
       (l.fillStyle = "#8c9293"));
     for (let gt of ROADS) (l.fillRect(-EDGE, gt - 5, 2 * EDGE, 10), l.fillRect(gt - 5, -EDGE, 10, EDGE + PAVED));
     // kordon, kumsal, deniz ve özel yerlerin zemini
-    for (let [gt, F, O] of [["#b9a88a", 167, 9], ["#e3cd97", 176, 11], ["#3f8fae", 187, 200]]) ((l.fillStyle = gt), l.fillRect(-EDGE - 60, F, 2 * EDGE + 120, O));
+    for (let [gt, F, O] of [["#b9a88a", 167, 9], ["#e3cd97", 176, 11]]) ((l.fillStyle = gt), l.fillRect(-EDGE - 60, F, 2 * EDGE + 120, O));
+    if (L.z > 20) (drawStrait(l), L.z > 400 && drawFarLand(l));
     ((l.fillStyle = "#a07c4e"), l.fillRect(BEACH.pier.x - 2, 176, 4, 36));
-    for (let gt of SITES) ((l.fillStyle = SITE_TINT[gt.id]), l.fillRect(gt.at[0] - 3, gt.at[1] - 3, 44, 44));
+    if (L.z < 340) for (let gt of SITES) ((l.fillStyle = tintOf(gt.id)), l.fillRect(gt.at[0] - 3, gt.at[1] - 3, 44, 44));
     // ara sokaklar ve tayfaların ateşi
     l.fillStyle = "#6d7679";
     for (let [gt, F] of ALLEYS) l.fillRect(gt - 3, F + ALLEY[0], 44, ALLEY[1] - ALLEY[0]);
@@ -6010,10 +6248,13 @@ function makeRenderer(n, t) {
     }
     let { x: K, z: Z, loose } = aim(D);
     loose && ((K = L.x), (Z = L.z));
-    ((l.strokeStyle = "#ffce32"), (l.lineWidth = 4), l.beginPath(), l.moveTo(L.x, L.z));
-    let dt = ROADS.reduce((gt, F) => (Math.abs(F - L.x) < Math.abs(gt - L.x) ? F : gt)),
-      mt = ROADS.reduce((gt, F) => (Math.abs(F - Z) < Math.abs(gt - Z) ? F : gt));
-    if ((l.lineTo(dt, L.z), l.lineTo(dt, mt), l.lineTo(K, mt), l.lineTo(K, Z), l.stroke(), L.park)) {
+    // yol tarifi: sokaklardan giden en kısa yol
+    if (guide.path) {
+      ((l.strokeStyle = "#ffce32"), (l.lineWidth = 5), (l.lineJoin = "round"), l.beginPath());
+      for (let [x, z] of guide.path) l.lineTo(x, z);
+      l.stroke();
+    }
+    if (L.park) {
       let gt = L.park.x - L.x,
         F = L.park.z - L.z,
         O = Math.hypot(gt, F);
@@ -6033,7 +6274,7 @@ function makeRenderer(n, t) {
     }
     for (let gt of [...k, { x: K, z: Z, goal: !0 }])
       ((l.fillStyle = gt.goal ? "#ffcc32" : gt.foe ? "#ff3b30" : "#4bfff5"), l.beginPath(), l.arc(gt.x, gt.z, 7, 0, Math.PI * 2), l.fill());
-    for (let [gt, F, O, it] of MAP_MARKS)
+    for (let [gt, F, O, it] of L.z > 280 ? FAR_MARKS : MAP_MARKS)
       (l.save(), l.translate(gt, F), l.rotate(M), (l.fillStyle = it), l.beginPath(), l.arc(0, 0, 10, 0, 7), l.fill(), (l.fillStyle = "white"), (l.font = "bold 14px sans-serif"), (l.textAlign = "center"), l.fillText(O, 0, 5), l.restore());
     // karakol
     (l.save(), l.translate(STATION.x + 3, STATION.z - 2), l.rotate(M), (l.fillStyle = "#1b3c8c"), l.fillRect(-9, -9, 18, 18));
@@ -6076,6 +6317,7 @@ function makeRenderer(n, t) {
     v = !1,
     fallCam = 0,
     lieCam = 0,
+    bowCam = 0,
     senseView = null; // görüş konileri, ayarlardan açılınca kurulur
   function b(L) {
     ((T = Math.min(devicePixelRatio, L)), e.setPixelRatio(T), e.setSize(innerWidth, innerHeight, !1));
@@ -6179,17 +6421,31 @@ function makeRenderer(n, t) {
       }
       street.update(k ? { x: st.x, z: st.z } : L, k ? [] : D, gt, K, st, k, k ? null : r.position);
       if (prefs.cones || senseView) (senseView ??= makeSenseView(i)).update(L, gt, K, r.position, !!prefs.cones && !k && !stage.on);
-      planarMat.uniforms.strength.value = 0.44 * (1 - 0.78 * nightNow) * (1 - 0.72 * look.rain.value);
+      let within = roomAt(st.x, st.z) >= FIRST_HALL;
+      if (outdoors.visible === within) ((outdoors.visible = !within), (e.shadowMap.needsUpdate = !0));
+      planarMat.uniforms.strength.value = within ? 0.24 : 0.44 * (1 - 0.78 * nightNow) * (1 - 0.72 * look.rain.value);
+      planarMat.uniforms.least.value = within ? 0.157 : -1;
       for (let [J, tt] of a)
         J !== "self" &&
           !D.some((Tt) => Tt.tag === J) &&
           (disposeTree(tt.g), tt.parking && disposeTree(tt.parking.anchor), a.delete(J));
-      (o(gt, st.x, st.z, st.job, it, st) || k !== v) && ((e.shadowMap.needsUpdate = !0), (v = k));
-      city(gt, st.x, st.z, nightNow, look.rain.value, roomAt(st.x, st.z) >= 0, r);
-      alleys(st.x, st.z, nightNow, roomAt(st.x, st.z) >= 0);
-      // yeni kurulan yerin parçaları, yer görünmeden önce birkaç kareye yayılarak ekran kartına gider
-      let made = sites(gt, st.x, st.z, nightNow, roomAt(st.x, st.z) >= 0, k && !cold.length);
-      if (made) ((e.shadowMap.needsUpdate = !0), gather(made));
+      let up = r.position.y,
+        indoor = roomAt(st.x, st.z) >= 0;
+      (o(gt, st.x, st.z, st.job, it, st, up) || k !== v) && ((e.shadowMap.needsUpdate = !0), (v = k));
+      city(gt, st.x, st.z, nightNow, look.rain.value, indoor, r);
+      alleys(st.x, st.z, nightNow, indoor);
+      bridge(gt, st.x, st.z, up, nightNow, indoor);
+      coast(st.x, st.z, up, indoor);
+      // Yeni kurulan yerin parçaları, yer görünmeden önce birkaç kareye yayılarak ekran kartına gider.
+      // Uzaktaki yerler menüde ve oyuncu dururken hazırlanır, yol alırken takılma olmaz.
+      stood = !k && Math.abs(L.v) < 0.2 && !wanted(L) && !inFight(L) ? stood + K : 0;
+      let fresh = o.fresh.splice(0);
+      fresh.push(woods(st.x, st.z, up, indoor), sites(gt, st.x, st.z, up, nightNow, indoor, (k || stood > 1.5) && !cold.length));
+      {
+        let door = HALLS[0].door;
+        fresh.push(mosque.update(K, gt, st, roomAt(st.x, st.z) === FIRST_HALL, !k && Math.hypot(st.x - door[0], st.z - door[1]) < 30 && !cold.length, nightAmount(it, gt), k ? NONE : [L, ...D]));
+      }
+      for (let q of fresh) q && ((e.shadowMap.needsUpdate = !0), gather(q));
       raceView(k ? null : race, race && !race.tale && ghosts[race.i], V, K);
       rainFall(roomAt(st.x, st.z) < 0 && !inGarage(st.x, st.z), _ === 0);
       // yolcunun kamerası sürücününki gibidir
@@ -6225,8 +6481,11 @@ function makeRenderer(n, t) {
         let lying = !L.ride && L.f?.down ? 1 : 0;
         fallCam = L.ride ? (isCar(L.b) ? 1.8 : 1) : fallCam + ((L.dead ? 1.9 : lying) - fallCam) * (1 - Math.exp(-K * 2.6));
         lieCam += (lying - lieCam) * (1 - Math.exp(-K * 4));
+        // namazda eğildikçe kamera da alçalır
+        bowCam += ((L.pr ? a.get("self").human?.userData.bow || 0 : 0) - bowCam) * (1 - Math.exp(-K * 2.2));
         let tt = (L.ride ? (isCar(L.b) ? 6.6 : 5.18 + (L.lift || 0) * 1.7) : 3.68 * (1 + Math.max(sideCam * (tall ? 0.72 : 0.42), fallCam * 0.42))) * dt,
           Tt = (L.ride ? 0.115 : 0.155 + sideCam * 0.24 + crowd * 0.045 + lieCam * 0.12) + O,
+          hall = HALLS[roomAt(L.x, L.z) - FIRST_HALL], // büyük yapının içi
           wt = Math.cos(Tt),
           I = -Math.sin(M),
           lt = Math.cos(M);
@@ -6238,26 +6497,30 @@ function makeRenderer(n, t) {
           }
         // Engel girince hemen yaklaşır, engel geçince yumuşakça geri açılır.
         let indoors = roomAt(L.x, L.z) >= 0 || inGarage(L.x, L.z);
-        camGap = indoors || snap || tt < camGap ? tt : camGap + (tt - camGap) * (1 - Math.exp(-K * 5));
+        camGap = (indoors && !hall) || snap || tt < camGap ? tt : camGap + (tt - camGap) * (1 - Math.exp(-K * 5));
         tt = camGap;
         // Sırtı duvara dayalıyken kamera omuzların üstüne çıkar, sırta yapışmaz.
         let squeeze = indoors ? 0 : Math.min(1, Math.max(0, (1.9 - tt) / 1.5));
         roomAt(L.x, L.z) >= 0
-          ? ((tt = Math.min(tt, 2.4)), (a.get("self").human.visible = tt > 0.7))
+          ? ((tt = Math.min(tt, hall ? 4.6 : 2.4)), (a.get("self").human.visible = tt > 0.7))
           : inGarage(L.x, L.z)
             ? ((tt = Math.min(tt, 2.72)), (a.get("self").human.visible = tt > 0.67))
             : a.get("self").human && (a.get("self").human.visible = !0);
         let ct = 1.37 + (L.lift || 0) * 0.91,
           ot = Math.max(
             0.25,
-            Math.min(inGarage(L.x, L.z) || roomAt(L.x, L.z) >= 0 ? 3.02 : 12, ct + tt * Math.tan(Tt)),
+            Math.min(hall ? hall.ceil : inGarage(L.x, L.z) || roomAt(L.x, L.z) >= 0 ? 3.02 : 12, ct + tt * Math.tan(Tt)),
           );
+        // Yokuşta kamera yolun eğimine uyar: çıkarken önünü, inerken aşağıyı gösterir.
+        let base = elevation(L.x, L.z),
+          climb = slopeAt(L.x, L.z, -I, -lt, 2.4) * 0.85;
+        camHill = snap ? climb : camHill + (climb - camHill) * (1 - Math.exp(-K * 5));
         let off = wall(L.x + I * tt + lt * sideCam, L.z + lt * tt - I * sideCam) ? 0 : sideCam * (tall ? 0.45 : 1);
         shake *= Math.exp(-K * 9);
         let jolt = (q) => shake * Math.sin(V * q) * 0.12;
-        r.position.set(L.x + I * tt + lt * off + jolt(91), ot + squeeze * 0.8 + jolt(73), L.z + lt * tt - I * off + jolt(83));
+        r.position.set(L.x + I * tt + lt * off + jolt(91), base - tt * camHill + ot + squeeze * 0.8 + jolt(73), L.z + lt * tt - I * off + jolt(83));
         let at = (L.ride ? Math.min(1.7, 0.68 + Math.abs(L.v) * 0.05) : 0.68) + squeeze * 2.1,
-          eyeAt = (L.ride ? 1.12 : 1.2 - 0.6 * lieCam) + (L.lift || 0) * 0.012 - at * Math.tan(O);
+          eyeAt = base + at * camHill + (L.ride ? 1.12 : 1.2 - 0.6 * lieCam - 0.45 * bowCam) + (L.lift || 0) * 0.012 - at * Math.tan(O);
         r.lookAt(
           L.x - I * at + lt * off * 0.8,
           eyeAt,
@@ -6275,8 +6538,16 @@ function makeRenderer(n, t) {
           over = Math.max(over, (Math.min(indoors ? 2.7 : 3.2, need) - ot - squeeze * 0.8) * Math.min(1, (0.75 - across) / 0.25));
         }
         camLift = snap ? over : camLift + (over - camLift) * (1 - Math.exp(-K * (over > camLift ? 4.5 : 1.8)));
-        if (camLift > 0.01) {
-          r.position.y += camLift;
+        // Tepe ya da köprünün sırtı araya girerse kamera onun üstüne çıkar.
+        let need = Math.max(0, camLift);
+        if (L.z > BRIDGE.z0)
+          for (let q = 0; q < 0.8; q += 0.25) {
+            let { x, y, z } = r.position,
+              line = y + (base + 1.3 - y) * q;
+            need = Math.max(need, (groundAt(x + (L.x - x) * q, z + (L.z - z) * q) + 0.32 - line) / (1 - q));
+          }
+        if (need > 0.01) {
+          r.position.y += need;
           r.lookAt(L.x - I * at + lt * off * 0.8, eyeAt, L.z - lt * at - I * off * 0.8);
         }
         // Silah eldeyken kamera sağ omzun arkasındadır; ekranın ortası merminin gittiği yerdir.
@@ -6308,7 +6579,7 @@ function makeRenderer(n, t) {
           let py = groundY(L.x, L.z),
             gx = ox - sx * flat * back,
             gz = oz - sz * flat * back,
-            gy = py + Math.max(0.35, 1.62 + Math.max(0, 0.9 - back) * 0.45 + Math.sin(q) * back);
+            gy = Math.max(groundAt(gx, gz) + 0.35, py + 1.62 + Math.max(0, 0.9 - back) * 0.45 + Math.sin(q) * back);
           r.position.set(gx + jolt(91) * 0.5, gy + jolt(73) * 0.5, gz + jolt(83) * 0.5);
           r.lookAt(r.position.x + sx * flat, r.position.y - Math.sin(q), r.position.z + sz * flat);
           (r.position.lerpVectors(camP, r.position, w), r.quaternion.slerpQuaternions(camQ, r.quaternion.clone(), w));
@@ -6335,19 +6606,25 @@ function makeRenderer(n, t) {
         }
         let { x: bt, z: nt, loose } = aim(mt);
         loose && (bt = 1e3); // aranan yer işaretlenmez
-        (f.position.set(bt, 2.6 + 0.19 * Math.sin(3 * V), nt),
-          p.position.set(bt, 0.17, nt),
+        let rise = elevation(bt, nt);
+        (f.position.set(bt, rise + 2.6 + 0.19 * Math.sin(3 * V), nt),
+          p.position.set(bt, rise + 0.17, nt),
+          (p.rotation.x = -Math.PI / 2 + Math.atan(slopeAt(bt, nt, 0, -1))),
           (f.rotation.y = V * 2),
           V - R > 0.065 && (d(L, mt, D), (R = V)));
       }
       let G = roomAt(st.x, st.z);
       return (
         (p.visible = !k && G < 0 && !race && !stage.on),
-        G >= 0 && G !== 8 && !st.job && !stage.on
+        G >= 0 && G < FIRST_HALL && G !== 8 && !st.job && !stage.on
           ? ((p.visible = !0), p.position.set(KEEPERS[G][0], 0.14, KEEPERS[G][1]), p.scale.setScalar(1.1 / RING_R))
           : p.scale.setScalar(1),
         (g.visible = G < 0 && !k && !L.job && mt !== 0),
+        gates.forEach((q) => (q.visible = G < 0 && !k && !race && !stage.on && Math.hypot(st.x - q.position.x, st.z - q.position.z) < 60)),
         (f.visible = G < 0 && !k && !race && !stage.on && r.position.distanceToSquared(f.position) > 16),
+        o.dome.position.copy(r.position),
+        // köprüde ve tepede kameranın dibinde duvar olmaz: yakın sınır uzayınca uzaktakiler titremeden çizilir
+        (gt = r.position.y > 6 ? 0.3 : 0.095) !== r.near && ((r.near = gt), r.updateProjectionMatrix()),
         e.render(i, r),
         street.labels(r, innerWidth, innerHeight, k || G >= 0, wanted(L) ? 66 : 0),
         F && r.clearViewOffset(),
@@ -6511,6 +6788,7 @@ prefs.skyV2 || ((prefs.dayMode = 2), (prefs.skyV2 = !0));
 // Oyuncunun kendi tipi bir kez seçili gelir; dolaptan değiştirilebilir.
 prefs.heroV1 || ((prefs.style = 14), (prefs.coat = 5), (prefs.helmet = !1), (prefs.heroV1 = !0));
 function refreshMenu() {
+  skyMode = prefs.dayMode;
   (store("prefs", prefs),
     (ui("nick").textContent = prefs.name || "Karakterim"),
     (ui("who").innerHTML = ICONS("user") + "Karakter · " + (prefs.style === KUBRA_STYLE ? "Kübra" : prefs.style === HERO_STYLE ? "Kıvırcık" : "Tip " + (prefs.style + 1))),
@@ -6557,6 +6835,7 @@ function openSheet(n) {
     return ((h.className = l), (h.onclick = a), h);
   }
   let s = i();
+  s.classList.add("head");
   return (
     e("h2", n, s),
     (r("×", closeSheet, "round", s).ariaLabel = "Kapat"),
@@ -6715,6 +6994,9 @@ function settingsSheet() {
     }),
     n("Kan · " + (prefs.noBlood ? "Kapalı" : "Açık"), () => {
       ((prefs.noBlood = !prefs.noBlood), refreshMenu(), settingsSheet());
+    }),
+    n("Yol tarifi · " + (prefs.noGuide ? "Kapalı" : "Açık"), () => {
+      ((prefs.noGuide = !prefs.noGuide), refreshMenu(), settingsSheet());
     }),
     n("Görüş konileri · " + (prefs.cones ? "Açık" : "Kapalı"), () => {
       ((prefs.cones = !prefs.cones), refreshMenu(), settingsSheet());
@@ -7044,13 +7326,13 @@ function safePeer(q) {
     t = (v) => (typeof v == "string" ? v.slice(0, 40) : ""),
     w = (v) =>
       v && typeof v == "object"
-        ? { x: f(v.x, 220), z: f(v.z, 220), a: f(v.a, 1e4), ...(v.car === !0 ? { car: !0 } : {}), ...(v.tip === 1 || v.tip === -1 ? { tip: v.tip } : {}) }
+        ? { x: f(v.x, 220), z: f(v.z, 960), a: f(v.a, 1e4), ...(v.car === !0 ? { car: !0 } : {}), ...(v.tip === 1 || v.tip === -1 ? { tip: v.tip } : {}) }
         : void 0,
     o = {
       tag: q.peer,
       fleet: {},
       x: f(d.x, 220),
-      z: f(d.z, 220),
+      z: f(d.z, 960),
       a: f(d.a, 1e4),
       v: f(d.v, 60),
       ride: d.ride === !0,
@@ -7078,6 +7360,7 @@ function safePeer(q) {
     };
   if (Array.isArray(d.rb)) o.rb = RACES.map((_, i) => g(d.rb[i], 99999));
   if (typeof d.seat == "string" && d.seat && !o.ride) o.seat = d.seat.slice(0, 80);
+  if (d.pr) o.pr = readPrayer(d.pr);
   if (d.kp && typeof d.kp == "object" && o.style !== KUBRA_STYLE) o.kp = d.kp.on === !0 ? { on: !0 } : w(d.kp);
   let u = w(d.park);
   u && (o.park = u);
@@ -7085,7 +7368,7 @@ function safePeer(q) {
   return o;
 }
 /** Listedeki aracın ya da yaya grubunun bir turu (sn). */
-var turnOf = (i) => (i < CARS.length ? LAP / 7 : walkerPeriod(((i -= CARS.length), i < 2 ? i * 5 : i + 7)));
+var turnOf = (i) => (i < CARS.length ? LAPS[i] / 7 : walkerPeriod(((i -= CARS.length), i < 2 ? i * 5 : i + 7)));
 /** Trafiğin saati odadaki bir kişiden alınır. Fark küçükse araçlar yavaşça uyar, uzaktaki araç doğrudan yerine geçer. */
 function adoptTraffic(d, all) {
   if (!Array.isArray(d) || d.length !== CARS.length + GROUPS) return;
@@ -7167,6 +7450,7 @@ function sendState(h) {
   ])
     me[k] != null && (s[k] = me[k]);
   packStreet(s, me);
+  me.pr && (s.pr = packPrayer(me.pr));
   s.name = prefs.name;
   prefs.best?.some((v) => v) && (s.rb = prefs.best);
   let g = ownRide(me);
@@ -7289,7 +7573,7 @@ var greetedAt = {};
 /** İçeri girince karşılar; art arda girip çıkana her seferinde seslenmez. */
 function keeperGreets() {
   const t = roomAt(me.x, me.z);
-  if (t < 0 || worldTime - (greetedAt[t] ?? -99) < 20) return;
+  if (t < 0 || t >= FIRST_HALL || worldTime - (greetedAt[t] ?? -99) < 20) return;
   // hikâyede tezgâhta konuşulacak sahne varsa sözü o açar
   if (shopOwner(t) === 2 && taleAct(me)?.scene) return;
   greetedAt[t] = worldTime;
@@ -7418,32 +7702,63 @@ function taxiSheet() {
       }),
     );
 }
-/** Büyük harita: dokunulan yer hedef olur. */
+/** Boğaz ve köprü; küçük ve büyük haritada aynı renklerle. */
+function drawStrait(g) {
+  ((g.fillStyle = "#3f8fae"), g.fillRect(-EDGE - 60, WATERLINE, 2 * EDGE + 120, 2 * (MIDSEA - WATERLINE)));
+  ((g.fillStyle = "#d5dade"), g.fillRect(BRIDGE.x - 8.4, PAVED, 16.8, 2 * (MIDSEA - PAVED)));
+  ((g.fillStyle = "#7d868b"), g.fillRect(BRIDGE.x - 5, PAVED - 5, 10, 2 * (MIDSEA - PAVED) + 10));
+}
+/** Karşı yakanın kıyısı, yolları, yerleri ve orman yolu. */
+function drawFarLand(g) {
+  let shore = 2 * MIDSEA;
+  for (let [hue, z, h] of [["#e3cd97", shore - WATERLINE, 11], ["#b9a88a", shore - QUAY, 9], ["#4f7046", WOODS, FAR_END - WOODS + 14]]) ((g.fillStyle = hue), g.fillRect(-EDGE - 60, z, 2 * EDGE + 120, h));
+  g.fillStyle = "#8c9293";
+  for (let x of ROADS) g.fillRect(x - 5, shore - PAVED, 10, WOODS - shore + PAVED);
+  for (let z of FAR_ROADS) g.fillRect(-EDGE, z - 5, 2 * EDGE, 10);
+  for (let q of FAR_SITES) ((g.fillStyle = tintOf(q.id)), g.fillRect(q.at[0] - 3, q.at[1] - 3, 44, 44));
+  ((g.strokeStyle = "#b9a98c"), (g.lineWidth = 8), (g.lineJoin = "round"), g.beginPath());
+  TRAIL.forEach(([x, z], k) => k % 3 && k < TRAIL.length - 1 || g.lineTo(x, z));
+  (g.stroke(), (g.fillStyle = "#cbb98f"), g.beginPath(), g.arc(LOOKOUT.x, LOOKOUT.z, LOOKOUT.r, 0, 7), g.fill());
+}
+/** Büyük harita: dokunulan yer hedef olur. Boğaz kısaltılarak çizilir, karşı yaka altındadır; harita aşağı kaydırılır. */
 function mapSheet() {
   let { btn: n, p } = openSheet("Zeytinli haritası"),
     c = document.createElement("canvas"),
     s = 2.1,
+    thin = 0.3, // boğazın kısaltması
+    farAt = 2 * MIDSEA - WATERLINE,
+    zm = (z) => (z <= WATERLINE ? z : z < farAt ? WATERLINE + (z - WATERLINE) * thin : z - (farAt - WATERLINE) * (1 - thin)),
     W = 372,
-    H = 392,
     ox = 186,
-    oz = 180;
+    oz = 180,
+    H = oz + Math.ceil(zm(FAR_END + 10));
   ((c.width = W * s), (c.height = H * s), (c.className = "bigmap"), c.setAttribute("aria-label", "Büyük harita"));
   ui("sheet").append(c);
   let g = c.getContext("2d");
   function draw() {
     (g.setTransform(s, 0, 0, s, ox * s, oz * s), (g.fillStyle = "#3c4d50"), g.fillRect(-ox, -oz, W, H));
-    ((g.fillStyle = "#b9a88a"), g.fillRect(-ox, 167, W, 9), (g.fillStyle = "#e3cd97"), g.fillRect(-ox, 176, W, 11), (g.fillStyle = "#3f8fae"), g.fillRect(-ox, 187, W, 40));
+    ((g.fillStyle = "#b9a88a"), g.fillRect(-ox, 167, W, 9), (g.fillStyle = "#e3cd97"), g.fillRect(-ox, 176, W, 11));
+    (g.save(), g.translate(0, WATERLINE * (1 - thin)), g.scale(1, thin), drawStrait(g), g.restore());
     ((g.fillStyle = "#a07c4e"), g.fillRect(BEACH.pier.x - 2, 176, 4, 34), (g.fillStyle = "#8c9293"));
     for (let r of ROADS) (g.fillRect(-EDGE, r - 5, 2 * EDGE, 10), g.fillRect(r - 5, -EDGE, 10, EDGE + PAVED));
     g.fillStyle = "#6b5f55";
     for (let [a, b] of BLOCKS) g.fillRect(a, b, 38, 38);
     ((g.fillStyle = "#587756"), g.fillRect(-49, 5, 44, 44), (g.fillStyle = "#8b8378"));
     for (let [a, b] of ALLEYS) g.fillRect(a, b + ALLEY[0], 38, ALLEY[1] - ALLEY[0]);
-    for (let q of SITES) ((g.fillStyle = SITE_TINT[q.id]), g.fillRect(q.at[0] - 3, q.at[1] - 3, 44, 44));
+    for (let q of SITES) ((g.fillStyle = tintOf(q.id)), g.fillRect(q.at[0] - 3, q.at[1] - 3, 44, 44));
+    (g.save(), g.translate(0, zm(farAt) - farAt), drawFarLand(g), (g.fillStyle = "#6b5f55"));
+    for (let [a, b] of FAR_BLOCKS) g.fillRect(a, b, 38, 38);
+    g.restore();
+    let q = aim(goal);
+    if (!q.loose && roomAt(me.x, me.z) < 0) {
+      ((g.strokeStyle = "#ffce32"), (g.lineWidth = 3.4), (g.lineJoin = "round"), g.beginPath());
+      for (let [x, z] of findRoute(me.x, me.z, q.x, q.z)) g.lineTo(x, zm(z));
+      g.stroke();
+    }
     let dot = (x, z, r, hue, t = "", line) => {
-        ((g.fillStyle = hue), g.beginPath(), g.arc(x, z, r, 0, 7), g.fill());
+        ((g.fillStyle = hue), g.beginPath(), g.arc(x, zm(z), r, 0, 7), g.fill());
         line && ((g.strokeStyle = line), (g.lineWidth = 2), g.stroke());
-        t && ((g.fillStyle = "white"), (g.font = "bold 9px sans-serif"), (g.textAlign = "center"), g.fillText(t, x, z + 3.3));
+        t && ((g.fillStyle = "white"), (g.font = "bold 9px sans-serif"), (g.textAlign = "center"), g.fillText(t, x, zm(z) + 3.3));
       },
       label = (x, z, t, side = 0) => {
         ((g.font = "bold 8.4px sans-serif"), (g.textAlign = "center"));
@@ -7454,23 +7769,27 @@ function mapSheet() {
     CREWS.forEach((q) => dot(q.x, q.z, 4, "#ff8a2b"));
     kubraFor(me) && dot(kubraFor(me).x, kubraFor(me).z, 4.5, "#ff6fae");
     PLACES.forEach(([t, x, z], k) => k < 9 && (dot(x, z, 4.4, "#26363c", "", "#ffce32"), label(x, z + 3, t, x < 0 ? -1 : 1)));
-    for (let [x, z, t, hue] of MAP_MARKS) dot(x, z, 7, hue, t);
-    STOPS.forEach((q) => label(q.x, q.z + 17, q.name));
-    (dot(PLACES.at(-1)[1], PLACES.at(-1)[2], 6, "#1b3c8c", "★"), label(STATION.x + 3, STATION.z - 10, "Karakol"));
-    let q = aim(goal);
+    for (let [x, z, t, hue] of [...MAP_MARKS, ...FAR_MARKS]) dot(x, z, 7, hue, t);
+    for (let q of [...STOPS, ...FAR_STOPS]) label(q.x, zm(q.z) + (q.name === "Karşı Çarşı" ? -11 : 17), q.name);
+    (dot(PLACES[POLICE][1], PLACES[POLICE][2], 6, "#1b3c8c", "★"), label(STATION.x + 3, STATION.z - 10, "Karakol"));
     dot(q.x, q.z, 6, "#ffcc32", "", "#4a3300");
     for (let o of peers) dot(o.x, o.z, 5, "#4bfff5", "", "#0b3b3a");
-    (g.save(), g.translate(me.x, me.z), g.rotate(me.a), (g.fillStyle = "white"), (g.strokeStyle = "#12191c"), (g.lineWidth = 2), g.beginPath(), g.moveTo(0, -10), g.lineTo(7, 8), g.lineTo(0, 4), g.lineTo(-7, 8), g.closePath(), g.fill(), g.stroke(), g.restore());
+    (g.save(), g.translate(me.x, zm(me.z)), g.rotate(me.a), (g.fillStyle = "white"), (g.strokeStyle = "#12191c"), (g.lineWidth = 2), g.beginPath(), g.moveTo(0, -10), g.lineTo(7, 8), g.lineTo(0, 4), g.lineTo(-7, 8), g.closePath(), g.fill(), g.stroke(), g.restore());
   }
   draw();
   c.onclick = (e) => {
     let r = c.getBoundingClientRect(),
       x = ((e.clientX - r.left) / r.width) * W - ox,
       z = ((e.clientY - r.top) / r.height) * H - oz,
-      k = PLACES.map(([, a, b], i) => [Math.hypot(a - x, b - z), i]).sort((a, b) => a[0] - b[0])[0];
+      k = PLACES.map(([, a, b], i) => [Math.hypot(a - x, zm(b) - z), i]).sort((a, b) => a[0] - b[0])[0];
     if (k[0] > 34) return;
     ((goal = k[1]), draw(), closeSheet(), toast("Hedef · " + PLACES[goal][0]));
   };
+  // harita, bulunduğun yer ortada açılır
+  requestAnimationFrame(() => {
+    let box = ui("sheet");
+    box.scrollTop = c.offsetTop + ((zm(me.z) + oz) / H) * c.clientHeight - box.clientHeight * 0.5;
+  });
   p("Gitmek istediğin yere dokun, sarı ok seni götürsün.");
   taleGoal() && goal >= 0 && n("Hikâye hedefi · " + taleAim(me).name, () => ((goal = -1), closeSheet()), "primary");
   n("Liste olarak göster", navSheet);
@@ -7690,8 +8009,37 @@ var hungry = !1,
   doorYaw,
   shownCash = -1;
 ui("interact").onclick = () => interactFn?.();
+/** Yol tarifi: hedefe giden yolu izler, sıradaki dönüşü hedef kutusunun altına yazar. */
+var guide = makeGuide(),
+  guided = { at: 0, way: "", since: 0, left: 0 },
+  ARROWS = { düz: "M12 20V5M6 11l6-6 6 6", sağ: "M7 20v-7a4 4 0 0 1 4-4h8M14 4l5 5-5 5", sol: "M17 20v-7a4 4 0 0 0-4-4H5M10 4 5 9l5 5", geri: "M17 20v-9a5 5 0 0 0-10 0v6M3 13l4 4 4-4" };
+function updateGuide() {
+  let now = performance.now() / 1e3;
+  if (now - guided.at < 0.12) return;
+  guided.at = now;
+  let q = aim(),
+    box = ui("turn"),
+    straight = Math.hypot(q.x - me.x, q.z - me.z);
+  if (q.loose || aloft || roomAt(me.x, me.z) >= 0) {
+    (guide.clear(), (guided.left = 0), (box.hidden = !0));
+    return;
+  }
+  guide.update(me.x, me.z, me.a, q.x, q.z, now);
+  let way = guide.advice(me.a);
+  guided.left = way && straight > 30 ? way.left : 0;
+  if (!guided.left || way.left < 40 || race || prefs.noGuide || stage.on || me.dead) return void (box.hidden = !0);
+  // "geri dön" bir an ters bakınca değil, gerçekten ters giderken çıkar
+  if (way.way !== guided.way) ((guided.way = way.way), (guided.since = now));
+  if (way.way === "geri" && (now - guided.since < 1 || !me.ride || me.v < 1)) return;
+  let near = way.d < 22,
+    text = { geri: "Geri dön", düz: "Düz devam", sağ: "sağa", sol: "sola" }[way.way];
+  if (way.way === "sağ" || way.way === "sol") text = near ? text[0].toUpperCase() + text.slice(1) + " dön" : Math.round(way.d / 10) * 10 + " m sonra " + text;
+  (box.dataset.way !== way.way && ((box.dataset.way = way.way), box.querySelector("path").setAttribute("d", ARROWS[way.way])), box.lastChild.textContent !== text && (box.lastChild.textContent = text));
+  (box.classList.toggle("near", near && way.way !== "düz"), (box.hidden = !1));
+}
 function updateHud() {
   if (isArranging()) return;
+  updateGuide();
   applyLayout(prefs, me.ride);
   let n = me.ride;
   for (let r of ["gas", "brake"]) ui(r).hidden = !n;
@@ -7704,7 +8052,7 @@ function updateHud() {
     (ui("status").textContent = room ? (joined ? peers.length + 1 + " çevrim içi" : "Bağlanıyor…") : "Tek oyuncu"),
     (ui("nav").textContent =
       aim().name +
-      (aim().loose ? "" : " · " + Math.round(aim().far ?? Math.hypot(me.x - aim().x, me.z - aim().z)) + " m") +
+      (aim().loose ? "" : " · " + Math.round(aim().far ?? (guided.left || Math.hypot(me.x - aim().x, me.z - aim().z))) + " m") +
       (me.job && goal === me.job && me.total
         ? me.left > 0
           ? " · " + Math.floor(me.left / 3600) + ":" + String(Math.floor(me.left / 60) % 60).padStart(2, "0")
@@ -7730,13 +8078,15 @@ function updateHud() {
   let fresh = tellable(me, room) ? unread(me) : 0;
   if (ui("phone").dataset.new !== (fresh ? String(fresh) : undefined)) fresh ? (ui("phone").dataset.new = fresh) : delete ui("phone").dataset.new;
   ui("hud").classList.toggle("aboard", !!me.seat);
+  ui("hud").classList.toggle("praying", !!me.pr);
   ui("front").hidden = !(n || me.seat) || mounting || Math.abs(rideLook) < 0.35;
-  ui("mount").hidden = !!aloft || helpless(me);
+  ui("mount").hidden = !!aloft || helpless(me) || !!me.pr;
   ui("hud").classList.toggle("aloft", !!aloft);
   let t = roomAt(me.x, me.z),
-    e = nearDoor(me);
+    e = nearDoor(me),
+    hall = HALLS[t - FIRST_HALL];
   (ui("toast").classList.toggle("greeting", t >= 0),
-    t >= 0 && (ui("nav").textContent = PLACES[t][0] + (shopOwner(t) === 1 ? "" : " · " + KEEPER_NAME(t))),
+    t >= 0 && (ui("nav").textContent = hall ? (me.pr && prayerNow(me.pr).text) || hall.name : PLACES[t][0] + (shopOwner(t) === 1 ? "" : " · " + KEEPER_NAME(t))),
     (ui("mount").textContent =
       t >= 0 ? "Dışarı çık" : me.seat ? "İn" : needsMotorSheet() ? "Motorlarım" : n ? "İn" : isCar(me.b) ? "Araca bin" : "Motora bin"));
   let i = "",
@@ -7746,7 +8096,8 @@ function updateHud() {
   if (race || me.seat);
   else if (lift) ((i = (isCar(lift.b) ? "Yanına bin · " : "Arkasına bin · ") + lift.name), (interactFn = () => takeSeat(lift)));
   else if (work) ((i = work.label), (interactFn = () => (work.scene ? startScene(work.scene) : (buzz(20), taleDo(me, work.act)))));
-  else if (e >= 0) ((i = "İçeri gir"), (interactFn = () => doAct("enter")));
+  else if (e >= 0) ((i = e >= FIRST_HALL ? HALLS[e - FIRST_HALL].label : "İçeri gir"), (interactFn = () => doAct("enter")));
+  else if (hall) ((i = !me.pr ? "Namaz kıl" : me.pr.s === 2 ? "" : "Namazı bitir"), (interactFn = () => doAct("namaz")));
   else if (t === 8) ((i = "Silahlar"), (interactFn = gunShop));
   else if (t !== 1 && t !== 3 && canTakeJob(me)) ((i = "Paket al"), (interactFn = () => doAct("job")));
   else if ((t === 1 || t === 3) && me.job !== t) ((i = PLACES[t][0]), (interactFn = () => shopSheet(t)));
@@ -7760,7 +8111,7 @@ function updateHud() {
   else {
     let r = !guestIn() && [1, 2, 3].find((s) => distTo(me, s) < 9); // emanet arabayla dükkâna uğranmaz
     r && ((i = PLACES[r][0]), (interactFn = () => shopSheet(r)));
-    let q = STOPS[nearStop(me)];
+    let q = ACTS[nearStop(me)];
     if (q && !r) ((i = me.dance ? "Oyunu bırak" : q.label), (interactFn = () => stopAct(q)));
   }
   if (me.ride && Math.abs(me.v) < 2 && !i && !race && !me.kp?.wait && !me.mate) {
@@ -8208,6 +8559,7 @@ function startRace(i, tale) {
   if (wanted(me)) return toast("Önce polisi atlat", 2200);
   if (helpless(me)) return;
   if (taleHold(me)) return toast(taleHold(me), 2200);
+  if (me.pr) return toast("Önce namazını bitir", 2200);
   if (roomAt(me.x, me.z) >= 0) doAct("leave");
   if (me.hp < 60 && !tale) return toast("Aracın hasarlı, önce Usta Garaj’da bakım yaptır", 2800);
   let q = RACES[i].start;
@@ -8327,6 +8679,7 @@ function helpSheet() {
     "Trafik · Arabalar ışığa ve yayaya uyar. Önünü kesersen korna çalar. Hızla çarptığın kişi ölebilir. Direk ve ağaçların içinden geçersin.",
     "Yarış · Telefon → Yarış. Her parkurda üç madalya; en iyi turun hayalet olarak yanında gider.",
     "Yeni yerler · Hastanede iyileş, benzinlikte aracını yıkat, pazardan meyve al, lunaparkta dönme dolaba bin, düğünde halaya katıl, okul bahçesinde top oyna, sahile in. Haritaya dokununca hepsini görürsün.",
+    "Cami · Merkez Camii’nin kapısındaki halkadan içeri gir, Namaz kıl’a bas. Vakit oyundaki saate göredir; rekâtlar sırasıyla kılınır, bitince nafileyle sürer. Namazı bitir’e basınca selam verip kalkarsın. İçeride ayakkabı çıkar, silah ve kavga olmaz; peşinde polis varken girilmez.",
     "Taksi · Meydandaki duraktan ya da Telefon → Taksi çağır ile istediğin yere git.",
     "Kamera · Nereye çevirirsen orada kalır. Araçtayken ok tuşuyla tekrar öne bakarsın; Ayarlar’dan arkadan takibe de alabilirsin.",
     "Ara sokaklar · Beş adanın ortasından geçit geçer; her birinde başka bir tayfa oturur. Haritada turuncu ateşle görünürler.",
@@ -8431,6 +8784,13 @@ function settleLook(t) {
     if (Math.abs(rideLook) < 0.004) ((rideLook = 0), (mounting = !1));
   }
 }
+/** Namaza yürürken bakış safın arkasına süzülür; ekranı kaydıran oyuncunun baktığı yere karışmaz. */
+function facePrayer(t) {
+  if (me.pr?.s !== 0 || controls.looking() || controls.sinceLook() < me.pr.t * 1e3 + 300) return;
+  let k = 1 - Math.exp(-t * 2.4);
+  camYaw = wrapAngle(camYaw + wrapAngle(-Math.PI / 2 - camYaw) * k);
+  camPitch += (0.06 - camPitch) * k;
+}
 function frame(n) {
   if ((requestAnimationFrame(frame), n - lastFrame < 1e3 / prefs.fps - 1)) return;
   let t = Math.min(0.18, (n - lastFrame) / 1e3);
@@ -8444,6 +8804,7 @@ function frame(n) {
   controls.gamepad(t);
   controls.tick(t);
   followWalker(t);
+  inMenu || facePrayer(t);
   if (aloft?.tale && stage.on && clockNow() > aloft.end) aloft.end += WHEEL_AT.turn; // konuşma bitmeden inilmez
   if (aloft && (clockNow() > aloft.end || clockNow() < aloft.end - 200 || me.ride || me.f?.hit || wanted(me) || helpless(me))) stepDown("Tur bitti");
   if (!inMenu && ui("modal").hidden && !range) kickAbout(t);
