@@ -3,7 +3,7 @@
 // Dış Cadde'deki pusu ile kovalamaca, Kübra'yla yarış, düğün sofrası, halay ve kızıl motor.
 // Hikâye yalnızca tek başına ve erkek karakterle oynanırken işler. Grafik ve ses burada yoktur;
 // dünya bilgisi setTale ile game.js'ten gelir, sözler script.js'tedir. Her adım 1/60 saniyedir.
-import { ACROSS, BEHIND, CAST, CHAPTERS, MESSAGES } from "./script.js";
+import { ACROSS, BEHIND, CAST, MESSAGES } from "./script.js";
 import { brawl, brawlEnd, callOut, dismiss, sendBack, raid } from "./street.js";
 import { finishOf, newRival, putRival, stepRival } from "./race.js";
 
@@ -230,7 +230,6 @@ export const taleHold = (n) => (run.flee && n.ride ? "Barış kaçıyor, şimdi 
 /** Silah çekilmeyecek yer mi? Nedeni döner. */
 export const gunHold = (n) => (n.brawl ? "Bu kavga yumrukla, silah yok" : run.guard && taleOf(n).s === "defter" ? "Silah sesi herkesi uyandırır" : run.amb ? "Silahı görürse Barış kaçar" : run.hall ? "Düğünde silah çekilmez" : "");
 resetTale();
-export const tailOf = () => run.tail;
 /** Hikâyede yolda giden öbür sürücüler: kasklı, rakip, kaçan Barış ve kızıl motordaki Kübra. */
 export const taleRiders = () => [run.tail, run.rival, run.flee, run.red].filter(Boolean);
 export const catOf = () => run.cat;
@@ -801,7 +800,7 @@ function takeBook(n) {
 function stepEscape(n) {
   const q = taleOf(n);
   run.t++;
-  if (n.law?.jail) return void (run.jailed = 1);
+  if (n.law?.jail || n.dead) return void (run.jailed = 1); // vurulduysa da bölüm yakalanmış gibi sürer
   if (run.jailed) {
     run.jailed = 0;
     q.f.yakalandi = 1;

@@ -22,15 +22,14 @@ export const groanOf = (voice) => GROAN[voice] || (voice[0] === "k" ? 225 : 128)
 
 /**
  * Konuşanın sesi: [ses kimliği, hız]. Kimlikler voicelist.js'teki kayıtlardır:
- * e0–e5 erkek yaya, k0–k9 kadın yaya, h0–h5 tayfa, z0 zabıta, p0–p1 polis, t0 taksici, d0 dolmuşçu,
+ * e0–e5 erkek yaya, k0–k9 kadın yaya, h0–h5 tayfa, p0–p1 polis, t0 taksici, d0 dolmuşçu,
  * kb Kübra, bn Kıvırcık, s0–s8 esnaf. Aynı tipten iki kişi hızdaki küçük farkla ayrılır.
- * @param kind w yaya, c tayfa, z zabıta, p polis, k Kübra, car sürücü
+ * @param kind w yaya, c tayfa, p polis, k Kübra, car sürücü
  */
 export function voiceOf(kind, i = 0, type = "") {
   const own = 1 + (((i * 7) % 5) - 2) * 0.022;
   if (kind === "w") return [LADY_WALKERS[i] === undefined ? "e" + (walkerStyle(i) % 6) : "k" + LADY_WALKERS[i], own];
   if (kind === "c") return ["h" + crewStyle(i), own];
-  if (kind === "z") return ["z0", own];
   if (kind === "p") return ["p" + (i % 2), own];
   if (kind === "k") return ["kb", 1];
   if (type === "taksi") return ["t0", own];

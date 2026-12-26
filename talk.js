@@ -170,17 +170,7 @@ export const TALK = {
       "Arabama çarptın lan!",
     ],
   ],
-  zabita: [
-    "polis",
-    [
-      "Dur bakalım! Zabıta!",
-      "Kavga yok, ayrılın!",
-      "Kimlik görelim.",
-      "Bir daha görmeyeceğim, tamam mı?",
-      "Ceza kesildi, hadi dağılın.",
-      "Zabıtaya el kalkmaz!",
-    ],
-  ],
+  zabita: ["polis", ["", "", "", "", "", ""]], // eski sürümün zabıtası: sonrakilerin sırası kaymasın diye yeri durur
   polis: [
     "polis",
     [
@@ -356,6 +346,264 @@ export const TALK = {
       "Arabanın arkasına saklanın!",
     ],
   ],
+  // v0.29: adı "2" ile biten gruplar adaşlarının devamıdır; sözler ikisinden birlikte seçilir (pickLine).
+  selam2: [
+    "sakin",
+    [
+      "Ve aleykümselam, hoş geldin.",
+      "Selam, işler nasıl gidiyor?",
+      "Bereketli olsun, kolay gelsin.",
+      "Gel, bir çayımızı iç.",
+      "Akşama maç var, unutma!",
+      "Sahile in biraz, kafan dağılır.",
+      "Eline sağlık, paketim tam vaktinde geldi.",
+      "Yavaş sür şu motoru, başına iş gelmesin.",
+      "Vallahi seni gördüğüme sevindim.",
+      "Selam söyle bizimkilere.",
+      "Bizim sokağa da uğra bir ara.",
+      "Merhaba canım, kolay gelsin.",
+    ],
+  ],
+  carpma2: [
+    "kizgin",
+    [
+      "Oha, çarptın ya!",
+      "İtme kardeşim, itme!",
+      "Kaldırım dar mı geldi?",
+      "Az daha düşüyordum be!",
+      "Ayağıma bastın!",
+      "Acelen ne, yangın mı var?",
+      "Gözün nerede senin?",
+    ],
+  ],
+  kizgin2: [
+    "kizgin",
+    [
+      "Bir daha vur da göreyim!",
+      "Dişini dökerim senin!",
+      "Sen kime vuruyorsun lan?!",
+      "Oğlum sen belanı mı arıyorsun?!",
+      "Vay şerefsiz vay!",
+      "Kolunu kırar eline veririm!",
+      "Canına mı susadın sen?!",
+      "Ağzım yüzüm kan oldu lan!",
+      "Beni kızdırma, pişman olursun!",
+      "Dingil herif!",
+      "Yürü git lan, it!",
+      "Adam mısın sen be?!",
+      "Gel gel, korkuttun mu sandın?!",
+      "Terbiyesiz, el kaldırmak ne demek!",
+      "Seni var ya, duvara yapıştırırım!",
+      "S*ktir lan, sen kimsin?!",
+      "Ulan ben seni bulmaz mıyım?!",
+    ],
+  ],
+  bagiran2: [
+    "kizgin",
+    [
+      "Yaptığına bak, hiç mi utanmıyorsun?!",
+      "Mahallenin huzurunu kaçırdın!",
+      "Zorba mısın sen?!",
+      "Seni herkese anlatacağım!",
+      "Bırak, bırak dedim!",
+      "Sende hiç insanlık yok mu?!",
+      "Elin kırılsın inşallah!",
+      "Böyle adam olunmaz, böyle!",
+    ],
+  ],
+  korku2: [
+    "korku",
+    [
+      "Yapma, ne olur yapma!",
+      "Yardım edin, kimse yok mu?!",
+      "Bırak beni, gideyim!",
+      "Ben bir şey yapmadım ki!",
+      "Allah’ım sen koru!",
+      "Geliyor, geliyor, kaçın!",
+      "Yaklaşma bana, yaklaşma!",
+      "Eyvah, eyvah, eyvah!",
+      "Çantamı al, canımı alma!",
+    ],
+  ],
+  yerde2: ["korku", ["Ayy… belim…", "Kolumu hissetmiyorum…", "Ne vurdun be…", "Kalkamıyorum…", "Gözüm karardı…", "Tamam, sen kazandın…"]],
+  izleyen2: [
+    "alay",
+    [
+      "Koşun koşun, kavga çıktı!",
+      "Sağdan vur, sağdan!",
+      "Ohoo, film gibi ya!",
+      "Yeter artık, ayrılın!",
+      "Çek çek, bunu kaçırma!",
+      "Vay be, ne yumruktu!",
+      "Karışmayın, size de vurur!",
+      "Yine mi olay, yine mi?!",
+      "Bahse varım, bu kazanır!",
+    ],
+  ],
+  tayfa2: [
+    "kizgin",
+    [
+      "Toplanın lan, toplanın!",
+      "Bu sokak bizim, anladın mı?!",
+      "Kim gönderdi lan seni?!",
+      "Hep beraber, yıkın şunu!",
+      "Burası sana dar gelir!",
+      "Acımayın, vurun!",
+      "Yerde bırakmam kardeşimi!",
+    ],
+  ],
+  kacti2: [
+    "alay",
+    [
+      "Kaç kaç, arkana bakma!",
+      "Cesaretin varsa geri gel!",
+      "Anca gidersin!",
+      "Ben seni bulurum nasılsa!",
+      "Hadi yallah, uç!",
+      "Bir daha da uğrama buraya!",
+    ],
+  ],
+  yendi2: [
+    "alay",
+    [
+      "Oh, canıma değsin!",
+      "Kime bulaştığını öğrendin!",
+      "Al, sana ders olsun!",
+      "Kalkma, orası sana iyi geldi!",
+      "Bir çay söyleyin, yoruldum.",
+    ],
+  ],
+  ezildi2: [
+    "kizgin",
+    [
+      "Kaldırımdaydım ben, kaldırımda!",
+      "Kör müsün, bastın geçtin be!",
+      "Ayağımın üstünden geçti ya!",
+      "Seni mahkemeye vereceğim!",
+      "Frenin yok mu lan senin?!",
+    ],
+  ],
+  kilpayi2: [
+    "kizgin",
+    [
+      "Oha, ucuz yırttım!",
+      "Kornaya bassaydın bari!",
+      "Yüreğime indirecektin!",
+      "Uçuyor musun be, yavaş!",
+      "Burada yayalar var, yayalar!",
+    ],
+  ],
+  sofor2: [
+    "kizgin",
+    [
+      "Uyuma be, yürü!",
+      "Sağa geç kardeşim, sağa!",
+      "Dalga mı geçiyorsun sen?!",
+      "Akşama kadar seni mi bekleyeceğim?!",
+      "Trafiği kilitledin ya!",
+      "Çek şunu, ezip geçerim!",
+    ],
+  ],
+  bicakKorku2: ["korku", ["Elinde bıçak var bunun!", "Koy onu cebine, konuşalım!", "Yaklaşma, bağırırım bak!", "Aman dur, kesme beni!"]],
+  bicakTayfa2: ["kizgin", ["Elindekini at da öyle gel!", "Dikkat edin, sallıyor!"]],
+  silahKorku2: [
+    "korku",
+    ["Eyvah, silah çekti!", "Herkes yere yatsın!", "Kafanı eğ, kafanı!", "Silah sıkıyor manyak!", "Dükkâna girin, çabuk!"],
+  ],
+  silahTayfa2: ["kizgin", ["Kafanızı eğin lan!", "Tek silahla mı geldin lan?!"]],
+  // Biri öldürülünce görenler; tayfası öldürülenler
+  olum: [
+    "korku",
+    [
+      "Öldürdü, öldürdü!",
+      "Ambulans çağırın, çabuk!",
+      "Kıpırdamıyor bu!",
+      "Eyvah, ölmüş bu!",
+      "Katil bu, katil!",
+      "Ne yaptın sen ya?!",
+      "Allah rahmet eylesin…",
+      "Bakma, bakma, gel buraya!",
+      "Nefes almıyor, nefes!",
+    ],
+  ],
+  olumTayfa: [
+    "kizgin",
+    [
+      "Öldürdün lan onu!",
+      "Kalk lan kardeşim, kalk!",
+      "Kanı yerde kalmaz bunun!",
+      "Bunun hesabını vereceksin!",
+      "Dağılın, bu adam öldürüyor!",
+    ],
+  ],
+  polis2: [
+    "polis",
+    [
+      "Kıpırdama!",
+      "Ellerini başının üstüne koy!",
+      "Kaçacak yerin yok!",
+      "Dur diyorum, dur!",
+      "Zorluk çıkarma, gel bizimle!",
+      "Adam öldürmekten aranıyorsun!",
+    ],
+  ],
+  polisGitti2: ["polis", ["Nereye gitti bu?", "Elimizden kaçtı.", "Merkez, devriyeye dönüyoruz."]],
+  bicakPolis2: ["polis", ["Bıçağı bırak, kimse ölmesin!", "Yaklaşma, at o bıçağı!"]],
+  silahPolis2: ["polis", ["Silahı bırak, son uyarı!", "At silahı, diz çök!", "Dikkat et, silahı var!"]],
+  // 0–1 tanımıyor, 2–3 düşman, 4–5 dost, 6 dostun selamına, 7 selama
+  tayfaSelam2: [
+    "sakin",
+    [
+      "Kimsin sen, hayırdır?",
+      "Bir şey mi arıyorsun?",
+      "Gözüme görünme demedim mi?",
+      "Ne işin var lan burada?",
+      "Oo, kimler gelmiş!",
+      "Gel gel, yerin hazır.",
+      "Eyvallah reis!",
+      "Aleykümselam, buyur.",
+    ],
+  ],
+  // Kendi hâllerinde konuşurlarken: yoldan geçenler, varil başındakiler
+  yayaLaf: [
+    "sakin",
+    [
+      "Domates kaç lira olmuş, gördün mü?",
+      "Otobüs yine gelmedi ya.",
+      "Ekmek almayı unuttum, tüh!",
+      "Bacaklarım koptu yürümekten.",
+      "Akşama ne pişirsem acaba?",
+      "Alo? Sesin gelmiyor, alo!",
+      "Kira yine arttı, ne yapacağız?",
+      "Anahtarı nereye koydum ben?",
+      "Dizinin yeni bölümü bu akşam.",
+      "Bu mahalle eskiden daha sessizdi.",
+      "Simit alsam mı, almasam mı?",
+      "Geç kaldım, geç kaldım!",
+    ],
+  ],
+  tayfaLaf: [
+    "sakin",
+    [
+      "Kim bitirdi lan çekirdeği?",
+      "Şu varile odun atın, sönecek.",
+      "Akşama mangal var, kaçan kaybeder.",
+      "Motorun sesi çok fena olmuş ha.",
+      "Çay koyun lan, içim kurudu.",
+      "Dün gece kim bağırdı öyle?",
+      "Şşt, bak kim geçiyor.",
+      "Bir tavla atan yok mu?",
+    ],
+  ],
+  // 0 ilk karşılaşma, sonrası tanıdıktan sonra
+  kubra2: [
+    "alay",
+    ["Ne dikiliyorsun, konuşsana.", "Motorunun sesinden tanıdım seni.", "Canım sıkıldı, bir tur atsak?", "Nerelerdesin sen, hırt?", "Gözüm üstünde, bilmiş ol."],
+  ],
+  kubraKizgin2: ["kizgin", ["Elini kolunu tut, uyarmadı deme!", "Sen kaşındın ha!"]],
+  kubraOlum: ["kizgin", ["Ne yaptın sen lan?!", "Adam öldürmek ne, delirdin mi sen?!"]],
+  // 0–1 binince, 2–3 inince
+  kubraYol2: ["alay", ["Sıkı tutundum, uç bakalım!", "Rüzgârı severim, yavaşlama!", "İyi sürdün, helal sana.", "Saçım dağıldı ama değdi."]],
 };
 
 const flat = [];
@@ -371,23 +619,28 @@ export const lineOf = (group, i) => start[group] + i;
 const storyVoice = Object.fromEntries(Object.keys({ ...STORY_TALK, ...STORY_TALK_4 }).map((g) => [g, CAST[g[2]].voice + "-" + g[1]]));
 /** Hikâye sözüyse onu söyleyen sesin kaydı, değilse undefined. */
 export const ownVoice = (i) => storyVoice[flat[i]?.[2]];
-let last = -1;
+const said = new Map(); // sözün metni -> en son kaçıncı söz olarak duyulduğu
+let turn = 0;
 /**
- * Gruptan rastgele söz; aynı söz art arda gelmez.
+ * Adaylardan (lineOf sıraları) uzun süredir duyulmamış olanlardan biri: kim söylemiş olursa olsun az önceki söz geri gelmez.
  * Ses verilirse yalnızca o sesle kaydedilmiş sözlerden seçilir: balonda ne yazıyorsa o duyulur.
  */
-export function pickLine(group, voice, rnd = Math.random) {
-  const own = CLIPS[voice]?.[group],
-    list = own ? Object.keys(own) : Object.keys(TALK[group][1]);
-  let k = Math.floor(rnd() * list.length);
-  if (lineOf(group, +list[k]) === last) k = (k + 1) % list.length;
-  return (last = lineOf(group, +list[k]));
+export function freshLine(lines, voice, rnd = Math.random) {
+  const own = lines.filter((i) => clipOf(voice, i)),
+    old = (own.length ? own : lines).map((i) => [said.get(flat[i][0]) ?? -rnd(), i]).sort((a, b) => a[0] - b[0]),
+    i = old[Math.floor(rnd() * Math.ceil(old.length / 2))][1];
+  said.set(flat[i][0], ++turn);
+  return i;
 }
+/** Gruptan ve devamından ("selam" + "selam2") seçilen sıralar; sıra verilmezse hepsi. */
+export const linesOf = (group, list, more) =>
+  [group, group + "2"].flatMap((g, k) => (TALK[g] ? ((k ? more : list) ?? (list ? [] : Object.keys(TALK[g][1]))).map((i) => lineOf(g, +i)) : []));
+/** Gruptan söz. */
+export const pickLine = (group, voice, rnd) => freshLine(linesOf(group), voice, rnd);
 /** Verilen sıralardaki sözlerden bu sesle kaydedilmiş olan biri; hiçbiri yoksa -1. (Aynı haberi her ses başka türlü söyler.) */
-export function voicesLine(group, voice, list, rnd = Math.random) {
-  const own = CLIPS[voice]?.[group],
-    can = own ? list.filter((i) => own[i]) : list;
-  return can.length ? can[Math.floor(rnd() * can.length)] : -1;
+export function voicesLine(group, voice, list, rnd) {
+  const can = CLIPS[voice]?.[group] ? list.filter((i) => CLIPS[voice][group][i]) : list;
+  return can.length ? freshLine(can.map((i) => lineOf(group, i)), voice, rnd) - start[group] : -1;
 }
 /** Sözün o sesteki kaydı: [dosyadaki yeri, uzunluğu, süresi (ms)]; kayıt yoksa undefined. */
 export function clipOf(voice, line) {

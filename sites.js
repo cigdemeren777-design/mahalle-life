@@ -1,7 +1,6 @@
 // Özel yerlerin görüntüsü: hastane, cami, okul, lunapark, pazar, düğün salonu, benzinlik, iki park,
 // taksi durağı ve sahil. Duvarların, direklerin yeri places.js'ten gelir; burada yalnızca çizilir.
 import {
-  AdditiveBlending,
   BoxGeometry,
   BufferAttribute,
   CircleGeometry,
@@ -187,7 +186,7 @@ export function makeSites(scene, kit) {
     p.push(block(21.16, 0.7, 34.16, 25.5, 0.35, 19, 0x9aa0a0));
     for (let f = 1; f < 4; f++) p.push(block(21.14, 0.34, 34.14, 25.5, 0.9 + f * 3.4, 19, band));
     // giriş: saçak, direkler, camlı kapı
-    p.push(block(6, 0.42, 9, 12.4, 4.1, 19, 0xf4f3ee), block(6.1, 0.12, 9.1, 12.4, 3.86, 19, band), block(0.3, 3.6, 6.6, 15.05, 1.9, 19, 0xc7ccce), block(5, 0.1, 7.6, 12.6, 0.05, 19, 0xb9bcb8));
+    p.push(block(6, 0.42, 9, 12.4, 4.1, 19, 0xf4f3ee), block(6.1, 0.12, 9.1, 12.4, 3.86, 19, band), block(0.3, 3.6, 6.6, 15.05, 1.9, 19, 0xc7ccce), block(5, 0.02, 7.6, 12.6, 0.01, 19, 0xb9bcb8));
     for (const v of [15.6, 22.4]) p.push(tube(0.14, 3.9, 10.6, 1.95, v, 0xb9c2c6, 10));
     flat(5.9, 3.1, 14.88, 1.65, 19, -PI / 2, q.warm);
     for (const v of [17.5, 19, 20.5]) p.push(block(0.06, 3.1, 0.08, 14.86, 1.65, v, 0x4b5a62));
@@ -219,8 +218,8 @@ export function makeSites(scene, kit) {
     for (let k = 0; k < 4; k++) p.push(block(5, 0.012, 0.1, 7.6, 0.012, 28.4 + k * 3.2, 0xf4f2ea));
     p.push(block(6.6, 0.01, 0.12, 8.2, 0.012, 4.6, 0xd3202a), block(6.6, 0.01, 0.12, 8.2, 0.012, 10, 0xd3202a));
     // kapının önünde bir hemşire ve bir hasta yakını
-    q.folk.push(...standing({ ...lady(4), cut: "tisort", wear: "pantolon", top: 0x59b7a8, bottom: 0x59b7a8, shoe: 0xf2f2f2, turn: PI / 2 }).map((g) => g.translate(13.4, 0.1, 16.4)));
-    q.folk.push(...standing({ ...gent(4), wear: "pantolon", turn: -PI / 2 + PI }).map((g) => g.translate(13.2, 0.1, 21.9)));
+    q.folk.push(...standing({ ...lady(4), cut: "tisort", wear: "pantolon", top: 0x59b7a8, bottom: 0x59b7a8, shoe: 0xf2f2f2, turn: PI / 2 }).map((g) => g.translate(13.4, 0.02, 16.4)));
+    q.folk.push(...standing({ ...gent(4), wear: "pantolon", turn: -PI / 2 + PI }).map((g) => g.translate(13.2, 0.02, 21.9)));
     q.lamps.push([[[14.5, 3.6, 17, 1], [14.5, 3.6, 21, 1], [12, 3, 7.2, 1.2]], 0xffd9a0]);
   });
 
@@ -239,7 +238,7 @@ export function makeSites(scene, kit) {
     };
     alem(14, 20.7, 19, 1.5);
     // son cemaat yeri: sütunlar, kemerler, beş küçük kubbe
-    p.push(block(3.9, 0.5, 18.6, 26, 5.05, 19, trim), block(4, 0.16, 19.4, 26, 0.08, 19, 0xbdb39b));
+    p.push(block(3.9, 0.5, 18.6, 26, 5.05, 19, trim), block(4, 0.02, 19.4, 26, 0.01, 19, 0xbdb39b));
     for (const v of [10.4, 14.7, 23.3, 27.6]) p.push(tube(0.2, 4.1, 27.4, 2.1, v, 0xcfc6b2, 12), block(0.56, 0.3, 0.56, 27.4, 4.2, v, trim), block(0.6, 0.24, 0.6, 27.4, 0.14, v, trim));
     for (let k = 0; k < 5; k++) p.push(dome(1.7, 26, 5.3, 11.4 + k * 3.8, LEAD, 0.8, 18));
     for (const [v, w] of [[12.55, 3.7], [25.45, 3.7], [19, 8]]) p.push(tint(new TorusGeometry(w / 2 - 0.05, 0.24, 5, 18, PI).rotateY(PI / 2).scale(1, w > 5 ? 0.3 : 0.55, 1).translate(27.4, 3.9, v), trim));
@@ -293,7 +292,7 @@ export function makeSites(scene, kit) {
         flat(2.1, 1.7, u, y, 2.47, PI, q.glass);
       }
     for (const s of [-1.9, 0, 1.9]) for (const y of [5.6, 8.4]) flat(1.3, 1.7, 19 + s, y, 12.94, 0, q.warm);
-    p.push(block(5, 0.14, 1.8, 19, 0.07, 13.6, 0xb9b3a4), block(5.6, 0.25, 2, 19, 3.5, 13.4, 0xf2ece0));
+    p.push(block(5, 0.02, 1.8, 19, 0.01, 13.6, 0xb9b3a4), block(5.6, 0.25, 2, 19, 3.5, 13.4, 0xf2ece0));
     flat(3.4, 2.7, 19, 1.5, 12.95, 0, q.warm);
     sign(q.g, ["MEYDAN İLKOKULU"], "#f2ece0", "#9c2f22", 6.6, 0.95, 19, 4.3, 12.96, 0);
     // bayrak direği, saha
@@ -797,17 +796,17 @@ export function makeSites(scene, kit) {
   });
 
   let was = -1;
-  /** Her karede: görünürlük, gece ışıkları ve hareketli parçalar. */
-  return (t, x, z, night, inside) => {
+  /** Her karede: görünürlük, gece ışıkları ve hareketli parçalar. Yeni kurulan yerin grubunu verir. idle: menüdeyken uzaktakiler de kurulur. */
+  return (t, x, z, night, inside, idle) => {
     const lit = max(0, min(1, (night - 0.5) / 0.35));
-    let fresh = false;
+    let fresh = null;
     for (const s of all) {
       const d = hypot(x - s.x, z - s.z);
       if (s.make) {
-        // bir karede en çok bir yer kurulur
-        if (fresh || inside || (s.id === "sahil" ? z < 20 : d > s.reach + 12)) continue;
+        // bir karede en çok bir yer kurulur; oyun sırasında yaklaşınca, menüdeyken sırayla
+        if (fresh || inside || (!idle && (s.id === "sahil" ? z < 20 : d > s.reach + 12))) continue;
         s.make();
-        fresh = true;
+        fresh = s.g;
         was = -1;
       }
       s.g.visible = !inside && d < s.reach;

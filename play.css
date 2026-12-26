@@ -40,9 +40,7 @@ body{position:fixed;inset:0;width:100%;height:100%}
 #life.low i{animation:beat .7s infinite}
 @keyframes beat{40%{transform:scale(1.35)}}
 #law:not([hidden]){position:absolute;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 24px);transform:translate(-50%);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 9px;padding:4px 12px 5px;max-width:min(330px,60vw);border-radius:13px;background:#0d1730d9;border:1px solid #6f93e8a8;white-space:nowrap;text-align:center}
-#law div{display:flex;gap:5px}
-#law i{display:flex;color:#ffffff38}#law i svg{width:20px;height:20px;stroke-width:1.2}
-#law i.on{color:#ffcf3d;animation:siren 1s infinite steps(2)}
+#law i{display:flex;color:#ffcf3d;animation:siren 1s infinite steps(2)}#law i svg{width:20px;height:20px;stroke-width:1.2}
 @keyframes siren{50%{color:#7fb0ff}}
 #law small{font:600 13px/1.2 Barlow,system-ui,sans-serif;color:#eef3ff}
 #law b{flex:0 0 100%;height:5px;border-radius:4px;background:#fff3;overflow:hidden;position:relative}
@@ -65,12 +63,11 @@ body{position:fixed;inset:0;width:100%;height:100%}
 #hurt.low{opacity:.42}
 @keyframes hurt{0%{opacity:1}100%{opacity:0}}
 
-/* Gözaltı ekranı */
-#busted:not([hidden]){position:fixed;inset:0;z-index:7;display:grid;place-content:center;justify-items:center;gap:8px;background:#05070d;color:#fff;opacity:0}
-#busted.on{animation:busted 3.2s forwards}
-#busted strong{font:italic 900 clamp(38px,10vw,82px)/1 "Barlow Condensed",sans-serif;color:#7fb0ff;letter-spacing:1px}
-#busted span{font-size:16px;color:#dfe6f7}
-@keyframes busted{0%{opacity:0}22%{opacity:1}76%{opacity:1}100%{opacity:0}}
+/* Gözaltında ve ölünce ekranın kararması */
+#dark:not([hidden]){position:fixed;inset:0;z-index:7;display:grid;place-content:center;justify-items:center;gap:8px;background:#05070d;color:#fff}
+#dark strong{font:italic 900 clamp(38px,10vw,82px)/1 "Barlow Condensed",sans-serif;color:#7fb0ff;letter-spacing:1px}
+#dark.olum strong{color:#ff5a4a}
+#dark span{font-size:16px;color:#dfe6f7}
 
 /* --- Başların üstündeki sözler --- */
 #bubbles{position:fixed;inset:0;overflow:hidden;pointer-events:none}
@@ -91,7 +88,7 @@ body{position:fixed;inset:0;width:100%;height:100%}
 .bar[hidden],.bar i[hidden]{display:none}
 .bar small{font:800 10px/1.3 Barlow,system-ui,sans-serif;letter-spacing:.6px;color:#fff;background:#0f1a33cc;border-radius:5px;padding:1px 6px}
 .bar small:empty{display:none}
-.bar.z small{background:#2f77b8}.bar.p small{background:#16336f;outline:1px solid #8fb4ff}
+.bar.p small{background:#16336f;outline:1px solid #8fb4ff}
 .bar.k small{background:#b3305f}
 .bar i{width:54px;height:6px;border-radius:4px;background:#170e10b8;border:1px solid #0008;overflow:hidden}
 .bar b{display:block;height:100%;background:linear-gradient(#ff9a5c,#dc3a28);transform-origin:left}

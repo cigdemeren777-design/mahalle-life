@@ -188,20 +188,20 @@ export function makeBlood(scene, { canvasTex, groundY, night, spawn }) {
       });
     }
   }
-  /** Yaralı biri: yürürken damlatır, yere serilince altında birikir. b: gövdenin defteri, head: başının dünyadaki yeri */
-  function wounded(b, x, z, lie, head, dt) {
+  /** Yaralı biri: yürürken damlatır, yere serilince altında birikir. b: gövdenin defteri, down: 0 ayakta, 1 savruluyor, 2 yatıyor, head: başının dünyadaki yeri */
+  function wounded(b, x, z, down, head, dt) {
     if (!(b.wound > 0)) return;
     b.wound -= dt;
     if (!on) return;
-    if (lie > 0.96) {
+    if (down > 1) {
       if (!b.pool) {
         b.pool = true;
         const h = head();
-        stain(x + (h.x - x) * 0.62, z + (h.z - z) * 0.62, { kind: 3, r: 0.4 + random() * 0.16, grow: 5.5, wait: 0.2 });
+        stain(x + (h.x - x) * 0.4, z + (h.z - z) * 0.4, { kind: 3, r: 0.4 + random() * 0.16, grow: 5.5 });
       }
       return;
     }
-    if (lie < 0.1) b.pool = false;
+    if (!down) b.pool = false;
     const d = b.drip ? hypot(x - b.drip[0], z - b.drip[1]) : 9;
     if (d < (b.step || 0.9)) return;
     b.drip = [x, z];

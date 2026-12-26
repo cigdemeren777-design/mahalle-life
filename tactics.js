@@ -1,10 +1,10 @@
 // Sokaktakilerin aklı: bakar, dinler, bildiği yere gider, kaybedince arar, ateş altında sipere girer, çevresine haber verir.
 // Neyi görüp duydukları senses.js'ten; yürüme, konuşma ve vuruş street.js'ten gelir. Kimse oyuncunun gerçek yerini bilmez,
 // yalnızca hafızasındakini (a.mind) bilir.
-import { EYES, PACE, audience, cast, clamp, covers, detour, dist, findCover, hears, lastHit, learn, newMind, open, perceive, reach, sees, sight, toldOf, toward, wrap } from "./senses.js";
-import { armed, beat, copShot, crewBusy, emit, face, free, go, lawOf, midWord, people, quiet, say, talkIdle, wake, way, world } from "./street.js";
+import { EYES, PACE, audience, castShot, clamp, covers, detour, dist, findCover, hears, lastHit, learn, newMind, open, perceive, reach, sees, sight, toldOf, toward, wrap } from "./senses.js";
+import { armed, beat, copShot, crewBusy, face, free, go, lawOf, midWord, people, quiet, say, talkIdle, wake, way, world } from "./street.js";
 import { voiceOf } from "./cast.js";
-import { voicesLine } from "./talk.js";
+import { voicesLine, linesOf } from "./talk.js";
 
 const { sin, cos, abs, PI, min, max, random } = Math;
 
@@ -23,7 +23,7 @@ export function forgetAll() {
   marks.clear();
   said.clear();
 }
-export const cop = (a) => a.k === "p" || a.k === "z";
+export const cop = (a) => a.k === "p";
 /** Tayfanın beşte ikisi gözü karadır: siperden çıkıp atılır. Hep aynı kişilerdir. */
 export const brave = (a) => a.k === "c" && (a.i * 7 + 3) % 5 < 2;
 
@@ -31,13 +31,12 @@ export const brave = (a) => a.k === "c" && (a.i * 7 + 3) % 5 < 2;
 // Her haberin sözü talk.js'teki haberTayfa, haberPolis ve haberYaya listelerindeki sıradır.
 // every: aynı taraf aynı haberi bu kadar adımdan önce yinelemez.
 const NEWS = {
-  gordu: { c: [0, 1], p: [0], z: [0], every: 420 },
-  kose: { p: [1], z: [1], every: 540 },
-  kayip: { c: [2, 3], p: [2], z: [2], every: 640 },
-  ses: { c: [4], p: [3], z: [3], w: [2], every: 520 },
+  gordu: { c: [0, 1], p: [0], every: 420 },
+  kose: { p: [1], every: 540 },
+  kayip: { c: [2, 3], p: [2], every: 640 },
+  ses: { c: [4], p: [3], w: [2], every: 520 },
   silah: { w: [3], every: 400 },
   ates: { c: [5], p: [4], w: [0, 1], every: 460 },
-  destek: { p: [5], every: 1800 },
   araba: { c: [6], w: [7], every: 460 },
   duvar: { c: [7], w: [1, 0], every: 460 },
   baski: { c: [8], p: [6], every: 420 },
@@ -47,15 +46,14 @@ const NEWS = {
   dustu: { c: [12], p: [9], every: 600 },
   vazgec: { c: [13], every: 600 },
   baska: { c: [14], every: 420 },
-  tamam: { p: [10], z: [10], every: 420 },
-  bekle: { z: [11], every: 900 },
+  tamam: { p: [10], every: 420 },
   tarif: { w: [4, 5], every: 260 },
   cikis: { w: [6], every: 420 },
 };
-const GROUP = { c: "haberTayfa", p: "haberPolis", z: "haberPolis", w: "haberYaya" };
+const GROUP = { c: "haberTayfa", p: "haberPolis", w: "haberYaya" };
 const said = new Map();
-/** Haberi alacak olanlar: tayfa tayfaya, polis telsizle bütün memurlara, yaya yayaya. */
-const mates = (n, a) => (n.mob || []).filter((b) => b !== a && (cop(a) ? cop(b) && b.st === "cop" : b.k === a.k && b.st !== "actor"));
+/** Haberi alacak olanlar: tayfa tayfaya, polis telsizle bütün memurlara, yaya yayaya. Karşısındaki başka olanın (foe) haberi işine yaramaz. */
+const mates = (n, a) => (n.mob || []).filter((b) => b !== a && b.foe == a.foe && (cop(a) ? cop(b) && b.st === "cop" : b.k === a.k && b.st !== "actor"));
 /**
  * Durum bildirir: sözünü söyler; duyanların hafızasına bildiği yer yazılır, onlar da ona göre davranır.
  * Bağıranı yakındakiler duyar (duvar arkasına az gider), polis telsizle hepsine ulaşır.
@@ -158,8 +156,9 @@ function hearReload(n, a, d) {
   if (a.k === "p") a.move = 1;
   if (brave(a) || a.k === "p") report(n, a, "sarjor");
 }
-/** Polis telsizi: birinin gördüğünü hepsi bilir. */
+/** Polis telsizi: birinin gördüğünü hepsi bilir. Arkadaşımızı kovalayanın gördüğü bizi ele vermez. */
 function tellLaw(n, m) {
+  if (n.remote) return;
   const l = lawOf(n);
   l.spot = { x: m.x, z: m.z, dx: m.dx, dz: m.dz, at: m.at, ride: !!(n.ride || n.seat) };
 }
@@ -167,7 +166,7 @@ function tellLaw(n, m) {
 export function radio(n) {
   const s = lawOf(n).spot;
   if (!s || beat % THINK) return;
-  for (const a of n.mob) if (a.st === "cop" && a.mind && s.at > a.mind.at) toldOf(a.mind, s, beat);
+  for (const a of n.mob) if (a.st === "cop" && !a.foe && a.mind && s.at > a.mind.at) toldOf(a.mind, s, beat);
 }
 
 /** Kendi hâlindekiler de bakar ve dinler. Silahı gören ya da ateş duyan saklanır, ses duyan durup bakar. */
@@ -185,7 +184,7 @@ export function glance(n, t, T, light) {
   }
   if (minds.size > 90) for (const k of minds.keys()) if (minds.size > 60) minds.delete(k);
 }
-const busyMany = (n) => n.mob.filter((a) => a.k === "w").length > 9;
+const busyMany = (n) => n.mob.filter((a) => a.k === "w" && !a.dead).length > 9;
 /** Yaya durur, sesin geldiği yana döner. */
 function listen(n, p, s) {
   const a = wake(n, p, "watch");
@@ -222,9 +221,10 @@ export function gunshot(n, t) {
     } else if (["watch", "shout", "calm", "back"].includes(p.st) || (p.st === "flee" && !p.tac && !p.quit)) ((p.st = "flee"), (p.t = 0), (p.tac = "hide"), (p.pose = ""), (p.gone = false));
   }
 }
-/** Mermi birinin yakınından geçti: siperdeyse başını kaldırmaz, açıktaysa sipere koşar. */
+/** Mermi birinin yakınından geçti: siperdeyse başını kaldırmaz, açıktaysa sipere koşar. Dönen: yakınından geçtikleri */
 export function pinDown(n, m0, q) {
-  const L = dist(m0, q) || 1,
+  const close = [],
+    L = dist(m0, q) || 1,
     ux = (q.x - m0.x) / L,
     uz = (q.z - m0.z) / L;
   for (const a of n.mob) {
@@ -233,7 +233,9 @@ export function pinDown(n, m0, q) {
     a.mind && (a.mind.shot = beat);
     a.pin = 70 + random() * 50;
     if (a.at && random() < 0.35) report(n, a, "baski");
+    close.push(a);
   }
+  return close;
 }
 
 // --------------------------------------------------------------- SİPER ---
@@ -446,14 +448,14 @@ export function askAround(n, a, t) {
 
 /** Arabanın üstünden doğrultulan tabancanın yüksekliği */
 export const MUZZLE = 1.55;
-/** Memurdan oyuncuya kaç ışın ulaşıyor? 0 tam siperde, 1 apaçık. */
+/** Oyuncunun memurun namlusundan görünen yerleri: başı ve iki omzu. Boşsa tam siperdedir, mermi ona ulaşmaz. */
 export function exposed(a, P, ride) {
   const d = dist(a, P) || 1,
     ux = ((P.z - a.z) / d) * 0.24,
     uz = ((a.x - P.x) / d) * 0.24;
-  let k = 0;
-  for (const [s, y] of ride ? [[0, 1.3], [1, 0.9], [-1, 0.9]] : [[0, 1.62], [1, 1.38], [-1, 1.38]]) if (cast(a.x, a.z, MUZZLE, P.x + ux * s, P.z + uz * s, y) >= 1) k++;
-  return k / 3;
+  return (ride ? [[0, 1.3], [1, 0.9], [-1, 0.9]] : [[0, 1.62], [1, 1.38], [-1, 1.38]])
+    .map(([s, y]) => ({ x: P.x + ux * s, y, z: P.z + uz * s }))
+    .filter((q) => castShot(a.x, a.z, MUZZLE, q.x, q.z, q.y) >= 1);
 }
 /**
  * Silahlı oyuncuya karşı polis. Uyarırken bile yakındaki siperin arkasında durur; ateş edilince çömelir, uzanır, ateş eder,
@@ -497,34 +499,20 @@ export function gunfight(n, a, P, d) {
     a.a = g;
     face(a, foe, 0.14);
   }
-  if (a.cd <= 0 && a.sayT <= 0 && now) (say(a, "silahPolis", 150), (a.cd = 260 + random() * 220));
+  if (a.cd <= 0 && a.sayT <= 0 && now) (say(a, "silahPolis", 150, linesOf("silahPolis", [0, 2, 3], [0, 1, 2])), (a.cd = 260 + random() * 220));
   if (a.gt <= 0 && now) {
-    const open3 = exposed(a, P, !!(n.ride || n.seat));
+    const parts = exposed(a, P, !!(n.ride || n.seat));
     a.gt = 80 + random() * 80;
-    if (open3) copShot(n, a, P, d, open3);
+    if (parts.length) copShot(n, a, P, d, parts);
     else if (a.cover && (a.blind = (a.blind || 0) + 1) > 2) ((a.blind = 0), drop(a)); // buradan vuramıyor: yer değiştirir
   }
-  return true;
-}
-/** Zabıtanın silahı yoktur: siperin arkasından gözler, polisi bekler. */
-export function waitBehind(n, a, P, d) {
-  const foe = sees(a.mind, beat) ? P : a.mind;
-  if (a.pin > 0) a.pin--;
-  if (!a.cover) {
-    if (a.bare > 0) return a.bare--, false;
-    if (!pickCover(n, a, foe, { far: 18, keep: 8 })) return (a.bare = 60), false;
-    report(n, a, "bekle");
-  }
-  if (!toCover(n, a, PACE.fight)) return true;
-  settle(a, foe, !(a.pin > 0) && beat % 260 < 90);
-  if (flanked(a, foe) || (d < 5 && sees(a.mind, beat))) drop(a);
   return true;
 }
 /** Kuşatma: arkadaşı korurken ya da sen şarjör değiştirirken daha yakındaki bir sipere geçer. */
 function advance(n, a, foe, d, f) {
   a.wait = (a.wait ?? 240) - 1;
   if (!(a.move || a.wait <= 0) || a.up || d < 8) return;
-  const pal = n.mob.find((b) => b !== a && b.k === "p" && b.st === "cop" && !b.down && dist(b, foe) < 26);
+  const pal = n.mob.find((b) => b !== a && b.k === "p" && b.st === "cop" && !b.down && b.foe == a.foe && dist(b, foe) < 26);
   a.move = 0;
   a.wait = 260 + random() * 200;
   if (!pal && !(f.load > 0)) return;

@@ -16,7 +16,7 @@ const TAGS = [
 const INK = ["#e23b2e", "#28a3d8", "#f0b429", "#46b26b", "#d85ab0", "#f2efe6"];
 
 export function makeAlleys(scene, kit) {
-  const { ALLEYS, ALLEY_PROPS, CREWS, LAMPS, makeVehicle, paintMat, mergeGeometries, canvasTex } = kit;
+  const { ALLEYS, ALLEY_PROPS, CREWS, makeVehicle, paintMat, mergeGeometries, canvasTex } = kit;
   const mat = new MeshLambertMaterial({ vertexColors: true });
   // Zemin lekeleri: yağ, su izi, ızgara
   const dirt = new MeshBasicMaterial({
@@ -190,18 +190,6 @@ export function makeAlleys(scene, kit) {
           y = 3.84 - 0.7 * sin((PI * (z - z0)) / (z1 - z0));
         bulbs.push([x, y - 0.1, z, 0.42]);
         add(tint(kit.blob().scale(0.055, 0.075, 0.055), 0xffe0a0), x, y - 0.1, z);
-      }
-    // geçidin ağzında asılı sokak lambaları (direk geçidi kapatmasın diye tele asılı)
-    for (const [x, z, dx, , hung] of LAMPS)
-      if (hung && Math.abs(z - O - 19) < 1 && x > F - 4 && x < F + 42) {
-        const wall = x < F + 19 ? F : F + 38;
-        for (const e of [z0 - 0.4, z1 + 0.4]) {
-          const u = x + dx - wall,
-            w = z - e,
-            l = hypot(u, w);
-          add(block(0.025, 0.025, l, 0, 0, 0, 0x2a2c30).rotateY(Math.atan2(u, w)), wall + u / 2, 6.18, e + w / 2);
-        }
-        add(block(0.74, 0.14, 0.3, x + dx, 6.1, z, 0x3a3f45));
       }
     const props = new Mesh(mergeGeometries(parts), mat),
       parked = new Mesh(mergeGeometries(bikes), paintMat);

@@ -66,15 +66,15 @@ float nightNow(){return 1.-smoothstep(.12,.5,fogColor.r);}
 float oneLamp(vec3 L,vec3 n){
   float d2=dot(L,L);
   float face=.3+.7*max(0.,dot(n,L)*inversesqrt(d2));
-  return face*smoothstep(170.,20.,d2)*19./(d2+6.);
+  return face*(1.-smoothstep(40.,330.,d2))*21./(d2+7.);
 }
 float oneFire(vec3 L,vec3 n){float d2=dot(L,L);return (.25+.75*max(0.,dot(n,L)*inversesqrt(d2)))*8./(d2+2.2)*smoothstep(190.,30.,d2);}
-/* Lambalar: yol ortasından 4.5 m, sokak boyunca 9, 27, 45 ... */
+/* Lambalar: yol ortasından 5.5 m, sokak boyunca 27 metrede bir (13.5, 40.5 ...); haritanın kenarında yalnız iç yanda */
 vec3 lampLight(vec3 p,vec3 n){
   if(max(abs(p.x),abs(p.z))>187.)return vec3(0.);
   vec2 c=p.xz-54.*floor(p.xz/54.+.5);
-  vec3 A=vec3((c.x<0.?-4.5:4.5)-c.x,5.8-p.y,floor(p.z/18.)*18.+9.-p.z);
-  vec3 B=vec3(floor(p.x/18.)*18.+9.-p.x,5.8-p.y,(c.y<0.?-4.5:4.5)-c.y);
+  vec3 A=vec3((abs(p.x)>162.?-5.5*sign(p.x):c.x<0.?-5.5:5.5)-c.x,5.8-p.y,floor(p.z/27.)*27.+13.5-p.z);
+  vec3 B=vec3(floor(p.x/27.)*27.+13.5-p.x,5.8-p.y,(p.z<-162.?5.5:c.y<0.?-5.5:5.5)-c.y);
   vec3 c2=vec3(1.,.69,.36)*(oneLamp(A,n)+oneLamp(B,n));
   /* meydandaki iki varil ateşi */
   if(p.x>-52.&&p.x<-2.&&p.z>3.&&p.z<51.)c2+=vec3(1.,.46,.15)*(oneFire(vec3(-17.,1.4,18.)-p,n)+oneFire(vec3(-37.,1.4,36.)-p,n));

@@ -1,11 +1,11 @@
-// Sokak kuralları: kavga, kızan / kaçan / izleyen mahalleli, zabıta, polis ve ekip arabası.
+// Sokak kuralları: kavga, ölüm, kızan / kaçan / izleyen mahalleli, polis ve ekip arabası, arkadaşla ortak dövüş.
 // Burada görüntü yok; her adım 1/60 saniyedir. Dünya bilgisi setWorld ile game.js'ten gelir.
 // Kimin neyi görüp duyduğu senses.js'te; siper, arama ve haberleşme tactics.js'tedir.
-import { pickLine, lineOf, holdFor, lengthOf, ownVoice } from "./talk.js";
+import { pickLine, lineOf, linesOf, freshLine, holdFor, lengthOf, ownVoice } from "./talk.js";
 import { voiceOf, heroVoice, groanOf } from "./cast.js";
 import { ROADS as roads } from "./map.js";
-import { LOUD, PACE, carBox, cast, clamp, dist, hears, lastHit, learn, noise, open, refresh, sees, setSolids, sight, standsOut, toward, wrap } from "./senses.js";
-import { MUZZLE, askAround, awayFrom, brave, carLooks, dodgeFire, drop, exposed, forgetAll, glance, gunfight, gunshot, hide, hunt, mindOf, minds, path, pinDown, radio, report, think, underGun, waitBehind } from "./tactics.js";
+import { LOUD, PACE, carBox, castShot, clamp, dist, hears, lastHit, learn, newMind, noise, open, refresh, sees, setSolids, sight, standsOut, toward, wrap } from "./senses.js";
+import { MUZZLE, askAround, awayFrom, brave, carLooks, dodgeFire, drop, forgetAll, glance, gunfight, gunshot, hide, hunt, mindOf, minds, path, pinDown, radio, report, think, underGun } from "./tactics.js";
 
 let W;
 export function setWorld(w) {
@@ -28,8 +28,9 @@ export const MOVES = {
   savur: { d: 28, at: 10, dmg: 21, reach: 1.78, push: 0.03, stun: 20, blade: true },
   capraz: { d: 30, at: 11, dmg: 25, reach: 1.78, push: 0.035, stun: 22, blade: true },
   sapla: { d: 42, at: 17, dmg: 38, reach: 1.9, push: 0.06, stun: 32, blade: true },
-  // tabanca mermisi: hareketi yoktur, isabeti anlatır
+  // hareketi olmayanlar, isabeti anlatır: tabanca mermisi, araç çarpması
   mermi: { d: 10, at: 1, dmg: 24, reach: 60, push: 0.04, stun: 20 },
+  araba: { d: 10, dmg: 60, reach: 6, push: 0.1, stun: 20 },
 };
 /** Sokakta merminin gücü ve ses menzili (Efe 6, Poyraz 12). */
 const POWER = [36, 25],
@@ -38,7 +39,13 @@ const COMBO = ["sol", "sag", "kros"],
   BLADE = ["savur", "capraz", "sapla"];
 /** Kaçanların hızı (m/sn). */
 const FLEE = PACE.flee;
-const HP = { w: 52, c: 58, z: 95, p: 130 };
+const HP = { w: 52, c: 58, p: 130 };
+/** Aracın çarpması bu hızdan sonra öldürür (m/sn, saatte 40 km). */
+const DEADLY = 11;
+/** Ölen, yerde kalma sayacı buraya inince öylece yatar. */
+const LYING = 300;
+/** Ölümden kaç adım sonra ekip yola çıkar: silah sesi çabuk ihbar edilir. */
+const CALL = { mermi: 2100, araba: 3000, bicak: 2400 };
 
 /** Tarifesini bırakıp olaya karışan yaya ve tayfa üyeleri (benim ve arkadaşlarımın). */
 export const busy = new Set();
@@ -71,17 +78,15 @@ const fresh = () => ({
   dmg: 0,
   tick: 0,
 });
-const lawless = () => ({ h: 0, eta: 0, lost: 0, cuff: 0, res: 0, ko: 0, cars: [], sent: 0 });
+const lawless = () => ({ h: 0, eta: 0, lost: 0, cuff: 0, res: 0, cars: [], sent: 0 });
 export const fightOf = (n) => (n.f ??= fresh());
 export const lawOf = (n) => (n.law ??= lawless());
-/** 0 temiz, 1 zabıta, 2 polis, 3 takviye */
-export const stars = (n) => {
-  const h = n.law?.h || 0;
-  return h >= 2.3 ? 3 : h >= 1.15 ? 2 : h >= 0.4 ? 1 : 0;
-};
+/** Polis peşinde mi (ya da çağrıldı mı)? */
+export const wanted = (n) => !!n.law?.h;
 /** Kayıttan gelen geçici sokak durumunu siler. */
 export function forget(n) {
-  for (const k of ["mob", "f", "law", "street", "atk", "tag", "wave", "honk", "racing", "lastHello", "knife", "pistol", "sh", "dance", "kp", "kgone", "brawl", "seat", "seatV", "mate"]) delete n[k];
+  for (const k of ["mob", "f", "law", "street", "atk", "tag", "wave", "honk", "racing", "lastHello", "knife", "pistol", "sh", "dance", "kp", "kgone", "brawl", "seat", "seatV", "mate", "dead", "tally", "hits", "hitAt", "cry"]) delete n[k];
+  if (!(n.life > 0)) delete n.life; // ölüyken kaydedildiyse sapasağlam başlar
   chat.clear();
   floor.clear();
   forgetAll();
@@ -100,7 +105,7 @@ const temper = (i) => ["kavgaci", "bagiran", "kavgaci", "korkak", "kavgaci", "ba
 
 // --- Konuşma sırası: sözler birbirine karışmasın diye sırayla konuşurlar. ---
 const PATIENCE = 45, // sırası gelmeyen bu kadar adım bekler, sonra vazgeçer
-  AT_ONCE = new Set(["korku", "bicakKorku", "silahKorku", "polis", "bicakPolis", "silahPolis", "zabita", "haberTayfa", "haberPolis", "haberYaya"]); // çığlık, polis ve haber beklemez: iki ses üst üste binebilir
+  AT_ONCE = new Set(["korku", "bicakKorku", "silahKorku", "polis", "bicakPolis", "silahPolis", "haberTayfa", "haberPolis", "haberYaya", "olum", "olumTayfa"]); // çığlık, polis ve haber beklemez: iki ses üst üste binebilir
 export let beat = 0; // sokağın saati
 const floor = new Map(); // sesi duyulan -> sözünün biteceği an
 /** Şu an başka kaç kişinin sesi duyuluyor? */
@@ -115,17 +120,19 @@ function talking(but) {
 export const quiet = (room = 1) => talking() < room;
 const roomFor = (group) => (AT_ONCE.has(group) ? 2 : 1);
 
+/** Söylenecek söz: gruptan herhangi biri, grubun belli bir sözü ya da adaylardan (linesOf) biri. */
+const choose = (group, voice, line) => (Array.isArray(line) ? freshLine(line, voice) : line < 0 ? pickLine(group, voice) : lineOf(group, line));
 /** Olaya karışan kişinin sözü: kendi sesinde kaydı olanlardan seçilir, balon ses bitene kadar durur. */
 export function say(a, group, ticks = 150, line = -1) {
   if (talking(a) >= roomFor(group)) return void (a.next = [group, ticks, line, beat + PATIENCE]);
   const [voice] = voiceOf(a.k, a.i);
   a.next = null;
-  a.say = line < 0 ? pickLine(group, voice) : lineOf(group, line);
+  a.say = choose(group, voice, line);
   a.sayT = a.sayD = holdFor(voice, a.say, ticks);
   floor.set(a, beat + lengthOf(voice, a.say) - 8);
   if (SCREAMS.has(group)) noise("çığlık", a.x, a.z); // çığlığı duyan dönüp bakar
 }
-const SCREAMS = new Set(["korku", "bicakKorku", "silahKorku"]);
+const SCREAMS = new Set(["korku", "bicakKorku", "silahKorku", "olum"]);
 /** Sırasını bekleyen, ortalık sakinleşince söyler. */
 function takeTurn(a) {
   const [group, ticks, line, until] = a.next;
@@ -137,7 +144,7 @@ export const midWord = (a) => a.sayT > 0 && (floor.get(a) ?? 0) > beat;
 /** Kendi hâlindeki yaya, tayfa üyesi ya da Kübra; key: "w3", "c7", "k0". */
 function chatter(key, group, ticks = 150, wave = false, line = -1) {
   const [voice] = voiceOf(key[0], +key.slice(1)),
-    said = line < 0 ? pickLine(group, voice) : lineOf(group, line);
+    said = choose(group, voice, line);
   chat.set(key, { say: said, t: holdFor(voice, said, ticks), wave });
   floor.set(key, beat + lengthOf(voice, said) - 8);
 }
@@ -184,6 +191,7 @@ export function wake(n, p, st) {
     low: false, // çömelmiş mi
     tac: "",
   };
+  if (n.remote) ((a.foe = n.tag), (a.foeAt = beat)); // arkadaşımızla uğraşıyor
   minds.delete(p.k + p.i);
   (n.mob ??= []).push(a);
   if (a.k === "w") (busy.add(a.i), chat.delete("w" + a.i));
@@ -211,20 +219,66 @@ export function people(n, t, r = 7) {
   return out;
 }
 
-/** Suç: çevredekiler görür, haber verir. */
-function crime(n, v, quiet = false) {
-  if (n.racing || n.brawl) return; // yarışta ve hikâyedeki tayfa kavgasında polis karışmaz
-  const l = lawOf(n);
-  const before = stars(n);
-  l.h = min(3, l.h + v);
-  l.lost = l.age = 0;
+let pals = []; // bu adımdaki arkadaşlarımız
+const downed = new Map(); // arkadaşımızın karşısında az önce devirdiğimiz: haberi dönene kadar yeniden vurulmaz
+/** Çevredeki herkes: bizimkiler, boştakiler ve arkadaşlarımızın karşısındakiler (of: kiminle uğraştığı). */
+function around(n, peers, t, r) {
+  const out = people(n, t, r);
+  for (const p of peers)
+    for (const a of p.mob || []) if (dist(a, n) < r && beat - (downed.get(p.tag + a.k + a.i) ?? -999) > 150) out.push({ ...a, of: p.tag });
+  return out;
+}
+/** Hiçbir oyuncu görmüyor mu? Kimse gözün önünde kaybolmaz. */
+const unseen = (x, z) => !W.onScreen?.(x, z) && !pals.some((p) => hypot(p.x - x, p.z - z) < 40);
+
+// --- Savrulma ve ölüm ---
+/** o'yu dir yönüne savurur. s yatay, u dikey hız (m/sn); kind: 0 yumruk, 1 mermi ya da bıçak, 2 araç çarpması, 3 araçtan yuvarlanma */
+function fling(o, dir, s, u, kind) {
+  ((o.fd = wrap(dir)), (o.fs = s), (o.fu = u), (o.fk = kind));
+  o.fly = Math.round((u / 9.8) * (kind === 3 ? 60 : 120)); // havada geçen adım; araçtan düşen yere yakındır
+}
+/** Savrulanın ya da itilenin bir adımı: havadayken yavaşlamaz, yerde sürtünür, duvara çarpınca seker. o: yeri, m: hızı (mx, mz) taşıyan */
+function drift(o, m, mx, mz, r) {
+  const x = o.x + m[mx],
+    z = o.z + m[mz];
+  if (free(x, z, r, o)) ((o.x = x), (o.z = z));
+  else if (m.down) {
+    const a = free(x, o.z, r, o),
+      b = free(o.x, z, r, o);
+    if (a) o.x = x;
+    else if (b) o.z = z;
+    if (a || !b) m[mz] *= -0.3;
+    if (b || !a) m[mx] *= -0.3;
+    m.fly = 0;
+  }
+  const keep = !m.down ? 0.88 : m.fly > 0 ? 1 : m.fk === 3 ? 0.976 : 0.9;
+  if (m.fly > 0) m.fly--;
+  m[mx] *= keep;
+  m[mz] *= keep;
+  if (abs(m[mx]) + abs(m[mz]) < 0.002) m[mx] = m[mz] = 0;
+}
+/** Yarışta, hikâyenin kavgasında ve hikâyenin kişisinde ölüm yoktur, bayılma vardır. */
+const mortal = (n, a) => !n.brawl && !n.racing && !a.boss && a.st !== "actor";
+/**
+ * Biri öldü. Her üç ölümün yalnızca birinde polis gelir; hangisinde geleceği belli olmaz.
+ * Polis zaten peşindeyse yenisi çağrılmaz, kovalamaca uzar. Memurun ölümü sayılmaz, onun yerine de yenisi gelmez.
+ */
+function killed(n, a, what) {
+  n.cry = { t: 28, x: a.x, z: a.z, c: a.k === "c" ? Math.floor(a.i / 5) : -1 };
+  if (n.remote || a.k === "p" || n.brawl || n.racing) return;
+  n.kills = (n.kills || 0) + 1;
+  const l = lawOf(n),
+    c = (n.tally ??= { k: 0, at: Math.floor(random() * 3) }),
+    call = c.k++ === c.at;
+  if (c.k > 2) delete n.tally;
+  if (l.h) return void (l.lost = l.age = 0);
+  if (!call) return;
+  l.h = 1;
+  l.lost = l.age = l.sent = 0;
+  l.eta = CALL[what] || CALL.bicak;
   l.spot = { x: n.x, z: n.z, dx: 0, dz: 0, at: beat, ride: riding(n) }; // ihbar edilen yer: polis oraya gelir
-  // Birkaç yumruk kimseyi getirmez. Olay büyürse biri telefona sarılır, ekip 35 saniye ile bir dakika arasında yola çıkar.
-  if (stars(n) && !l.eta && !l.sent) {
-    l.eta = n.pistol ? 2100 : n.knife ? 2400 : quiet ? 3900 : l.h > 1.1 ? 3000 : 3600;
-    const w = n.mob?.find((a) => a.k === "w" && !a.down && ["watch", "shout", "flee"].includes(a.st));
-    if (w) say(w, "bagiran", 190, 4);
-  } else if (before && stars(n) > before && l.sent) l.more = 1200;
+  const w = n.mob?.find((q) => q.k === "w" && !q.down && ["watch", "shout", "flee"].includes(q.st));
+  if (w) say(w, "bagiran", 190, 4);
 }
 
 export const free = (x, z, r, from) => !W.blocked(x, z, r) && !W.post(x, z, r, from);
@@ -293,11 +347,8 @@ function notices(n, p) {
 }
 /** Elinde bıçakla ya da silahla dolaşmak: gören yayalar kaçar, dövüşenlerin çoğu vazgeçer. */
 function scare(n, t, r) {
-  const f = n.f;
-  let seen = 0;
   for (const p of people(n, t, r)) {
-    if (p.down || p.k === "p" || p.k === "z" || p.cover || !notices(n, p)) continue;
-    seen++;
+    if (p.down || p.k === "p" || p.cover || !notices(n, p)) continue;
     if (p.k === "c") {
       if (p.idle) chat.has("c" + p.i) || (p.i % 5 < 2 && chatter("c" + p.i, armWord(n, "Tayfa"), 170));
       else {
@@ -307,7 +358,7 @@ function scare(n, t, r) {
       }
       continue;
     }
-    if (p.idle && busy.size > 9) continue;
+    if (p.idle && crowded(n)) continue;
     const a = p.idle ? wake(n, p, "flee") : p;
     if (a.st === "fight" && temper(a.i) === "kavgaci" && random() < (n.pistol ? 0.1 : 0.35)) continue; // gözü kara olan kalır
     a.st = "flee";
@@ -315,11 +366,6 @@ function scare(n, t, r) {
     a.pose = "";
     a.tac = n.pistol ? "hide" : ""; // silahtan saklanır, bıçaktan uzaklaşır
     if (random() < 0.6 && quiet(2)) say(a, armWord(n, "Korku"), 150);
-  }
-  // Aynı bıçak ya da silah her saniye yeniden suç sayılmaz.
-  if (seen && f.tick - (f.shown ?? -9999) > 900) {
-    f.shown = f.tick;
-    crime(n, n.pistol ? 0.3 : 0.22);
   }
 }
 
@@ -342,7 +388,6 @@ function react(n, a, t) {
       });
       const other = n.mob.find((m) => m.k === "c" && m !== a) || a;
       say(other, "tayfa", 170);
-      crime(n, 0.14);
       gather(n, people(n, t, 11).filter((p) => p.idle && p.k === "w" && witness(n, p)));
     }
     return;
@@ -351,44 +396,61 @@ function react(n, a, t) {
   const m = armed(n) ? "korkak" : temper(a.i);
   a.st = m === "korkak" ? "flee" : m === "bagiran" && random() < 0.65 ? "shout" : "fight";
   a.t = 0;
-  crime(n, 0.11);
   // Yanındaki arkadaşı da karışır.
   const mates = people(n, t, 9).filter((p) => p.idle && p.k === "w" && witness(n, p));
   const pal = mates.find((p) => W.group(p.i) === W.group(a.i));
   if (pal && temper(pal.i) !== "korkak" && random() < 0.75) say(wake(n, pal, "fight"), "tayfa", 160);
   gather(n, mates.filter((p) => p !== pal));
 }
+/** Ölümü görenlerden biri bağırır; ölen tayfadansa kendi adamı. Kübra yakındaysa lafını esirgemez. */
+function outcry(n) {
+  const { x, z, c } = n.cry,
+    at = { x, z },
+    K = kubraFor(n);
+  delete n.cry;
+  const who = n.mob.filter((a) => !a.down && !a.dead && (c < 0 ? a.k === "w" : a.k === "c" && Math.floor(a.i / 5) === c) && dist(a, at) < 15).sort((a, b) => dist(a, at) - dist(b, at))[0];
+  if (who) say(who, c < 0 ? "olum" : "olumTayfa", 170);
+  else if (K && !kubraCool && dist(K, at) < 12) kubraSays("kubraOlum", 180);
+}
+/** Olaya karışan yaya sayısı sınırlıdır; yerde yatan ölüler sayılmaz. */
+const crowded = (n) => n.mob.filter((a) => a.k === "w" && !a.dead).length > 9;
 /** Olayı görüyor ya da sesinden duyuyor mu? Yumruk sesi on metreye gider, duvarın ardına pek geçmez. */
 const witness = (n, p) => sight(p, n, light) > 0 || hears(p, { x: n.x, z: n.z, r: LOUD.yumruk }) > 0.12;
 /** Yakındakiler durup bakar, telefonuyla çeker ya da kaçar. */
 function gather(n, crowd) {
   for (const p of crowd.slice(0, 3)) {
-    if (busy.size > 9) break;
+    if (crowded(n)) break;
     const w = wake(n, p, temper(p.i) === "korkak" && dist(p, n) < 4 ? "flee" : "watch");
     w.pose = w.st === "watch" && random() < 0.45 ? "film" : "";
     w.cd = 20 + random() * 120;
   }
 }
 
-function knock(n, a, dir, power = 1, gun = false) {
+/** Yere serer: [yatay hız, dikey hız, türü], what: neyle. dead ise bir daha kalkmaz. */
+function knock(n, a, dir, [s, u, kind], what, dead = false) {
   drop(a);
   noise("düşme", a.x, a.z);
-  a.down = a.dd = Math.round((a.cut ? 520 : 300) + random() * 170);
-  a.hit = 0;
-  a.mt = 0;
-  a.vx = sin(dir) * 0.085 * power;
-  a.vz = -cos(dir) * 0.085 * power;
-  a.hp = 0;
+  fling(a, dir, s, u, kind);
+  a.vx = (sin(dir) * s) / 60;
+  a.vz = (-cos(dir) * s) / 60;
+  a.down = a.dd = dead ? 600 : Math.round((a.cut ? 520 : 300) + random() * 170);
+  a.hit = a.mt = a.hp = 0;
   a.kos++;
   a.next = null;
-  lawOf(n).ko++;
-  emit("fall", { x: a.x, z: a.z, p: power });
-  if (a.k === "c" && n.mob.filter((m) => m.k === "c" && m.st === "fight" && !m.down).length === 0) {
-    const id = Math.floor(a.i / 5);
-    (n.calm ??= [])[id] = 3600;
-    if (!gun) n.crewWins = (n.crewWins || 0) + 1;
+  emit("fall", { x: a.x, z: a.z, p: min(1.6, s / 4), dead });
+  if (dead) {
+    ((a.dead = true), (a.st = "calm"), (a.t = a.sayT = 0), (a.say = -1), (a.pose = a.tac = ""), floor.delete(a));
+    const c = a.k === "p" && lawOf(n).cars.find((q) => q.id === a.car);
+    if (c) c.men = c.men.filter((j) => j !== a.i % 2); // arabaya dönecek kimse kalmayabilir
+    killed(n, a, what);
+  }
+  const id = a.k === "c" ? Math.floor(a.i / 5) : -1,
+    crew = id < 0 ? [] : n.mob.filter((m) => m.k === "c" && Math.floor(m.i / 5) === id);
+  if (id >= 0 && !(n.calm?.[id] > 0) && !crew.some((m) => m.st === "fight" && !m.down)) {
+    (n.calm ??= [])[id] = crew.some((m) => m.dead) ? 7200 : 3600;
+    if (what !== "mermi" && !n.remote) n.crewWins = (n.crewWins || 0) + 1; // silahla dağıtılan kavga görevine sayılmaz
     emit("note", { text: W.crews[id].name + " dağıldı" });
-    for (const m of n.mob) if (m.k === "c") m.quit = true;
+    for (const m of crew) m.quit = true;
   }
   // Arkadaşının bıçakla ya da silahla düştüğünü gören kaçabilir.
   if (!a.cut) return;
@@ -397,6 +459,36 @@ function knock(n, a, dir, power = 1, gun = false) {
   const pal = saw.find((m) => (a.k === "c" ? m.k === "c" : a.k === "p" && m.k === "p"));
   if (pal) report(n, pal, "dustu");
 }
+/** Bir vuruşun savurması: [yatay hız, dikey hız, türü] */
+const THROW = { sol: [2.6, 1.8, 0], sag: [3, 2, 0], kros: [4, 2.6, 0], tekme: [4.6, 2.4, 0], jop: [2.4, 1.4, 0], savur: [2.6, 1.6, 1], capraz: [2.8, 1.7, 1], sapla: [3.3, 1.9, 1], mermi: [4.2, 2.4, 1] };
+
+/** Birine vuruş ya da mermi geldi: canı azalır, sersemler. Dönen: canı bitti mi */
+function damage(n, a, what, dmg, dir, y) {
+  const m = MOVES[what],
+    fatal = m.blade || what === "mermi";
+  a.hp -= dmg;
+  a.hit = a.hd = what === "mermi" ? 24 : m.stun;
+  a.hs = what === "sol" || (what === "mermi" && random() < 0.5) ? -1 : 1;
+  a.mt = 0;
+  a.a = wrap(dir + PI);
+  a.vx = sin(dir) * m.push;
+  a.vz = -cos(dir) * m.push;
+  a.cut = !!fatal;
+  emit("hit", {
+    x: a.x,
+    z: a.z,
+    y: what === "mermi" ? clamp(y, 0.5, 1.7) : what === "tekme" ? 1.08 : m.blade ? 1.25 : 1.5,
+    p: what === "mermi" ? 0.9 : dmg / (m.blade ? 34 : 20),
+    dir,
+    who: a.k + a.i,
+    blade: m.blade,
+    shot: what === "mermi",
+    remote: n.remote,
+    hz: groanOf(voiceOf(a.k, a.i)[0]),
+  });
+  return a.hp <= 0;
+}
+const fell = (n, a, dir, what) => knock(n, a, dir, THROW[what], what, a.cut && mortal(n, a));
 
 function hurt(n, a, mv, t) {
   const m = MOVES[mv],
@@ -404,7 +496,7 @@ function hurt(n, a, mv, t) {
     dir = toward(n, a);
   f.calm = 0;
   noise("yumruk", a.x, a.z, true);
-  if ((a.k === "p" || a.k === "z") && random() < 0.22) {
+  if (a.k === "p" && random() < 0.22) {
     emit("block", { x: a.x, z: a.z });
     a.cd = min(a.cd, 12);
     lawOf(n).res = 300;
@@ -412,27 +504,27 @@ function hurt(n, a, mv, t) {
   }
   const dmg = m.dmg * (f.counter > 0 ? 1.5 : 1) * (0.86 + random() * 0.28);
   f.counter = 0;
-  a.hp -= dmg;
-  a.hit = a.hd = m.stun;
-  a.hs = mv === "sol" ? -1 : 1;
-  a.mt = 0;
-  a.a = wrap(dir + PI);
-  a.vx = sin(dir) * m.push;
-  a.vz = -cos(dir) * m.push;
-  a.cut = !!m.blade;
-  emit("hit", { x: a.x, z: a.z, y: mv === "tekme" ? 1.08 : m.blade ? 1.25 : 1.5, p: dmg / (m.blade ? 34 : 20), dir, who: a.k + a.i, blade: m.blade, hz: groanOf(voiceOf(a.k, a.i)[0]) });
-  if (a.k === "p" || a.k === "z") {
-    crime(n, a.k === "p" ? 0.5 : 0.8);
-    lawOf(n).res = 420;
-    if (random() < 0.6 && !midWord(a)) a.k === "p" ? say(a, "polis", 130, 6) : say(a, "zabita", 130, 5);
-  } else {
-    react(n, a, t);
-    crime(n, m.blade ? 0.24 : 0.035);
-  }
-  if (a.hp <= 0) (n.downs = (n.downs || 0) + 1), a.k !== "p" && a.k !== "z" && crime(n, 0.14);
-  if (a.hp <= 0) return knock(n, a, dir, mv === "tekme" || mv === "kros" || mv === "sapla" ? 1.25 : 0.8);
-  if (a.k === "w" || a.k === "c")
-    if ((random() < 0.72 || a.say < 0) && !midWord(a)) say(a, a.st === "flee" ? "korku" : a.st === "shout" ? "bagiran" : "kizgin", 125);
+  if (damage(n, a, mv, dmg, dir)) n.downs = (n.downs || 0) + 1;
+  struck(n, a, t);
+  if (a.hp <= 0) return fell(n, a, dir, mv);
+  if (a.k !== "p" && (random() < 0.72 || a.say < 0) && !midWord(a)) say(a, a.st === "flee" ? "korku" : a.st === "shout" ? "bagiran" : "kizgin", 125);
+}
+/** Vurulan ve çevresi ne yapar? n vuran kişidir: biz ya da arkadaşımız. */
+function struck(n, a, t) {
+  if (a.k !== "p") return react(n, a, t);
+  provoke(n, a);
+  if (random() < 0.6 && !midWord(a)) say(a, "polis", 130, 6);
+}
+/** Memura el kalktı: karşılık verir, gitmekte olan döner. Yeni ekip çağrılmaz, olanlarla uğraşırsın. */
+function provoke(n, a) {
+  a.st = "cop";
+  if (n.remote) return;
+  const l = lawOf(n);
+  l.res = 500;
+  l.lost = l.age = 0;
+  if (l.h) return;
+  l.h = l.sent = 1;
+  for (const b of n.mob) if (b.k === "p" && b.st === "leave") b.st = "cop";
 }
 
 /** Oyuncunun vuruşu tam isabet anında. */
@@ -440,13 +532,14 @@ function strike(n, mv, t, peers) {
   const m = MOVES[mv];
   let best = null,
     bd = m.reach;
-  for (const p of people(n, t, 3)) {
+  for (const p of around(n, peers, t, 3)) {
     if (p.down) continue;
     const d = dist(n, p);
     if (d < bd && (abs(wrap(toward(n, p) - n.a)) < 1.2 || d < 0.7)) ((best = p), (bd = d));
   }
   const K = kubraFor(n);
   if (!best && K && dist(n, K) < m.reach && abs(wrap(toward(n, K) - n.a)) < 1.2) return kubraSays("kubraKizgin", 170);
+  if (best?.of) return hitAway(n, best, mv, m.dmg * (n.f.counter > 0 ? 1.5 : 1) * (0.86 + random() * 0.28), toward(n, best));
   if (best) return hurt(n, best.idle ? wake(n, best, "calm") : best, mv, t);
   const pal = peers.find((p) => !riding(p) && dist(n, p) < m.reach && abs(wrap(toward(n, p) - n.a)) < 1.2);
   if (pal) {
@@ -457,12 +550,15 @@ function strike(n, mv, t, peers) {
 
 // --- Silah ---
 const gunOf = (n) => W.guns[n.gun === 1 ? 1 : 0];
-/** Yer değiştiren engeller: ekip arabaları, trafik, bizim duran arabamız. Işınlar ve siper arayanlar bunları da hesaba katar. */
+/** Yer değiştiren engeller: ekip arabaları, trafik, bizim ve arkadaşlarımızın arabaları. Işınlar ve siper arayanlar bunları da hesaba katar. */
 function moversNear(n, peers, t) {
   const out = [],
     add = (x, z, a, moving, id = -1, [size, h] = []) => hypot(x - n.x, z - n.z) < RANGE + 5 && out.push(Object.assign(carBox(x, z, a, size, h), { v: moving, id }));
-  for (const p of [n, ...peers]) for (const c of p.law?.cars || []) add(c.x, c.z, c.a, abs(c.v) > 0.2);
-  if (n.park?.car && !n.ride) add(n.park.x, n.park.z, n.park.a, false);
+  for (const p of [n, ...peers]) {
+    for (const c of p.law?.cars || []) add(c.x, c.z, c.a, abs(c.v) > 0.2);
+    if (p.park?.car && !p.ride) add(p.park.x, p.park.z, p.park.a, abs(p.park.v || 0) > 0.2);
+    if (p !== n && p.ride && (p.b === 2 || p.b === 8)) add(p.x, p.z, p.a, true);
+  }
   if (t != null && (armed(n) || n.mob.length))
     for (let i = 0; i < W.cars; i++) {
       const c = W.trafficAt(i, t);
@@ -472,6 +568,7 @@ function moversNear(n, peers, t) {
 }
 /**
  * Ekranın ortasındaki noktanın gösterdiği yer. n.f.ray kameradan çıkan ışındır (yükseklikler oyuncunun bastığı yere göre).
+ * Mermi, hem gözün hem namlunun önü açıksa birine değer; duvarın, direğin, ağacın, arabanın arkasındaki vurulmaz.
  * Dönen: { x, y, z, a: oraya bakan açı, on: vurulan kişi, head, kind: "man" | "pal" | "kubra" | "car" | "wall" | "ground" | "air" }
  */
 export function aimAt(n, t, peers = []) {
@@ -481,52 +578,47 @@ export function aimAt(n, t, peers = []) {
     ux = r.dx / h,
     uz = r.dz / h,
     up = r.dy / h,
-    s0 = (n.x - r.x) * ux + (n.z - r.z) * uz + 0.35; // kamera arkada: ışın oyuncunun hizasından başlar
-  let end = RANGE + s0,
-    kind = "air",
-    on = null;
-  const look2 = (p, what) => {
-    const s = (p.x - r.x) * ux + (p.z - r.z) * uz;
-    if (s < s0 + 0.15 || s > end) return;
-    const far = s - s0,
-      side = abs((p.x - r.x) * uz - (p.z - r.z) * ux),
+    s0 = (n.x - r.x) * ux + (n.z - r.z) * uz + 0.35, // kamera arkada: ışın oyuncunun hizasından başlar
+    eye = { x: r.x + ux * s0, y: r.y + up * s0, z: r.z + uz * s0 },
+    m = { x: n.x + 0.22 * cos(n.a), z: n.z + 0.22 * sin(n.a) },
+    found = [];
+  const look2 = (p, kind) => {
+    const s = (p.x - r.x) * ux + (p.z - r.z) * uz,
+      far = s - s0;
+    if (far < 0.15 || far > RANGE) return;
+    const side = (p.x - r.x) * uz - (p.z - r.z) * ux,
       y = r.y + up * s;
     // Uzaktaki hedefte nokta biraz yardım eder: telefonda parmakla nişan alınıyor.
-    if (side > 0.3 + min(0.34, far * 0.013) || y < -0.25 || y > (p.low ? 1.18 : 1.95) + min(0.3, far * 0.01)) return; // çömelenin üstünden geçer
-    ((end = s), (on = p), (kind = what));
+    if (abs(side) > 0.3 + min(0.34, far * 0.013) || y < -0.25 || y > (p.low ? 1.18 : 1.95) + min(0.3, far * 0.01)) return; // çömelenin üstünden geçer
+    // değeceği yer: gövdesinin noktaya en yakın yanı
+    const k = clamp(side, -0.22, 0.22);
+    found.push({ s, on: p, kind, x: p.x - uz * k, z: p.z + ux * k, y: clamp(y, 0.2, p.low ? 1.05 : 1.72) });
   };
-  for (const p of people(n, t, RANGE)) if (!p.down && p.st !== "actor") look2(p, "man");
+  for (const p of around(n, peers, t, RANGE)) if (!p.down && p.st !== "actor") look2(p, "man");
   for (const p of peers) if (!riding(p) && !p.f?.down) look2(p, "pal");
   const K = kubraFor(n);
   if (K) look2(K, "kubra");
-  // Önüne çıkan ilk şey: yer, duvar, eşya ya da araba. Alçak olanların üstünden geçer.
-  let stop = on ? end - 0.45 : end,
+  const hit = found.sort((p, q) => p.s - q.s).find((q) => castShot(eye.x, eye.z, eye.y, q.x, q.z, q.y) >= 1 && castShot(m.x, m.z, BARREL, q.x, q.z, q.y) >= 1);
+  if (hit) return { x: hit.x, y: hit.y, z: hit.z, a: atan2(hit.x - n.x, n.z - hit.z), on: hit.on, kind: hit.kind, head: hit.y > (hit.on.low ? 0.78 : 1.52), car: -1 };
+  // Kimseye değmiyor: önüne çıkan ilk şey yer, duvar, eşya ya da arabadır. Alçak olanların üstünden geçer.
+  let end = s0 + RANGE,
+    kind = "air",
     car = -1;
-  const y0 = r.y + up * s0,
-    floorAt = up < 0 ? s0 + y0 / -up : 1e9;
-  if (floorAt < stop) ((stop = end = floorAt), (kind = "ground"), (on = null));
-  const k = cast(r.x + ux * s0, r.z + uz * s0, y0, r.x + ux * stop, r.z + uz * stop, r.y + up * stop);
-  if (k < 1) {
-    const o = lastHit();
-    ((end = s0 + (stop - s0) * k), (kind = o.kind === "araba" ? "car" : "wall"), (on = null), (car = o.id ?? -1));
+  if (up < 0 && s0 - eye.y / up < end) ((end = s0 - eye.y / up), (kind = "ground"));
+  const q = { x: r.x + ux * end, y: r.y + up * end, z: r.z + uz * end };
+  // Önce gözün gördüğü yer bulunur, sonra namludan oraya giden yol: köşede mermi önündeki duvara çarpar.
+  for (const o of [eye, { ...m, y: BARREL }]) {
+    const k = castShot(o.x, o.z, o.y, q.x, q.z, q.y);
+    if (k >= 1) continue;
+    ((q.x = o.x + (q.x - o.x) * k), (q.y = o.y + (q.y - o.y) * k), (q.z = o.z + (q.z - o.z) * k));
+    ((kind = lastHit().kind === "araba" ? "car" : "wall"), (car = lastHit().id ?? -1));
   }
-  const x = r.x + ux * end,
-    z = r.z + uz * end,
-    y = max(0.02, r.y + up * end);
-  // Köşede namlunun önü kapalıysa mermi oraya çarpar.
-  const m = { x: n.x + 0.22 * cos(n.a), z: n.z + 0.22 * sin(n.a) },
-    far = hypot(x - m.x, z - m.z);
-  if (far > 0.8) {
-    const u = min(2.6, far - 0.5) / far,
-      q = { x: m.x + (x - m.x) * u, z: m.z + (z - m.z) * u },
-      c = cast(m.x, m.z, 1.6, q.x, q.z, 1.6);
-    if (c < 1 && lastHit().kind === "duvar") {
-      ((q.x = m.x + (q.x - m.x) * c), (q.z = m.z + (q.z - m.z) * c));
-      return { ...q, y: 1.4, a: toward(n, q), on: null, kind: "wall" };
-    }
-  }
-  return { x, y, z, a: atan2(x - n.x, n.z - z), on, kind, head: !!on && y > (on.low ? 0.78 : 1.52), car };
+  return { x: q.x, y: max(0.02, q.y), z: q.z, a: atan2(q.x - n.x, n.z - q.z), on: null, kind, head: false, car };
 }
+/** Namlunun yüksekliği */
+const BARREL = 1.44;
+/** Merminin gücü */
+const force = (n, head) => POWER[n.gun === 1 ? 1 : 0] * (head ? 2.1 : 1) * (0.88 + random() * 0.24);
 /** Tetik: mermi, gürültüsü ve görenler. */
 function shoot(n, t, peers) {
   const f = fightOf(n),
@@ -539,24 +631,16 @@ function shoot(n, t, peers) {
   f.calm = 0;
   n.a = q.a;
   n.shots = (n.shots || 0) + 1;
-  const m = { x: n.x + 0.62 * sin(n.a) + 0.16 * cos(n.a), y: 1.44, z: n.z - 0.62 * cos(n.a) + 0.16 * sin(n.a) };
+  const m = { x: n.x + 0.62 * sin(n.a) + 0.16 * cos(n.a), y: BARREL, z: n.z - 0.62 * cos(n.a) + 0.16 * sin(n.a) };
   n.sh = [((n.sh?.[0] || 0) % 1e6) + 1, q.x, q.y, q.z];
   emit("shot", { ...m, tx: q.x, ty: q.y, tz: q.z, on: q.kind, gun: n.gun === 1 ? 1 : 0, me: true, car: q.car });
   if (f.ammo <= 0) reload(n);
   noise("silah", n.x, n.z, true);
-  const crowd = people(n, t, LOUD.silah).some((p) => !p.down && hears(p, { x: n.x, z: n.z, r: LOUD.silah }));
-  if (q.kind === "man") shot(n, q.on.idle ? wake(n, q.on, "calm") : q.on, q, t);
+  if (q.kind === "man") q.on.of ? hitAway(n, q.on, "mermi", force(n, q.head), q.a, { y: q.y }) : shot(n, q.on.idle ? wake(n, q.on, "calm") : q.on, q, t);
   else if (q.kind === "kubra") kubraSays("kubraSilah", 170, false, 2);
   else if (q.kind === "pal") n.atk = { to: q.on.tag, n: ((n.atk?.n || 0) % 1e6) + 1, m: "mermi" };
   gunshot(n, t);
   pinDown(n, m, q);
-  // Silah sesini duyan polisi arar; ıssızda kimse duymaz.
-  if (crowd && !n.brawl && !n.racing) {
-    const l = lawOf(n);
-    l.gun = 1;
-    if (l.h < 1.2) l.h = max(l.h, 1.05);
-    crime(n, 0.16);
-  }
 }
 function reload(n) {
   const f = fightOf(n);
@@ -566,80 +650,168 @@ function reload(n) {
   emit("load", { x: n.x, z: n.z });
 }
 /** Mermi birine değdi. */
-function shot(n, a, q, t) {
-  const dir = q.a,
-    cop = a.k === "p" || a.k === "z";
-  a.hp -= POWER[n.gun === 1 ? 1 : 0] * (q.head ? 2.1 : 1) * (0.88 + random() * 0.24);
-  a.hit = a.hd = 24;
-  a.hs = random() < 0.5 ? -1 : 1;
-  a.mt = 0;
-  a.a = wrap(dir + PI);
-  a.vx = sin(dir) * 0.03;
-  a.vz = -cos(dir) * 0.03;
-  a.cut = true;
-  emit("hit", { x: a.x, z: a.z, y: clamp(q.y, 0.5, 1.7), p: 0.9, dir, who: a.k + a.i, shot: true, hz: groanOf(voiceOf(a.k, a.i)[0]) });
-  if (cop) {
-    crime(n, 1);
-    lawOf(n).res = 500;
-  } else {
-    crime(n, 0.35);
-    if (a.k === "c") {
-      // tayfası dağılıp siper alır; gözü kara olanlar oradan fırsat kollar
-      const id = Math.floor(a.i / 5);
-      n.rep ??= [];
-      n.rep[id] = -3;
-      W.crewPeople(W.crews[id]).forEach((p, j) => {
-        const i = id * 5 + j;
-        if (n.mob.some((m) => m.k === "c" && m.i === i)) return;
-        const m = wake(n, { k: "c", i, ...p }, brave({ k: "c", i }) ? "fight" : "flee");
-        m.quit = m.st === "flee";
-        m.tac = m.quit ? "hide" : "";
-        m.cd = 60 + j * 40;
-        learn(m.mind, n, beat, "göz");
-        m.mind.shot = m.mind.gun = beat;
-      });
-      if (!["fight", "flee"].includes(a.st)) a.st = "fight";
-      a.mind.shot = beat;
-      const other = n.mob.find((m) => m.k === "c" && m !== a && !m.down);
-      if (other) say(other, "silahTayfa", 170);
-    } else if (a.k === "w") ((a.st = "flee"), (a.t = 0), (a.pose = ""), (a.tac = "hide"));
-  }
-  if (a.hp <= 0) return knock(n, a, dir, 0.7, true); // kavga görevlerine sayılmaz
+function shot(n, a, q) {
+  damage(n, a, "mermi", force(n, q.head), q.a, q.y);
+  underFire(n, a);
+  if (a.hp <= 0) return fell(n, a, q.a, "mermi");
   if (a.k === "c" && random() < 0.6) report(n, a, "vuruldum");
-  else if (!cop && !midWord(a)) say(a, a.k === "c" ? "kizgin" : "korku", 125);
+  else if (a.k !== "p" && !midWord(a)) say(a, a.k === "c" ? "kizgin" : "korku", 125);
 }
-/** Polisin atışı: uzaksan, hareket ediyorsan ya da bir şeyin arkasındaysan ıskalar. bare: ne kadarın açıkta (0–1) */
-export function copShot(n, a, P, d, bare = 1) {
+/** Kurşun yiyen ve çevresi: tayfa dağılıp siper alır, gözü kara olanı oradan fırsat kollar; yaya kaçar, polis karşılık verir. */
+function underFire(n, a) {
+  if (a.k === "p") return provoke(n, a);
+  if (a.k === "w") return void ((a.st = "flee"), (a.t = 0), (a.pose = ""), (a.tac = "hide"));
+  const id = Math.floor(a.i / 5);
+  n.rep ??= [];
+  n.rep[id] = -3;
+  W.crewPeople(W.crews[id]).forEach((p, j) => {
+    const i = id * 5 + j;
+    if (n.mob.some((m) => m.k === "c" && m.i === i)) return;
+    const m = wake(n, { k: "c", i, ...p }, brave({ k: "c", i }) ? "fight" : "flee");
+    m.quit = m.st === "flee";
+    m.tac = m.quit ? "hide" : "";
+    m.cd = 60 + j * 40;
+    learn(m.mind, n, beat, "göz");
+    m.mind.shot = m.mind.gun = beat;
+  });
+  if (!["fight", "flee"].includes(a.st)) a.st = "fight";
+  a.mind.shot = beat;
+  const other = n.mob.find((m) => m.k === "c" && m !== a && !m.down);
+  if (other) say(other, "silahTayfa", 170);
+}
+/** Polisin atışı: uzaksan ve hareket ediyorsan ıskalar. parts: açıkta kalan yerlerin (tactics.js, exposed); az yerin açıktaysa vurulman zordur. */
+export function copShot(n, a, P, d, parts) {
   const move = abs(n.v) > 4 ? 0.45 : abs(n.v) > 1 ? 0.7 : 1,
-    hit = random() < clamp(0.66 - d * 0.024, 0.16, 0.6) * move * (bare > 0.9 ? 1 : bare > 0.5 ? 0.65 : 0.35),
+    hit = random() < clamp(0.66 - d * 0.024, 0.16, 0.6) * move * [0, 0.35, 0.65, 1][parts.length],
     dir = toward(a, P);
   noise("silah", a.x, a.z);
-  const u = !hit && bare < 0.9 ? cast(a.x, a.z, MUZZLE, P.x, P.z, 0.9) : 1;
-  if (u < 1 && d * (1 - u) < 4.5) {
-    // arkasına saklandığın arabaya ya da duvara çarptı
-    const o = lastHit();
-    return emit("shot", { x: a.x + 0.6 * sin(dir), y: 1.44, z: a.z - 0.6 * cos(dir), tx: a.x + (P.x - a.x) * u, ty: MUZZLE - (MUZZLE - 0.9) * u, tz: a.z + (P.z - a.z) * u, gun: 0, on: o.kind === "araba" ? "car" : "wall", who: a.k + a.i });
+  let q = parts[Math.floor(random() * parts.length)],
+    on = "man";
+  if (!hit) {
+    // yanından geçer, yolundaki ilk şeye çarpar
+    const off = (random() < 0.5 ? -1 : 1) * (0.5 + random() * 0.7),
+      k = d + 9;
+    q = { x: a.x + k * sin(dir) + off * cos(dir), y: 0.9 + random(), z: a.z - k * cos(dir) + off * sin(dir) };
+    const u = castShot(a.x, a.z, MUZZLE, q.x, q.z, q.y);
+    on = u >= 1 ? "air" : lastHit().kind === "araba" ? "car" : "wall";
+    if (u < 1) q = { x: a.x + (q.x - a.x) * u, y: MUZZLE + (q.y - MUZZLE) * u, z: a.z + (q.z - a.z) * u };
   }
-  const off = hit ? 0 : (random() < 0.5 ? -1 : 1) * (0.5 + random() * 0.7),
-    k = hit ? d : d + 9;
-  emit("shot", {
-    x: a.x + 0.6 * sin(dir) + 0.16 * cos(dir),
-    y: 1.44,
-    z: a.z - 0.6 * cos(dir) + 0.16 * sin(dir),
-    tx: a.x + k * sin(dir) + off * cos(dir),
-    ty: hit ? 1.2 : 0.9 + random(),
-    tz: a.z - k * cos(dir) + off * sin(dir),
-    gun: 0,
-    on: hit ? "man" : "air",
-    who: a.k + a.i,
-  });
+  emit("shot", { x: a.x + 0.6 * sin(dir) + 0.16 * cos(dir), y: BARREL, z: a.z - 0.6 * cos(dir) + 0.16 * sin(dir), tx: q.x, ty: q.y, tz: q.z, gun: 0, on, who: a.k + a.i });
   if (hit) take(n, a, "mermi", 0.5);
+  else if (n.remote) tellHit(n.me, n.tag, "", a.i, "mermi", 0, dir); // ıskalayan mermiyi de görsün
 }
 
-const near = (n, t, r) =>
-  people(n, t, r)
-    .filter((p) => !p.down)
-    .sort((p, q) => dist(p, n) - dist(q, n))[0];
+// --- Arkadaşlarla ortak dövüş ---
+// Herkes kendi yanındakilerin canını kendisi tutar. Arkadaşımızın karşısındakine vurunca isabeti ona bildiririz; o uygular.
+// Bizimkilerden biri arkadaşımıza dönmüşse (a.foe) onun vuruşu da arkadaşımıza aynı yolla gider.
+let hitNo = Math.floor(Date.now() / 100) % 1e9; // yeniden bağlanınca da artarak gider
+/** k: "" oyuncunun kendisine, değilse vurulanın türü. dmg 0: ıska. s: çarpan aracın hızı, y: isabetin yüksekliği */
+function tellHit(n, to, k, i, m, dmg, dir, { s = 0, y = 1.3 } = {}) {
+  n.hits = [...(n.hits || []).slice(-5), { id: ++hitNo, to, k, i, m, dmg: Math.round(dmg), dir: wrap(dir), s, y }];
+  n.hitAt = beat;
+}
+/** Arkadaşımızın karşısındakine vurduk. Devirdiğimizi biz sayarız: öldürdüysek ihbar bize gelir, arkadaşımıza değil. */
+function hitAway(n, p, what, dmg, dir, o = {}) {
+  const m = MOVES[what],
+    ran = what === "araba";
+  n.f.counter = 0;
+  tellHit(n, p.of, p.k, p.i, what, dmg, dir, o);
+  emit("hit", { x: p.x, z: p.z, y: o.y ?? (what === "tekme" ? 1.08 : 1.4), p: ran ? 1.6 : what === "mermi" ? 0.9 : dmg / 20, dir, blade: m.blade, shot: what === "mermi", car: ran, hz: ran ? 0 : groanOf(voiceOf(p.k, p.i)[0]) });
+  if (!ran && dmg < p.hp) return;
+  downed.set(p.of + p.k + p.i, beat);
+  if (downed.size > 30) downed.delete(downed.keys().next().value);
+  if (ran ? o.s >= DEADLY : m.blade || what === "mermi") killed(n, p, what);
+  else if (!ran) n.downs = (n.downs || 0) + 1;
+}
+const guests = new Map();
+/** Arkadaşımız, bizim yanımızdakilerin gözünden: yeri ve elindeki onun, çevre bizim. { n, T: gördükleri, light } */
+function guest(n, p) {
+  let g = guests.get(p.tag);
+  if (g?.at !== beat) {
+    const q = { ...p, f: p.f || {}, mob: n.mob, law: lawOf(n), rep: [], calm: (n.calm ??= []), kp: null, brawl: false, racing: false, remote: true, me: n };
+    guests.set(p.tag, (g = { at: beat, n: q, T: seenAs(p), light: lightAt(p) }));
+  }
+  return g;
+}
+/** a bir arkadaşımıza dönmüşse onu verir; arkadaş düştüyse, uzaklaştıysa ya da çoktan bıraktıysa yeniden bize bakar. */
+function foeOf(n, a) {
+  const p = pals.find((q) => q.tag === a.foe);
+  if (p && !p.f?.down && !indoors(p) && dist(p, a) < 48 && beat - a.foeAt < (armed(p) ? 2400 : 900)) return guest(n, p);
+  const spot = lawOf(n).spot;
+  drop(a);
+  a.foe = a.hunt = null;
+  a.pose = a.tac = "";
+  a.mind = newMind();
+  if (a.st === "cop") spot && learn(a.mind, spot, spot.at, "haber");
+  else if (a.st === "fight") ((a.st = "back"), (a.t = 0), (a.angry = true));
+  return null;
+}
+/** Vurulan, vuran arkadaşımıza döner (q: guest). İki memur varsa biri ona, öteki bize bakar. */
+function turnTo(q, a) {
+  if (a.down || a.boss || a.st === "actor") return;
+  if (a.foe !== q.tag) {
+    const mate = a.k === "p" && q.mob.find((b) => b !== a && b.k === "p" && !b.down && b.foe === q.tag);
+    if (mate && lawOf(q).h) return void (mate.foeAt = beat);
+    drop(a);
+    a.foe = q.tag;
+    a.hunt = null;
+    a.lost = a.blank = 0;
+    a.mind = newMind();
+  }
+  a.foeAt = beat;
+  learn(a.mind, q, beat, "göz");
+  if (q.pistol) a.mind.gun = a.mind.shot = beat;
+}
+const heard = new Map(); // etiket -> [arkadaşın son işlenen vuruşu, son atışı]
+/** Arkadaşlarımızın bizimkilere ve bize vuruşları, bizimkilerin yakınına ateşi. */
+function fromFriends(n, t, myTag) {
+  if (n.hits && beat - n.hitAt > 200) delete n.hits;
+  for (const p of pals) {
+    const last = heard.get(p.tag),
+      hits = p.hits || [],
+      seq = p.sh?.[0] ?? 0;
+    heard.set(p.tag, [hits.reduce((v, h) => max(v, h.id), last?.[0] ?? 0), seq]);
+    if (!last) continue; // yeni gelenin eski vuruşları sayılmaz
+    const q = guest(n, p).n;
+    if (seq && seq !== last[1]) friendShot(q, p.sh);
+    for (const h of hits) {
+      if (h.id <= last[0] || h.to !== myTag) continue;
+      const a = h.k && n.mob.find((b) => b.k === h.k && b.i === h.i && !b.down);
+      if (!h.k) hitMe(n, p, h);
+      else if (a && a.st !== "actor" && dist(a, p) < (h.m === "mermi" ? RANGE + 6 : 8)) hitBy(q, a, h, t);
+    }
+  }
+  if (heard.size > 12) for (const k of heard.keys()) pals.some((p) => p.tag === k) || heard.delete(k);
+}
+/** Arkadaşımız bizim karşımızdakine vurdu. */
+function hitBy(q, a, h, t) {
+  turnTo(q, a);
+  if (h.m === "araba") return runOver(q, a, h.dir, h.s);
+  damage(q, a, h.m, h.dmg, h.dir, h.y);
+  h.m === "mermi" ? underFire(q, a) : struck(q, a, t);
+  if (a.hp <= 0) fell(q, a, h.dir, h.m);
+}
+/** Arkadaşımızın yanındakilerden biri bize vurdu ya da ateş etti. */
+function hitMe(n, p, h) {
+  const from = { i: h.i, x: n.x - sin(h.dir), z: n.z + cos(h.dir) },
+    a = p.mob?.find((b) => b.i === h.i && b.st === "cop");
+  if (h.m === "mermi") {
+    const off = h.dmg ? 0 : random() < 0.5 ? -0.8 : 0.8,
+      far = h.dmg ? 0 : 7,
+      o = a || { x: n.x - 12 * sin(h.dir), z: n.z + 12 * cos(h.dir) };
+    emit("shot", { x: o.x + 0.6 * sin(h.dir), y: BARREL, z: o.z - 0.6 * cos(h.dir), tx: n.x + off * cos(h.dir) + far * sin(h.dir), ty: 1.2, tz: n.z + off * sin(h.dir) - far * cos(h.dir), gun: 0, on: h.dmg ? "man" : "air" });
+  }
+  if (h.dmg) take(n, from, h.m, h.dmg / MOVES[h.m].dmg);
+}
+/** Arkadaşımız ateş etti: yanından mermi geçen memur ona döner, olayı izleyen yaya kaçar. */
+function friendShot(q, [, x, , z]) {
+  noise("silah", q.x, q.z);
+  for (const a of pinDown(q, q, { x, z })) if (a.k === "p" && a.st === "cop") turnTo(q, a);
+  for (const a of q.mob)
+    if (!a.down && a.k === "w" && ["watch", "shout", "calm", "back"].includes(a.st) && dist(a, q) < 40 && hears(a, { x: q.x, z: q.z, r: LOUD.silah })) ((a.st = "flee"), (a.t = 0), (a.pose = ""), (a.tac = "hide"), (a.mind.shot = beat));
+}
+
+const near = (n, list) => list.filter((p) => !p.down).sort((p, q) => dist(p, n) - dist(q, n))[0];
 
 /** Kavga ve selam düğmeleri. Bu ad bir sokak hareketi değilse null döner. */
 export function playerMove(n, name, t, peers = []) {
@@ -649,7 +821,7 @@ export function playerMove(n, name, t, peers = []) {
   if (name === "vur0") return (f.trig = 0), "";
   if (riding(n)) return "Önce araçtan in";
   if (indoors(n)) return "İçeride olmaz";
-  if (f.down) return "";
+  if (f.down || n.dead) return "";
   if (name === "selam") return greet(n, t);
   if (name === "gard") return (f.g = 1), "";
   if (name === "silah") return f.mt || f.hit ? "" : draw(n);
@@ -662,7 +834,7 @@ export function playerMove(n, name, t, peers = []) {
     if (f.mt || f.tick - (f.dodged || -99) < 34) return "";
     f.dodged = f.tick;
     f.safe = 19;
-    const foe = near(n, t, 3.5),
+    const foe = near(n, around(n, peers, t, 3.5)),
       ang = foe ? toward(n, foe) + (foe.side || 1) * 1.75 : n.a + 1.6;
     f.px = sin(ang) * 0.1;
     f.pz = -cos(ang) * 0.1;
@@ -674,7 +846,7 @@ export function playerMove(n, name, t, peers = []) {
       f.last = f.tick;
     }
     // Yakındaki hedefe dön ve bir adım at.
-    let foe = near(n, t, 3.1);
+    let foe = near(n, around(n, peers, t, 3.1));
     const pal = peers.filter((p) => !riding(p) && dist(p, n) < 2.6).sort((p, q) => dist(p, n) - dist(q, n))[0];
     if (pal && (!foe || dist(pal, n) < dist(foe, n))) foe = pal;
     if (foe) {
@@ -692,7 +864,7 @@ export function playerMove(n, name, t, peers = []) {
 }
 
 function greet(n, t) {
-  const p = near(n, t, 4.2),
+  const p = near(n, people(n, t, 4.2)),
     K = kubraFor(n);
   if (K && dist(n, K) < 4.2 && (!p || dist(n, K) < dist(n, p))) {
     n.wave = 90;
@@ -709,23 +881,21 @@ function greet(n, t) {
     if (n.street?.id === id && n.street.hello) return "Zaten selam verdin";
     n.rep[id] = min(3, (n.rep[id] || 0) + 1);
     if (n.street) n.street.hello = true;
-    chatter("c" + p.i, "tayfaSelam", 190, true, n.rep[id] > 1 ? 4 : 3);
+    chatter("c" + p.i, "tayfaSelam", 190, true, n.rep[id] > 1 ? linesOf("tayfaSelam", [4, 5], [6]) : linesOf("tayfaSelam", [3], [7]));
     if (n.rep[id] > 1) n.life = min(100, (n.life ?? 100) + 25);
     return "";
   }
   if (p.idle) {
     chatter("w" + p.i, "selam", 170, true);
     if (n.lastHello !== p.i) ((n.lastHello = p.i), (n.hellos = (n.hellos || 0) + 1));
-  } else if (p.st === "cop") a_say(p);
-  else if (p.k === "z" || p.k === "p") say(p, "polisGitti", 150, 2);
+  } else if (p.st === "cop") say(p, "polis", 150);
+  else if (p.k === "p") say(p, "polisGitti", 150, 2);
   else if (p.st === "watch" || p.st === "back") say(p, p.angry ? "kacti" : p.k === "c" ? "tayfaSelam" : "selam", 150);
   else say(p, "kizgin", 140);
   return "";
 }
-const a_say = (a) => say(a, a.k === "z" ? "zabita" : "polis", 150);
 
 // --- Kübra: parkın köşesinde, kendi motorunun yanında durur. Kavgaya girmez ama lafını esirgemez. ---
-/** Oyuncu Kübra olarak oynuyorsa parkta Kübra yoktur. */
 /** Kübra şu an nerede: parkta, bıraktığın yerde ya da hiçbir yerde (yanında gidiyor, başkasıyla, sen osun). */
 export const kubraFor = (n) => (n.style === 15 || n.kgone || n.kp?.on ? null : n.kp || W.kubra);
 let kubraCool = 0,
@@ -745,15 +915,38 @@ function stepKubra(n) {
   kubraNear = true;
   if (n.pistol) kubraSays("kubraSilah", 180, false, random() < 0.5 ? 0 : 1);
   else if (n.knife) kubraSays("kubraBicak");
-  else kubraSays("kubra", 200, false, (n.kubra ? 3 : 0) + Math.floor(random() * 3));
+  else kubraSays("kubra", 200, false, n.kubra ? linesOf("kubra", [3, 4, 5], [1, 2, 3, 4]) : linesOf("kubra", [0, 1, 2], [0]));
 }
 
-/** Bir vuruş oyuncuya geldi. */
-function take(n, from, mv, scale) {
+/** Oyuncu savrulup yere düşer. */
+function throwMe(n, dir, [s, u, kind], ticks) {
+  const f = fightOf(n);
+  fling(f, dir, s, u, kind);
+  f.px = (sin(dir) * s) / 60;
+  f.pz = (-cos(dir) * s) / 60;
+  f.down = f.dd = ticks;
+  f.mt = f.hit = f.g = f.trig = 0;
+  f.q = "";
+}
+/** Giderken araçtan inen, aracın hızıyla yuvarlanır. Canı pek az gider, bundan ölünmez. */
+export function tumble(n, v, a) {
   const f = fightOf(n),
-    m = MOVES[mv],
+    s = abs(v),
+    dir = v < 0 ? a + PI : a;
+  throwMe(n, dir, [s, clamp(1.1 + s * 0.05, 1.2, 3), 3], Math.round(110 + 38 * Math.log(max(1, s))));
+  f.dmg = Math.round(min(7, 2 + 0.12 * s));
+  f.flash = 45;
+  n.life = max(1, (n.life ?? 100) - f.dmg);
+  noise("düşme", n.x, n.z, true);
+  emit("fall", { x: n.x, z: n.z, p: 0.6 + min(1, s / 25), me: true, dir, roll: true, clean: n.style === 15, hz: groanOf(heroVoice(n.style || 0)) });
+}
+/** Bir vuruş oyuncuya geldi. Uzaktaki arkadaşımızaysa ona bildirilir. */
+function take(n, from, mv, scale) {
+  const m = MOVES[mv],
     dir = toward(from, n);
-  if (f.down || riding(n)) return;
+  if (n.remote) return tellHit(n.me, n.tag, "", from.i, mv, m.dmg * scale, dir);
+  const f = fightOf(n);
+  if (f.down || n.dead || riding(n)) return;
   f.calm = 0;
   if (f.safe > 0) {
     f.counter = 55;
@@ -781,14 +974,37 @@ function take(n, from, mv, scale) {
   f.dmg = max(1, Math.round(dmg));
   f.flash = 45;
   n.life = max(0, (n.life ?? 100) - f.dmg);
-  if (!n.life) {
-    f.down = f.dd = 260;
-    f.g = 0;
-    f.fall = cos(wrap(dir - n.a)) > 0 ? -1 : 1;
-    emit("fall", { x: n.x, z: n.z, p: 1, me: true, dir, wound: mv === "mermi" || !!m.blade, clean: n.style === 15 });
-    for (const a of n.mob || [])
-      if (a.st === "fight") ((a.st = "back"), (a.t = 0), (a.angry = true), random() < 0.6 && quiet() && say(a, "yendi", 190));
-  }
+  if (n.life) return;
+  // Canı bitti. Jopla ve hikâyenin kavgasında düşen bayılır, sonra kalkar; ötekilerde ölür.
+  const dead = mv !== "jop" && !n.brawl && !n.racing;
+  throwMe(n, dir, THROW[mv] || THROW.sag, dead ? 600 : 260);
+  if (dead) ((n.dead = { t: 0 }), (f.dead = true));
+  emit("fall", { x: n.x, z: n.z, p: 1, me: true, dir, dead, wound: mv === "mermi" || !!m.blade, clean: n.style === 15 });
+  for (const a of n.mob || [])
+    if (a.st === "fight" && !a.foe) ((a.st = "back"), (a.t = 0), (a.angry = true), random() < 0.6 && quiet() && say(a, "yendi", 190));
+}
+/** Ölümden sonra: ekran kararır, hastanenin önünde sapasağlam uyanır. Peşindekiler dağılmış, elindeki cebine girmiştir. */
+function stepDeath(n) {
+  if (++n.dead.t === WAKE_UP) {
+    const s = W.hospital;
+    ((n.x = s.x), (n.z = s.z), (n.a = s.a), (n.v = 0));
+    delete n.door;
+    n.life = 100;
+    n.f = fresh();
+    n.knife = n.pistol = false;
+    n.deaths = (n.deaths || 0) + 1;
+    clearOut(n);
+    n.law = Object.assign(lawless(), { cars: n.law.cars });
+    emit("woke", {});
+  } else if (n.dead.t > WAKE_UP + 100) delete n.dead;
+}
+export const WAKE_UP = 230;
+/** Oyuncu başka yere götürüldü: çevresindekiler dağılır. Arkadaşımızın gözünün önündekiler kaybolmaz, yürüyüp gider. */
+function clearOut(n) {
+  const kept = (o) => pals.some((p) => dist(p, o) < 45);
+  n.mob = n.mob.filter(kept);
+  for (const a of n.mob) if (!a.down && !a.foe) (drop(a), (a.pose = ""), (a.st = a.k === "p" ? "leave" : "back"), (a.t = 0));
+  lawOf(n).cars = lawOf(n).cars.filter(kept);
 }
 
 function giveUp(n, a, mute = false) {
@@ -802,6 +1018,13 @@ function giveUp(n, a, mute = false) {
   if (!mute && random() < 0.75 && quiet()) say(a, "kacti", 190);
 }
 
+/** Ölen öylece yatar. Kendisini de, yeniden belireceği yeri de kimse görmüyorken kaldırılır. */
+function lieDead(n, a, t) {
+  if (a.down > LYING) a.down--;
+  if (a.t % 30 || a.t < (n.mob.filter((b) => b.dead).length > 6 ? 600 : 1600) || !unseen(a.x, a.z)) return;
+  const h = a.k === "w" && W.walkerAt(a.i, t);
+  if (!h || unseen(h[0], h[1])) a.gone = true;
+}
 function stepPerson(n, a, t, P, hidden) {
   a.t++;
   const her = a.vs && a.st === "fight" && ally(n); // hikâyede Kübra'ya saldıran
@@ -809,26 +1032,20 @@ function stepPerson(n, a, t, P, hidden) {
   if (a.sayT > 0) a.sayT--;
   if (a.next) takeTurn(a);
   if (a.cd > 0) a.cd--;
-  if (a.vx || a.vz) {
-    const x = a.x + a.vx,
-      z = a.z + a.vz;
-    if (free(x, z, 0.3, a)) ((a.x = x), (a.z = z));
-    a.vx *= 0.88;
-    a.vz *= 0.88;
-    if (abs(a.vx) + abs(a.vz) < 0.002) a.vx = a.vz = 0;
-  }
+  if (a.vx || a.vz) drift(a, a, "vx", "vz", 0.3);
   a.w = 0;
   if (a.pose === "dash") a.pose = ""; // koşusu sürüyorsa toCover yeniden yazar
   const d = dist(a, P),
     m = a.mind,
     tale = her || n.brawl; // hikâyenin kavgasında herkes karşısındakini bilir
+  if (a.dead) return lieDead(n, a, t);
   if (a.down) {
-    if (a.dd - a.down === 80 && a.k !== "p" && a.k !== "z") say(a, a.ran ? "ezildi" : "yerde", 150);
+    if (a.dd - a.down === 80 && a.k !== "p") say(a, a.ran ? "ezildi" : "yerde", 150);
     if (!--a.down) {
       a.hp = HP[a.k] * 0.55;
       a.t = 0;
       if (a.boss) ((a.st = "actor"), (a.hp = 24)); // hikâyenin kişisi kaçmaz, konuşmak için kalkar
-      else if (a.k === "p" || a.k === "z") a.st = "cop";
+      else if (a.k === "p") a.st = "cop";
       else if (a.quit || a.k === "c") a.st = "flee";
       else if (a.ran) ((a.st = "shout"), (a.ran = 0));
       else a.st = temper(a.i) === "kavgaci" && a.kos < 2 && d < 8 ? "fight" : "flee";
@@ -914,7 +1131,6 @@ function stepPerson(n, a, t, P, hidden) {
       a.a = g;
     }
     if (a.sayT <= 0) say(a, "bagiran", 125);
-    if (a.t === 150) crime(n, 0.06);
     if (a.t > 330) ((a.st = "back"), (a.t = 0), (a.angry = true));
   } else if (a.st === "watch" && a.tac) {
     // sesin geldiği yana döner, ya da polise senin gittiğin yönü gösterir
@@ -929,7 +1145,7 @@ function stepPerson(n, a, t, P, hidden) {
       go(n, a, toward(P, a), 1.5);
       a.a = g;
     }
-    if (a.cd <= 0) (quiet() && say(a, "izleyen", 135), (a.cd = 190 + random() * 260));
+    if (a.cd <= 0) (quiet() && say(a, n.mob.some((b) => b.dead && dist(a, b) < 14) ? "olum" : "izleyen", 135), (a.cd = 190 + random() * 260));
     if (a.t > 160 && !inFight(n)) ((a.st = "back"), (a.t = 0), (a.pose = ""));
   } else if (a.st === "actor") d > 0.9 && face(a, P, 0.12);
   else if (a.st === "calm") ((a.st = "back"), (a.t = 0));
@@ -943,36 +1159,38 @@ function stepPerson(n, a, t, P, hidden) {
       dh = dist(a, h);
     if (away) {
       go(n, a, toward(P, a), 1.9);
-      if (d > 25 || a.t > 900) a.gone = true;
+      if ((d > 25 || a.t > 900) && unseen(a.x, a.z)) a.gone = true;
     } else if (dh < 0.32) {
       a.a = wrap(a.a + clamp(wrap(h.a - a.a), -0.14, 0.14));
       if (abs(wrap(h.a - a.a)) < 0.2) a.gone = true;
     } else {
       go(n, a, toward(a, path(a, way(a, h))), dh > 7 ? 2 : 1.35);
-      if (a.t > 700 && d > 17 && dist(h, P) > 12) a.gone = true;
-      if (a.t > 2400) a.gone = true;
+      if (((a.t > 700 && d > 17 && dist(h, P) > 12) || a.t > 2400) && unseen(a.x, a.z) && unseen(h.x, h.z)) a.gone = true;
     }
   } else if (a.st === "cop") stepOfficer(n, a, P, d, hidden, t);
   else if (a.st === "leave") {
     const c = lawOf(n).cars.find((q) => q.id === a.car);
     if (c && a.k === "p") {
       go(n, a, toward(a, path(a, way(a, c))), PACE.ara);
-      if (dist(a, c) < 1.7 || a.t > 900) ((a.gone = true), c.crew++);
+      if (dist(a, c) < 1.7 || (a.t > 900 && unseen(a.x, a.z))) ((a.gone = true), c.crew++);
     } else {
       go(n, a, toward(P, a), 1.6);
-      if (d > 25 || a.t > 1500) a.gone = true;
+      if ((d > 25 || a.t > 1500) && unseen(a.x, a.z)) a.gone = true;
     }
   }
 }
 
-/** Zabıta ve polis: yaklaş, uyar, direnirse jop, yakalarsa kelepçe. Görmüyorsa arar, tanığa sorar. */
+/** Polis: yaklaşır, uyarır, direnene jop vurur, yakalarsa kelepçeler. Görmüyorsa arar, tanığa sorar. */
 function stepOfficer(n, a, P, d, hidden, t) {
   const l = lawOf(n),
     f = fightOf(n),
     m = a.mind;
   a.torch = false;
-  if (l.jail) return void (drop(a), (a.pose = "cuff"), face(a, P));
-  if (!l.h) return void (drop(a), (a.pose = ""), (a.st = "leave"), (a.t = 0));
+  if (!n.remote) {
+    if (l.jail) return void (drop(a), (a.pose = "cuff"), face(a, P));
+    if (!l.h) return void (drop(a), (a.pose = ""), (a.st = "leave"), (a.t = 0));
+    if (n.dead) return void (drop(a), (a.pose = ""), d > 2.4 ? go(n, a, toward(a, path(a, way(a, P))), PACE.ara) : face(a, P));
+  }
   if (hidden) {
     drop(a);
     face(a, P);
@@ -980,63 +1198,44 @@ function stepOfficer(n, a, P, d, hidden, t) {
     l.lost += 0.8;
     return;
   }
-  // Zabıta bıçağa ve silaha tek başına girmez: uzakta durur, polisi çağırır.
-  const shy = a.k === "z" && armed(n);
-  if (shy && !l.called && sees(m, beat)) {
-    l.called = 1;
-    crime(n, 0.5);
-    n.pistol ? say(a, "silahPolis", 170, 1) : say(a, "bicakPolis", 170, 2);
-  }
-  // Silah çektiysen polis de çeker: siperin arkasından uyarır, bırakmazsan ateş eder. Zabıta silahsızdır, siperde bekler.
+  // Silah çektiysen polis de çeker: siperin arkasından uyarır, bırakmazsan ateş eder.
   if (a.pose === "aim" && !n.pistol) a.pose = "";
-  if (n.pistol && !n.ride && !f.down && d < 34 && beat - max(m.gun, m.shot) < 900 && (a.k === "p" ? gunfight : waitBehind)(n, a, P, d)) return;
+  if (n.pistol && !n.ride && !f.down && d < 34 && beat - max(m.gun, m.shot) < 900 && gunfight(n, a, P, d)) return;
   const known = f.down || sees(m, beat);
   if (!known) {
     // gözden kaybetti: telsizdeki son yere gider, köşelere bakar, seni gören yayaya sorar
     if (a.cover) drop(a);
-    askAround(n, a, t);
+    if (!n.remote) askAround(n, a, t);
     a.torch = W.dark(); // gece fenerle arar
-    a.pose = a.k === "p" && n.pistol ? "aim" : a.pose === "look" ? "look" : ""; // silahlı adamı silahı elinde arar
-    return void hunt(n, a, a.lost && beat - a.lost > 260 ? PACE.ara : a.k === "p" ? PACE.police : PACE.guard);
+    a.pose = n.pistol ? "aim" : a.pose === "look" ? "look" : ""; // silahlı adamı silahı elinde arar
+    return void hunt(n, a, a.lost && beat - a.lost > 260 ? PACE.ara : PACE.police);
   }
   if (a.pose === "look") a.pose = "";
   a.look = 0;
   if (a.cover) drop(a);
-  const others = n.mob.filter((b) => b !== a && b.st === "cop" && !b.down && dist(b, P) < d).length,
-    want = shy ? (n.pistol ? 9 : 4) : others ? 1.35 : 1.05,
-    run = a.k === "p" ? PACE.police : PACE.guard;
+  const others = n.mob.filter((b) => b !== a && b.st === "cop" && !b.down && b.foe == a.foe && dist(b, P) < d).length,
+    want = others ? 1.35 : 1.05;
   // İki memur üst üste binmesin.
   for (const b of n.mob)
     if (b !== a && !b.down && dist(b, a) < 0.7) {
       const q = toward(b, a);
       if (free(a.x + 0.012 * sin(q), a.z - 0.012 * cos(q), 0.3, a)) ((a.x += 0.012 * sin(q)), (a.z -= 0.012 * cos(q)));
     }
-  if (d > want) go(n, a, toward(a, path(a, way(a, P))) + (others && d < 9 ? 0.25 * a.side : 0), d > 3 ? run : 2);
+  if (d > want) go(n, a, toward(a, path(a, way(a, P))) + (others && d < 9 ? 0.25 * a.side : 0), d > 3 ? PACE.police : 2);
   else face(a, P);
-  if (shy) return void (a.pose = "");
   if (a.cd <= 0 && a.sayT <= 0) {
-    armed(n) ? say(a, armWord(n, "Polis"), 150, n.pistol && a.k === "z" ? 1 : -1) : a_say(a);
-    a.cd = max(a.cd, 0);
-    if (d > 7 && a.k === "z") emit("whistle", { x: a.x, z: a.z });
-    a.talk = 230 + random() * 160;
-    a.cd = a.k === "p" && d < 2.2 ? 25 : 60;
+    say(a, armed(n) ? armWord(n, "Polis") : "polis", 150);
+    a.cd = d < 2.2 ? 25 : 60;
   }
   const resist = l.res > 0 || armed(n) || (f.mt > 0 && f.mv !== "siyir");
   if (d < 1.55 && resist && !f.down) {
     a.pose = "";
-    if (a.cd <= 34 && a.k === "p") {
+    if (a.cd <= 34) {
       a.mv = "jop";
       a.mt = a.md = MOVES.jop.d + 7;
       a.cd = 70 + random() * 45;
-    } else if (a.k === "z" && a.cd <= 0) {
-      a.mv = "sag";
-      a.mt = a.md = MOVES.sag.d + 9;
-      a.cd = 110;
     }
-  } else if (d < 1.5 && !riding(n)) {
-    a.pose = "cuff";
-    l.cuff += 1;
-  } else if (d < 2.4 && riding(n) && abs(n.v) < 1.2) {
+  } else if (!n.remote && (riding(n) ? d < 2.4 && abs(n.v) < 1.2 : d < 1.5)) {
     a.pose = "cuff";
     l.cuff += 1;
   } else a.pose = "";
@@ -1052,14 +1251,14 @@ function roadGoal(P) {
     : { ax: "x", c: rz, s: clamp(P.x, -164, 164) };
 }
 let carId = 0;
-function callCar(n, P, flip) {
+function callCar(n, P) {
   const g = roadGoal(P);
-  let s = g.s + (flip ? -95 : 95) * (g.s > 40 ? -1 : g.s < -40 ? 1 : random() < 0.5 ? 1 : -1);
+  let s = g.s + 95 * (g.s > 40 ? -1 : g.s < -40 ? 1 : random() < 0.5 ? 1 : -1);
   s = clamp(s, -164, 164);
-  const c = { id: ++carId, ax: g.ax, c: g.c, s, v: 14, dir: g.s > s ? 1 : -1, crew: 2, st: "come", t: 0, off: 2 };
+  // crew: arabada oturan memur sayısı, men: ekipten sağ kalanlar (0 ve 1)
+  const c = { id: ++carId, ax: g.ax, c: g.c, s, v: 14, dir: g.s > s ? 1 : -1, crew: 2, men: [0, 1], st: "come", t: 0, off: 2 };
   place(c, 1);
   lawOf(n).cars.push(c);
-  return c;
 }
 function place(c, k) {
   // yönün sağındaki şerit; köşeler yumuşar
@@ -1074,6 +1273,8 @@ function place(c, k) {
 }
 function stepCar(n, c, t, P) {
   c.t++;
+  // Ekipten kimse kalmadıysa araba olduğu yerde durur.
+  if (!c.men.length) return void ((c.v = c.roll = 0), (c.gone = dist(c, P) > 75 && unseen(c.x, c.z)));
   const l = lawOf(n);
   let S = l.spot || P;
   // Araçla kaçanı gördüğü yere varıp bulamadıysa aynı yöne bir süre daha gider.
@@ -1095,7 +1296,7 @@ function stepCar(n, c, t, P) {
   else if (c.st !== "go") vmax = min(vmax, Math.sqrt(max(0, 13 * (gap - (chase ? 4.5 : 6.5)))));
   // Önüne çıkan kimseyi ezmez: aradaki boşluğa göre frenler, dibindeyse durur.
   let near = 99;
-  for (const [q, l2, w2] of [[P, riding(n) ? 1 : 0.35, 0.35], ...(n.mob || []).filter((m) => m.k !== "p").map((m) => [m, 0.35, 0.3])]) {
+  for (const [q, l2, w2] of [[P, riding(n) ? 1 : 0.35, 0.35], ...(n.mob || []).filter((m) => m.k !== "p" && !m.dead).map((m) => [m, 0.35, 0.3])]) {
     const dx = q.x - c.x,
       dz = q.z - c.z,
       y = dx * sin(c.a) - dz * cos(c.a);
@@ -1121,6 +1322,12 @@ function stepCar(n, c, t, P) {
         [u, v] = c.ax === "z" ? [x - c.c, (z - c.s) * c.dir] : [z - c.c, (x - c.s) * c.dir];
       if (v > -4 && v < 15 && abs(u) < 3) ahead = true;
     }
+  // yolunda yatan ölünün de yanından dolaşır
+  for (const m of n.mob)
+    if (m.dead) {
+      const y = (m.x - c.x) * sin(c.a) - (m.z - c.z) * cos(c.a);
+      if (y > -3 && y < 15 && abs((m.x - c.c) * (c.ax === "z") + (m.z - c.c) * (c.ax === "x")) > 0.6 && dist(m, c) < 16) ahead = true;
+    }
   c.off += ((ahead ? 0 : 2) - c.off) * 0.05;
   const px = c.x,
     pz = c.z;
@@ -1129,23 +1336,22 @@ function stepCar(n, c, t, P) {
   const d = dist(c, S);
   if (c.st === "go") return dist(c, P) > 75 || abs(c.s) > 165 ? void (c.gone = true) : undefined;
   // Memurlar iner / yetişemezse geri biner.
-  if (c.crew === 2 && c.v < 0.6 && !turn && gap < 9 && d < 38 && !chase && l.h) {
-    for (const s of [1, -1]) {
-      let x = c.x + s * 1.35 * cos(c.a),
-        z = c.z + s * 1.35 * sin(c.a);
-      const a = wake(n, { k: "p", i: c.id * 2 + (s > 0 ? 0 : 1), x, z, a: c.a }, "cop");
+  if (c.crew >= c.men.length && c.v < 0.6 && !turn && gap < 9 && d < 38 && !chase && l.h) {
+    for (const j of c.men) {
+      const s = j ? -1.35 : 1.35,
+        a = wake(n, { k: "p", i: c.id * 2 + j, x: c.x + s * cos(c.a), z: c.z + s * sin(c.a), a: c.a }, "cop");
       a.car = c.id;
-      a.cd = s > 0 ? 0 : 60;
+      a.cd = j * 60;
       learn(a.mind, S, S.at, "haber"); // ihbarı telsizden biliyor
     }
     c.crew = 0;
     emit("door", { x: c.x, z: c.z });
-  } else if (c.crew < 2 && l.h) {
-    const mine = n.mob.filter((a) => a.car === c.id);
-    if (!mine.length) c.crew = 2;
-    else if (d > 24 && mine.every((a) => !a.down && dist(a, S) > 20)) {
+  } else if (c.crew < c.men.length && l.h) {
+    const mine = n.mob.filter((a) => a.car === c.id && !a.dead);
+    if (!mine.length) c.crew = c.men.length;
+    else if (d > 24 && mine.every((a) => !a.down && !a.foe && dist(a, S) > 20)) {
       for (const a of mine) a.gone = true;
-      c.crew = 2;
+      c.crew = c.men.length;
     }
   }
 }
@@ -1154,33 +1360,20 @@ function stepCar(n, c, t, P) {
 export const LOSE = 720;
 /** Yakalanma: ceza ve karakol. Ceza her zaman aynıdır. */
 export const FINE = 75;
-function busted(n, P) {
+function busted(n) {
   const l = lawOf(n),
-    s = stars(n),
-    polis = n.mob.some((a) => a.k === "p" && a.st === "cop");
-  const fine = min(n.cash, FINE);
+    fine = min(n.cash, FINE);
   n.cash -= fine;
-  l.h = 0;
-  l.cuff = 0;
-  l.eta = l.res = l.sent = 0;
+  l.h = l.cuff = l.eta = l.res = l.sent = 0;
   for (const a of n.mob) {
-    if (a.st === "fight" || a.st === "watch" || a.st === "shout") ((a.st = "back"), (a.t = 0));
-    if (a.st !== "cop") continue;
-    // Ekran kararana kadar polisler oyuncuyu bırakmaz.
-    if (polis && a.k === "p") ((a.pose = "cuff"), (a.mt = 0));
-    else ((a.st = "leave"), (a.t = 0), (a.pose = ""));
-  }
-  if (!polis) {
-    const z = n.mob.find((a) => a.k === "z");
-    if (z) say(z, "zabita", 190, 4);
-    n.tickets = (n.tickets || 0) + 1;
-    emit("ticket", { fine });
-    return;
+    if (a.foe) continue;
+    if (["fight", "watch", "shout"].includes(a.st)) ((a.st = "back"), (a.t = 0));
+    if (a.st === "cop") ((a.pose = "cuff"), (a.mt = 0)); // ekran kararana kadar bırakmazlar
   }
   n.busts = (n.busts || 0) + 1;
   n.knife = n.pistol = false;
-  l.jail = { t: 0, fine, s };
-  emit("busted", { fine, s });
+  l.jail = { t: 0, fine };
+  emit("busted", { fine });
 }
 
 function stepLaw(n, t, P, hidden) {
@@ -1200,60 +1393,35 @@ function stepLaw(n, t, P, hidden) {
       delete n.door;
       n.life = max(70, n.life ?? 100);
       n.f = fresh();
-      n.mob = [];
-      l.cars = [];
+      clearOut(n);
       emit("free", {});
     }
-    if (l.jail.t > 190) n.law = lawless();
+    if (l.jail.t > 190) n.law = Object.assign(lawless(), { cars: l.cars });
     return;
   }
   if (l.res > 0) l.res--;
-  const s = stars(n);
-  if (l.eta && !--l.eta && l.h) {
-    l.sent = s;
-    const S = (l.spot ||= { x: P.x, z: P.z, dx: 0, dz: 0, at: beat, ride: riding(n) });
-    if (s === 1) {
-      const g = [
-        [0, 22],
-        [0, -22],
-        [22, 0],
-        [-22, 0],
-      ]
-        .map(([x, z]) => ({ x: S.x + x, z: S.z + z }))
-        .filter((q) => free(q.x, q.z, 0.4) && dist(q, P) > 14)
-        .sort((p, q) => cos(toward(P, p) - n.a) - cos(toward(P, q) - n.a))[0] || { x: P.x, z: P.z + 15 };
-      const a = wake(n, { k: "z", i: 0, ...g, a: toward(g, S) }, "cop");
-      a.cd = 0;
-      learn(a.mind, S, S.at, "haber");
-      emit("whistle", { x: a.x, z: a.z });
-      emit("note", { text: "Zabıta geliyor" });
-    } else {
-      callCar(n, S, false);
-      emit("note", { text: "Polis yolda!" });
-    }
-  }
-  // Olay büyürse takviye
-  if (l.more > 0) l.more--;
-  if (l.sent && s > l.sent && !l.more) {
-    l.sent = s;
-    if (l.cars.length < 2) callCar(n, l.spot || P, l.cars.length > 0);
-    emit("note", { text: s === 3 ? "Takviye ekip çağrıldı!" : "Polis yolda!" });
+  // İhbardan bir süre sonra tek bir ekip gelir; içinde iki memur vardır, takviye gelmez.
+  if (l.h && l.eta && !--l.eta) {
+    l.sent = 1;
+    l.spot ||= { x: P.x, z: P.z, dx: 0, dz: 0, at: beat, ride: riding(n) };
+    if (l.cars.length > 1) l.cars.sort((p, q) => dist(p, P) - dist(q, P)).length = 1;
+    callCar(n, l.spot);
+    emit("note", { text: "Polis yolda!" });
   }
   for (const c of l.cars) {
     if (c.crew && c.st !== "go") carLooks(n, c, eyesOn, light); // arabadakiler de dışarı bakar
     stepCar(n, c, t, P);
   }
   l.cars = l.cars.filter((c) => !c.gone);
-  // Kimse aranmıyorsa küçük olaylar yavaşça unutulur.
-  if (l.h && !s && !l.eta && !l.sent && (n.f?.calm ?? 999) > 500) l.h = max(0, l.h - 0.0004);
   if (!l.h) {
-    for (const c of l.cars)
-      if (c.st !== "go" && (c.crew === 2 || c.t > 5000 || !n.mob.some((a) => a.car === c.id))) c.st = "go";
-    if (!l.cars.length && !n.mob?.some((a) => a.k === "z" || a.k === "p")) l.sent = l.ko = l.gun = 0;
+    for (const c of l.cars) if (c.st !== "go" && (c.crew >= c.men.length || c.t > 5000 || !n.mob.some((a) => a.car === c.id && !a.dead))) c.st = "go";
     return;
   }
+  if (n.dead) return;
+  // Gelen ekipten kimse kalmadıysa kovalamaca biter.
+  if (l.sent && !l.cars.some((c) => c.men.length)) return void ((l.h = l.cuff = l.sent = 0), delete l.spot, emit("note", { text: "Peşinde kimse kalmadı" }));
   // Gözden kaybolma: yakında olmaları yetmez, birinin seni gerçekten görmesi gerekir.
-  const cops = n.mob.filter((a) => a.st === "cop" && !a.down);
+  const cops = n.mob.filter((a) => a.st === "cop" && !a.down && !a.foe);
   const seen = !hidden && (cops.some((a) => sees(a.mind, beat)) || l.cars.some((c) => c.crew && c.mind && sees(c.mind, beat)));
   l.seen = seen;
   if (l.eta || seen) l.lost = 0;
@@ -1261,21 +1429,19 @@ function stepLaw(n, t, P, hidden) {
   // Uzun süre yeni bir olay çıkmazsa peşini bırakırlar.
   if (!l.eta) l.age = (l.age || 0) + 1;
   if (l.lost > LOSE || (l.age > 3300 && !cops.some((a) => dist(a, P) < 7))) {
-    l.h = 0;
-    l.cuff = 0;
-    l.lost = 0;
-    delete l.spot;
-    for (const a of n.mob) if (a.st === "cop") (drop(a), (a.pose = ""), (a.st = "leave"), (a.t = 0), say(a, "polisGitti", 150));
     if (l.sent) ((n.escapes = (n.escapes || 0) + 1), emit("escaped", {})); // peşinde kimse yoktuysa kaçmış sayılmazsın
+    l.h = l.cuff = l.lost = l.sent = 0;
+    delete l.spot;
+    for (const a of n.mob) if (a.st === "cop" && !a.foe) (drop(a), (a.pose = ""), (a.st = "leave"), (a.t = 0), a.down || say(a, "polisGitti", 150));
     return;
   }
   // Kelepçe
   if (l.cuff > 0) {
     if (!cops.some((a) => a.pose === "cuff")) l.cuff = max(0, l.cuff - 2);
     if (n.f?.down && cops.some((a) => dist(a, P) < 3)) l.cuff += 2;
-    if (l.cuff > 95) busted(n, P);
+    if (l.cuff > 95) return busted(n);
   }
-  if (n.f?.down && cops.length && n.f.down < 120) busted(n, P);
+  if (n.f?.down && n.f.fk !== 3 && n.f.down < 120 && cops.some((a) => dist(a, P) < 12)) busted(n);
 }
 
 // --- Hikâyede Kübra yanında yürür (n.kp.walk), gönderildiği yere gider (n.kp.to), kavgada yanında dövüşür. ---
@@ -1315,7 +1481,7 @@ function allyStrike(n, K) {
   a.vz = -cos(dir) * m.push;
   a.cut = false;
   emit("hit", { x: a.x, z: a.z, y: K.mv === "tekme" ? 1.08 : 1.5, p: m.dmg / 22, dir, remote: true, hz: groanOf(voiceOf(a.k, a.i)[0]) });
-  if (a.hp <= 0) (knock(n, a, dir, 1), (K.wins = (K.wins || 0) + 1));
+  if (a.hp <= 0) (fell(n, a, dir, K.mv), (K.wins = (K.wins || 0) + 1));
   else if (random() < 0.4 && !midWord(a)) say(a, "kizgin", 125);
 }
 /** Dibine girersen Kübra yüzü sana dönük bir adım açılır, iç içe durmazsınız. */
@@ -1456,7 +1622,7 @@ export function raid(n, id, wait) {
     ((a.st = "flee"), (a.t = 0), (a.quit = true));
   });
   (n.calm ??= [])[id] = 3600;
-  l.h = max(l.h, 1.6);
+  l.h = 1;
   l.eta = wait;
   l.lost = l.age = l.sent = 0;
   l.spot = { x: n.x, z: n.z, dx: 0, dz: 0, at: beat, ride: !!n.ride };
@@ -1474,6 +1640,8 @@ function lightAt(n) {
   if (riding(n)) return 0.85;
   return W.lamps.some(([x, z]) => abs(x - n.x) < 7 && abs(z - n.z) < 7) ? 0.8 : 0.5;
 }
+/** Bakanların gördüğü oyuncu */
+const seenAs = (n) => ({ x: n.x, z: n.z, v: n.v, ride: riding(n), dx: sin(n.a) * n.v, dz: -cos(n.a) * n.v, plain: !riding(n) && !armed(n) && abs(n.v) < 4.2 });
 /** Oyuncunun çıkardığı sesler: yavaş yürüyen duyulmaz, koşan ve motorlu olan yerini belli eder. */
 function footsteps(n, f) {
   const v = abs(n.v);
@@ -1484,9 +1652,11 @@ function footsteps(n, f) {
 }
 /** Sokağın bir adımı. */
 export function stepStreet(n, peers, t, myTag) {
-  const f = fightOf(n);
   n.mob ??= [];
   n.life ??= 100;
+  pals = peers;
+  if (n.dead) stepDeath(n);
+  const f = fightOf(n);
   const hidden = indoors(n),
     P = where(n);
 
@@ -1512,13 +1682,15 @@ export function stepStreet(n, peers, t, myTag) {
   else if (armed(n) && f.tick % 45 === 0) scare(n, t, n.pistol ? 6 : 4.2);
   for (const k of ["hit", "safe", "counter", "flash", "wait"]) if (f[k] > 0) f[k]--;
   if (f.load > 0) --f.load || (f.ammo = gunOf(n).capacity);
-  if (n.pistol && !f.down) {
+  if (n.pistol && !f.down && !n.dead) {
     if (f.ammo == null) f.ammo = gunOf(n).capacity;
     if (f.trig) shoot(n, t, peers);
     else if (f.ammo < gunOf(n).capacity && f.tick - f.shotAt > 260) reload(n); // ortalık durulunca kendisi doldurur
   } else f.trig = 0;
   if (f.down) {
-    if (!--f.down) ((n.life = 45), emit("note", { text: "Ayağa kalktın" }));
+    // ölen kalkmaz; bayılan kendine gelir, motordan yuvarlanan toparlanıp kalkar
+    if (n.dead) f.down = max(LYING, f.down - 1);
+    else if (!--f.down && !n.life) ((n.life = 45), emit("note", { text: "Ayağa kalktın" }));
   } else if (f.mt) {
     f.mt--;
     const m = MOVES[f.mv];
@@ -1530,17 +1702,8 @@ export function stepStreet(n, peers, t, myTag) {
       playerMove(n, q, t, peers);
     }
   }
-  if (f.px || f.pz) {
-    if (!riding(n) && !hidden) {
-      const x = n.x + f.px,
-        z = n.z + f.pz;
-      if (free(x, z, 0.42, n)) ((n.x = x), (n.z = z));
-    }
-    f.px *= 0.87;
-    f.pz *= 0.87;
-    if (abs(f.px) + abs(f.pz) < 0.002) f.px = f.pz = 0;
-  }
-  if (f.calm > 480 && n.life < 100 && n.food > 0 && f.tick % 40 === 0) n.life++;
+  if (f.px || f.pz) riding(n) || hidden ? (f.px = f.pz = 0) : drift(n, f, "px", "pz", 0.42);
+  if (f.calm > 480 && !n.dead && n.life < 100 && n.food > 0 && f.tick % 40 === 0) n.life++;
 
   // Arkadaşın yumruğu
   for (const p of peers) {
@@ -1550,15 +1713,20 @@ export function stepStreet(n, peers, t, myTag) {
     p0.set(p.tag, k.n);
   }
   for (const p of peers) if (!p0.has(p.tag)) p0.set(p.tag, p.atk?.n || 0);
+  fromFriends(n, t, myTag);
 
   // Duyular: herkes bakar, dinler, bildiğini hafızasına yazar.
-  eyesOn = hidden ? null : { x: n.x, z: n.z, v: n.v, ride: riding(n), dx: sin(n.a) * n.v, dz: -cos(n.a) * n.v, plain: !riding(n) && !armed(n) && abs(n.v) < 4.2 };
+  eyesOn = hidden ? null : seenAs(n);
   if (beat % 10 === 0) light = lightAt(n);
   refresh(moversNear(n, peers, t));
   if (!hidden) footsteps(n, f);
   glance(n, t, eyesOn, light);
   radio(n);
-  for (const a of n.mob) (think(n, a, eyesOn, light), stepPerson(n, a, t, P, hidden));
+  for (const a of n.mob) {
+    const g = a.foe && !a.down ? foeOf(n, a) : null; // karşısına arkadaşımızı almış mı?
+    if (g) (think(g.n, a, g.T, g.light), stepPerson(g.n, a, t, g.n, false));
+    else (think(n, a, eyesOn, light), stepPerson(n, a, t, P, hidden));
+  }
   stepAlly(n, P);
   n.mob = n.mob.filter((a) => !a.gone);
   // Birbirinin içinden geçmesinler
@@ -1574,13 +1742,15 @@ export function stepStreet(n, peers, t, myTag) {
       if (free(b.x + u, b.z + v, 0.3, b)) ((b.x += u), (b.z += v));
     }
   stepLaw(n, t, P, hidden);
-  crewTalk(n, peers);
+  if (n.cry && --n.cry.t <= 0) outcry(n);
+  crewTalk(n);
   stepKubra(n);
+  if (t != null && !hidden) murmur(n, t);
   if (t != null && !hidden && !n.seat) contact(n, t);
 }
 const p0 = new Map();
 
-function crewTalk(n, peers) {
+function crewTalk(n) {
   const c = W.crews.findIndex((q) => dist(n, q) < 6);
   if (n.street && (c !== n.street.id || riding(n))) {
     if (dist(n, W.crews[n.street.id]) > 7.5 || riding(n)) delete n.street;
@@ -1591,47 +1761,70 @@ function crewTalk(n, peers) {
   if (![0, 1, 2, 3, 4].some((j) => (minds.get("c" + (c * 5 + j))?.heed ?? 0) > 0.55)) return;
   n.rep ??= [];
   n.street = { id: c };
-  chatter("c" + c * 5, "tayfaSelam", 185, false, n.rep[c] < 0 ? 1 : n.rep[c] > 0 ? 2 : 0);
+  chatter("c" + c * 5, "tayfaSelam", 185, false, n.rep[c] < 0 ? linesOf("tayfaSelam", [1], [2, 3]) : n.rep[c] > 0 ? linesOf("tayfaSelam", [2], [4, 5]) : linesOf("tayfaSelam", [0], [0, 1]));
+}
+let hum = 400;
+/** Kendi aralarında konuşanlar: yanlarından geçerken kulağına çalınır. */
+function murmur(n, t) {
+  if (--hum > 0) return;
+  hum = 40;
+  if (!quiet() || n.brawl || n.racing || n.mob.some((a) => !a.down && a.st !== "back" && a.st !== "leave")) return;
+  const p = people(n, t, 10).filter((p) => p.idle && !p.down && (p.k === "c" || (p.k === "w" && dist(n, p) < 6.5)) && !chat.has(p.k + p.i));
+  if (!p.length) return;
+  const q = p[Math.floor(random() * p.length)];
+  chatter(q.k + q.i, q.k === "c" ? "tayfaLaf" : "yayaLaf", 150);
+  hum = 480 + random() * 600;
 }
 
+/** Araç çarptı: hızlısı öldürür, yavaşı savurup yere serer. */
+function runOver(n, a, dir, v) {
+  const dead = v >= DEADLY && mortal(n, a);
+  a.ran = 1;
+  a.cut = false;
+  a.a = wrap(dir + PI);
+  if (!n.remote) emit("hit", { x: a.x, z: a.z, y: 1, p: 1.6, dir, car: true });
+  noise("çarpma", a.x, a.z, !n.remote);
+  if (a.k === "p") provoke(n, a);
+  knock(n, a, dir, [clamp(0.55 * v, 2.5, 13), clamp(1.2 + 0.14 * v, 1.4, 6.5), 2], "araba", dead);
+}
 const bumps = new Map();
+/** Giden araç önündekine çarpar. q aracın kendisi: süren biz (n) ya da sürücüsü atlayıp kayan araç (n.park; d gidiş yönü). */
+export function ram(n, q, t) {
+  const v = abs(q.v);
+  if (v < 3) return;
+  const own = q === n,
+    car = own ? n.b === 2 || n.b === 8 : !!q.car,
+    way = (q.d ?? q.a) + (q.v > 0 ? 0 : PI),
+    at = own ? n : { mob: n.mob, calm: n.calm, x: q.x, z: q.z },
+    L = car ? 2.1 : 0.95,
+    B = car ? 0.88 : q.tip ? 0.8 : 0.36;
+  for (const p of around(at, pals, t, 5)) {
+    if (p.down) continue;
+    const dx = p.x - q.x,
+      dz = p.z - q.z,
+      along = dx * sin(way) - dz * cos(way),
+      side = dx * cos(way) + dz * sin(way);
+    if (along > -0.6 && along < L + 0.18 + v / 45 && abs(side) < B + 0.22) {
+      const dir = wrap(way + clamp(side * 0.7, -0.7, 0.7));
+      if (p.of) hitAway(n, p, "araba", MOVES.araba.dmg, dir, { s: v, y: 1 });
+      else {
+        runOver(n, p.idle ? wake(n, p, "calm") : p, dir, v);
+        gather(n, people(at, t, 12).filter((w) => w.idle && w.k === "w" && witness(n, w)));
+      }
+      q.v *= car ? 0.72 : 0.5;
+      n.hp = max(0, n.hp - v * (n.racing ? 0.08 : 0.35));
+    } else if (own && v > 7 && !cool && along > -1 && along < 2.5 && abs(side) < B + 1.5) {
+      cool = 100;
+      if (p.idle) chatter(p.k + p.i, "kilpayi", 140);
+      else if (p.k !== "p" && !p.of) say(p, "kilpayi", 140);
+    }
+  }
+}
 /** Yayaya omuz atma, araçla çarpma, sıyırıp geçme. */
 function contact(n, t) {
   if (cool > 0) cool--;
+  if (n.ride) return ram(n, n, t);
   const v = abs(n.v);
-  if (n.ride) {
-    if (v < 3) return;
-    const car = n.b === 2 || n.b === 8,
-      s = n.v > 0 ? 1 : -1,
-      L = car ? 2.1 : 0.95,
-      B = car ? 0.88 : 0.36;
-    for (const p of people(n, t, 5)) {
-      if (p.down) continue;
-      const dx = p.x - n.x,
-        dz = p.z - n.z,
-        along = (dx * sin(n.a) - dz * cos(n.a)) * s,
-        side = dx * cos(n.a) + dz * sin(n.a);
-      if (along > -0.6 && along < L + 0.18 + v / 45 && abs(side) < B + 0.22) {
-        const a = p.idle ? wake(n, p, "calm") : p,
-          dir = wrap((s > 0 ? n.a : n.a + PI) + clamp(side * 0.7, -0.7, 0.7));
-        a.ran = 1;
-        a.a = wrap(dir + PI);
-        emit("hit", { x: a.x, z: a.z, y: 1, p: 1.6, dir, car: true });
-        noise("çarpma", a.x, a.z, true);
-        const cop = a.k === "p" || a.k === "z";
-        knock(n, a, dir, clamp(v / 5.5, 1, 3));
-        n.v *= car ? 0.72 : 0.5;
-        n.hp = max(0, n.hp - v * (n.racing ? 0.08 : 0.35));
-        crime(n, cop ? 1.4 : 0.42);
-        if (cop) lawOf(n).res = 500;
-      } else if (v > 7 && !cool && along > -1 && along < 2.5 && abs(side) < B + 1.5) {
-        cool = 100;
-        if (p.idle) chatter((p.k === "w" ? "w" : "c") + p.i, "kilpayi", 140);
-        else if (p.k === "w" || p.k === "c") say(p, "kilpayi", 140);
-      }
-    }
-    return;
-  }
   if (v < 1.2 || cool) return;
   for (const p of people(n, t, 1.05)) {
     if (p.down || abs(wrap(toward(n, p) - n.a)) > 1.1) continue;
@@ -1658,7 +1851,7 @@ function setSoon(key) {
 /** Yürüyüş hızı çarpanı: vururken, korunurken, sersemken. */
 export function walkScale(n) {
   const f = n.f;
-  if (n.law?.jail) return 0;
+  if (n.law?.jail || n.dead) return 0;
   if (!f) return 1;
   if (f.down || f.hit > 4) return 0;
   if (f.mt) return f.mv === "siyir" ? 0.5 : 0.22;
@@ -1667,8 +1860,6 @@ export function walkScale(n) {
 /** Kavga sırasında oyuncunun bakacağı en yakın rakip. */
 export const rival = (n) =>
   (n.mob || [])
-    .filter((a) => (a.st === "fight" || (a.st === "cop" && n.law?.res > 0)) && !a.down && dist(a, n) < 6)
+    .filter((a) => (a.st === "fight" || (a.st === "cop" && n.law?.res > 0)) && !a.down && !a.foe && dist(a, n) < 6)
     .sort((p, q) => dist(p, n) - dist(q, n))[0];
-/** Trafik için yoldaki engeller. */
-export const obstacles = (n) => [...(n.mob || []), ...(n.law?.cars || []).map((c) => ({ ...c, b: 2, ride: true }))];
-export { chatter, crime, toward };
+export { chatter, toward };

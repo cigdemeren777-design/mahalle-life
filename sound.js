@@ -161,7 +161,7 @@ export function makeSound(ctx) {
       hiss(s, { f: 1500, f2: 500, q: 0.6, d: 0.055, v: 0.5 * p });
       hiss(s, { f: 3200, q: 0.8, d: 0.02, v: 0.22 * p });
       if (random() < 0.7 && !e.car) voice(s, { pitch: (e.hz || 128) * (0.92 + random() * 0.4), n: 1, rate: 7, v: 0.2, fall: 0.7 });
-      if (e.car) play.fall(e);
+      if (e.car) play.thud({ ...e, p: 1.5 });
     },
     hurt(e) {
       play.hit({ ...e, x: null, p: 0.8 });
@@ -178,10 +178,24 @@ export function makeSound(ctx) {
     dodge(e) {
       hiss(spot(e.x, e.z), { f: 900, f2: 2600, q: 1.3, a: 0.03, d: 0.12, v: 0.2 });
     },
+    /** Gövdenin yere çarpması; araçtan düşenin iniltisi de buradan gelir. */
+    thud(e) {
+      const s = spot(e.me ? null : e.x, e.z),
+        p = clamp(e.p, 0.2, 1.6);
+      tone(s, { f: 105 - 20 * p, f2: 38, d: 0.1 + 0.07 * p, v: 0.5 * p });
+      hiss(s, { f: 620, f2: 190, q: 0.5, d: 0.08 + 0.08 * p, v: 0.34 * p });
+      if (p > 0.7) hiss(s, { f: 2300, f2: 1100, q: 0.7, d: 0.06, v: 0.09 * p, at: 0.02 }); // giysinin hışırtısı
+    },
     fall(e) {
-      const s = spot(e.x, e.z);
-      tone(s, { f: 95, f2: 38, d: 0.2, v: 0.6, at: 0.22 });
-      hiss(s, { f: 500, f2: 180, q: 0.5, d: 0.2, v: 0.35, at: 0.2 });
+      if (e.me && e.hz) voice(spot(), { pitch: e.hz * 1.1, n: 2, rate: 5, v: 0.24, fall: 0.6 });
+    },
+    /** Yan yatmış motorun asfaltta sürtünmesi */
+    scrape(e) {
+      const s = spot(e.x, e.z, 11),
+        v = 0.1 + 0.22 * e.p;
+      hiss(s, { f: 2300 + random() * 900, q: 1.6, a: 0.01, d: 0.13, v });
+      hiss(s, { type: "lowpass", f: 700, f2: 420, a: 0.01, d: 0.13, v: v * 0.8 });
+      if (random() < 0.4) tone(s, { f: 1500 + random() * 1600, f2: 1100, wave: "triangle", d: 0.09, v: v * 0.16 });
     },
     bump(e) {
       const s = spot(e.x, e.z);
@@ -259,30 +273,6 @@ export function makeSound(ctx) {
       const s = spot(e.x, e.z, 13),
         base = [392, 415, 349, 440][(e.i || 0) % 4];
       for (const k of random() < 0.5 ? [0, 0.34] : [0]) for (const m of [1, 1.26]) tone(s, { f: base * m, wave: "sawtooth", a: 0.012, hold: k ? 0.5 : 0.22, d: 0.05, v: 0.12, at: k });
-    },
-    whistle(e) {
-      const s = spot(e.x, e.z, 16);
-      for (const [at, d] of [
-        [0, 0.28],
-        [0.4, 0.6],
-      ]) {
-        const o = ctx.createOscillator(),
-          m = ctx.createOscillator(),
-          md = ctx.createGain(),
-          g = ctx.createGain(),
-          t = ctx.currentTime + at;
-        o.frequency.value = 2750;
-        m.frequency.value = 34;
-        md.gain.value = 240;
-        m.connect(md).connect(o.frequency);
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(0.2, t + 0.02);
-        g.gain.setValueAtTime(0.2, t + d);
-        g.gain.linearRampToValueAtTime(0.0001, t + d + 0.05);
-        o.connect(g).connect(s);
-        for (const q of [o, m]) (q.start(t), q.stop(t + d + 0.08));
-        hiss(s, { f: 2800, q: 4, a: 0.02, d, v: 0.12, at });
-      }
     },
     door(e) {
       const s = spot(e.x, e.z);

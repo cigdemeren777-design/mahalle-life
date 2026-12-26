@@ -116,8 +116,6 @@ export const STOPS = [
 
 const inside = ([u0, v0, u1, v1, ...h], [a, b]) => [a + u0, b + v0, a + u1, b + v1, ...h];
 export const siteAt = (a, b) => SITES.find((s) => s.at[0] === a && s.at[1] === b);
-/** Girişlerin yeri ve baktığı yön: [x, z, dx, dz]. Önlerinde direk ve ağaç durmaz. */
-export const GATES = SITES.map(({ at: [a, b], gate: [u, v, du, dv] }) => [a + u, b + v, du, dv]);
 /** Bütün özel yerlerin duvarları, harita ölçüsünde. */
 export const SITE_SOLIDS = [...SITES.flatMap((s) => s.solids.map((q) => inside(q, s.at))), TAXI.solid, BEACH.kiosk];
 export const SITE_POSTS = [

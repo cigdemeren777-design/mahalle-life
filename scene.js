@@ -1,7 +1,7 @@
 // Hikâyenin ekrandaki yüzü: konuşma sahnesi, seçenekler, eldeki eşya, bölüm yazısı, mesaj bildirimi ve kamera.
 // Ne söyleneceği script.js'te, ne zaman söyleneceği story.js'tedir.
 import { ACROSS, BEHIND, CAST, SCENES, CHAPTERS, MESSAGES, wordOf } from "./script.js";
-import { lineOf, lineText, lengthOf, ownVoice } from "./talk.js";
+import { lineOf, lineText, lengthOf } from "./talk.js";
 
 const make = (tag, cls, parent, text = "") => {
   const e = document.createElement(tag);

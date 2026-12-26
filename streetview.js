@@ -1,4 +1,4 @@
-// Sokaktakilerin görüntüsü: yayalar, tayfalar, zabıta, polis, araçlar, vuruş efektleri,
+// Sokaktakilerin görüntüsü: yayalar, tayfalar, polis, araçlar, vuruş ve düşme efektleri,
 // başların üstündeki sözler ve can çubukları. Kurallar street.js'tedir; burası yalnızca çizer.
 import {
   AdditiveBlending,
@@ -17,12 +17,12 @@ import { marks, TORCH } from "./tactics.js";
 import { reach } from "./senses.js";
 import { crewOf } from "./folk.js";
 import { makeBlood } from "./blood.js";
+import { falling } from "./ragdoll.js";
 import { LADY_WALKERS, walkerStyle, crewStyle, voiceOf, heroVoice, groanOf } from "./cast.js";
 
 const { sin, cos, abs, PI, hypot, min, max, atan2, exp, random } = Math;
 const clamp = (v, a, b) => min(b, max(a, v));
 const wrap = (a) => atan2(sin(a), cos(a));
-const soft = (v) => ((v = clamp(v, 0, 1)), v * v * (3 - 2 * v));
 
 /** Kalan tik sayısından hareketin 0–1 arası ilerlemesi; isabet anı animasyonla aynı kareye gelir. */
 export function moveProgress(mv, left, total) {
@@ -33,13 +33,6 @@ export function moveProgress(mv, left, total) {
   const f = m.at / m.d,
     at = m.at + total - m.d;
   return done < at ? (done / at) * f : f + ((done - at) / (m.d - m.at)) * (1 - f);
-}
-/** Yere düşme ve kalkma: lie 0 ayakta, 1 yerde. */
-export function lying(down, total) {
-  if (!down) return { lie: 0, rise: 0 };
-  if (down < 50) return { lie: soft(down / 50), rise: 1 - down / 50 };
-  const t = (total - down) / 23;
-  return { lie: t < 1 ? t * t : 1 - 0.045 * sin(min(1, (t - 1) * 2.4) * PI), rise: 0 };
 }
 
 /** Siper ve arama duruşları (tactics.js'teki a.pose) */
@@ -104,7 +97,7 @@ export function makeStreetView(scene, kit) {
           ? i === 21
             ? makePerson(scene, 0xe6e0d2, false, 5, false, false, false, "", 0xf2ede2) // Kedili Sokak'ın Pamuk'u: saçı da montu da pamuk gibi
             : makePerson(scene, CREW_COLORS[((i % 5) + Math.floor(i / 5) * 2) % 5], false, crewStyle(i))
-          : makePerson(scene, kind === "z" ? 0x9cc3e6 : 0x16203c, false, [3, 6, 9, 0, 7, 2][i % 6], false, false, false, kind === "z" ? "zabita" : "polis");
+          : makePerson(scene, 0x16203c, false, [3, 6, 9, 0, 7, 2][i % 6], false, false, false, "polis");
     if (lady !== undefined) {
       const h = 0.905 + (i % 5) * 0.012;
       human.scale.set(h, h, h);
@@ -116,6 +109,7 @@ export function makeStreetView(scene, kit) {
     const b = { human, kind, i, ph: random() * 6, v: 0, stance: 0, guard: 0, new: true, seen: 0 };
     b.blob = contact(human, 1.05, 0.9);
     b.shadow = castPlanar(human);
+    if (kind === "p") human.userData.gun?.(-1, true); // tabancası baştan kılıfında
     return b;
   }
   const fixed = (key, kind, i) => {
@@ -130,6 +124,7 @@ export function makeStreetView(scene, kit) {
     return b;
   }
 
+  const solid = (x, z) => blocked(x, z, 0.05);
   let talkAt = null; // hikâye sahnesindeysek yerimiz: dibimizden geçen yaya kadraja girmesin
   /** Bir kişiyi çizer. p: konum, hareket ve durum; mine: kendi hesabımız (yumuşatma gerekmez). */
   function draw(b, p, dt, time, eye, mine) {
@@ -150,7 +145,9 @@ export function makeStreetView(scene, kit) {
     h.position.x += (p.x - px) * k;
     h.position.z += (p.z - pz) * k;
     h.position.y += (y - h.position.y) * (b.new ? 1 : 1 - exp(-dt * 12));
-    h.rotation.y = b.new ? -p.a : h.rotation.y + wrap(-p.a - h.rotation.y) * (1 - exp(-dt * 11));
+    if (b.new || !p.down) h.rotation.y = b.new ? -p.a : h.rotation.y + wrap(-p.a - h.rotation.y) * (1 - exp(-dt * 11));
+    const fell = falling(b, h, h, p, dt, solid, (q) => kit.event({ k: "thud", x: h.position.x, z: h.position.z, p: q })),
+      { lie } = fell;
     const moved = b.new ? 0 : min(6, hypot(h.position.x - px, h.position.z - pz) / max(dt, 0.008));
     b.new = false;
     const sliding = p.down || p.hit || p.mt;
@@ -163,7 +160,6 @@ export function makeStreetView(scene, kit) {
     const fight = p.st === "fight" || (p.st === "cop" && (p.mt || p.res));
     const e = 1 - exp(-dt * 9);
     b.stance += ((fight && !p.down ? 1 : 0) - b.stance) * e;
-    const { lie, rise } = lying(p.down, p.dd);
     let pose = p.pose || "";
     if (p.st === "shout") pose = p.t > 190 ? "call" : "rage";
     else if (p.st === "flee" && b.v < 1 && !SNEAK.includes(pose)) pose = "fear";
@@ -176,9 +172,7 @@ export function makeStreetView(scene, kit) {
       k: p.mt ? moveProgress(p.mv, p.mt, p.md) : 0,
       hit: p.hit ? p.hit / max(1, p.hd) : 0,
       hs: p.hs || 1,
-      lie,
-      rise,
-      fall: 1,
+      ...fell,
       pose: SNEAK.includes(pose) ? "" : pose,
       sneak,
       tilt: p.tilt == null ? 0.5 : 1 - p.tilt,
@@ -206,7 +200,13 @@ export function makeStreetView(scene, kit) {
       if (!mine) kit.event({ k: "hit", x: p.x, z: p.z, y: 1.45, p: 0.6, dir: p.a + PI, remote: true, wound: cut ? "bıçak" : "", hz: p.k && groanOf(voiceOf(p.k, p.i)[0]) });
     }
     b.lastHit = p.hit || 0;
-    if (b.wound > 0) blood.wounded(b, h.position.x, h.position.z, lie, () => h.userData.rig.head.getWorldPosition(v3), dt);
+    bleed(b, h.position, h, p, fell, dt);
+  }
+
+  /** Mermiyle, bıçakla düşenin ve ölenin altında kan birikir; yaralı yürürken damlatır. (Kübra’da kan yoktur.) */
+  function bleed(b, at, human, p, fell, dt) {
+    if (fell.fresh && (p.dead || p.fk === 1)) ((b.wound = 14), (b.pool = false));
+    if (b.wound > 0) blood.wounded(b, at.x, at.z, p.down ? (fell.rest ? 2 : 1) : 0, () => human.userData.rig.head.getWorldPosition(v3), dt);
   }
 
   /** Siper ve arama duruşlarının ağırlıkları; hiçbiri yoksa null döner, gövde boşuna hesaplanmaz. */
@@ -223,9 +223,11 @@ export function makeStreetView(scene, kit) {
     b.posed = pose;
     if (p.torch && pose !== "aim" && pose !== "cuff" && !p.mt && !p.down && !p.hit) pose = "torch";
     if (pose === "aim" && s.side) pose = "peek";
+    const turn = p.look ?? (p.pose === "look" ? 0.8 * sin(t * 1.7) : 0);
+    if (!s.any && !turn && !SNEAK.includes(pose)) return null; // dik duran, yürüyen: hesaplanacak bir şey yok
     let any = 0;
     for (const q of SNEAK) any += s[q] += ((pose === q ? 1 : 0) - s[q]) * e;
-    const turn = p.look ?? (p.pose === "look" ? 0.8 * sin(t * 1.7) : 0);
+    s.any = any > 0.0005 || abs(s.turn) > 0.0005;
     s.turn += (clamp(turn, -1.2, 1.2) - s.turn) * e;
     s.cower = p.k === "w" ? 1 : 0;
     return any > 0.02 || abs(s.turn) > 0.02 ? s : null;
@@ -288,6 +290,7 @@ export function makeStreetView(scene, kit) {
       ((x.lineWidth = 17), (x.strokeStyle = "#17120fe8"), x.strokeText(m, 48, 68));
       ((x.fillStyle = m === "!" ? "#ff5236" : "#ffd84a"), x.fillText(m, 48, 68));
     }));
+  for (const q of signs) q.s.material.map = signTex("?");
   function sign(key, b, m, left, time, aside) {
     let q = signs.find((s) => s.key === key) || signs.find((s) => !s.key);
     if (!q) return;
@@ -391,7 +394,7 @@ export function makeStreetView(scene, kit) {
     x.fillRect(0, 0, 32, 32);
   });
   const fx = Array.from({ length: 60 }, () => {
-    const s = new Sprite(new SpriteMaterial({ transparent: true, depthWrite: false }));
+    const s = new Sprite(new SpriteMaterial({ map: dust, transparent: true, depthWrite: false })); // resmi baştan verilir: gölgelendirici sonra değişmez
     s.visible = false;
     scene.add(s);
     return { s, t: 1, life: 1 };
@@ -486,11 +489,13 @@ export function makeStreetView(scene, kit) {
           o0: 0.9,
         });
       if (e.car) for (let i = 0; i < 4; i++) puff(e.x, y0, e.z, 1.2);
-    } else if (e.k === "fall") {
-      for (let i = 0; i < 6; i++) puff(e.x, y0, e.z, 1);
-      if (e.wound && !e.clean) blood.stain(e.x + 0.85 * sin(e.dir), e.z - 0.85 * cos(e.dir), { kind: 3, r: 0.44, grow: 5, wait: 0.7 });
-    }
-    else if (e.k === "crash") {
+    } else if (e.k === "thud") for (let i = 0; i < 2 + 3 * e.p; i++) puff(e.x, y0, e.z, 0.45 + 0.5 * e.p);
+    else if (e.k === "scrape") {
+      // yan yatıp kayan motorun kıvılcımı
+      for (let i = 0; i < 3 + 4 * e.p; i++)
+        spawn(flare, e.x + (random() - 0.5) * 0.7, y0 + 0.07, e.z + (random() - 0.5) * 0.7, { life: 0.3, vx: (random() - 0.5) * 4, vy: 0.5 + random() * 2, vz: (random() - 0.5) * 4, g: 8, s0: 0.07, s1: 0.02, add: true });
+      puff(e.x, y0, e.z, 0.6 + 0.5 * e.p);
+    } else if (e.k === "crash") {
       for (let i = 0; i < 9; i++)
         spawn(flare, e.x, 0.6, e.z, { life: 0.4, vx: (random() - 0.5) * 7, vy: random() * 4, vz: (random() - 0.5) * 7, g: 9, s0: 0.09, s1: 0.03, add: true });
       for (let i = 0; i < 4; i++) puff(e.x, 0, e.z, 1.4);
@@ -547,8 +552,8 @@ export function makeStreetView(scene, kit) {
   const said = new Map(); // konuşan -> söylediği söz
   const moving = new Set(); // ağzı oynayanlar
   const v3 = new Vector3();
-  const FULL = { w: 52, c: 58, z: 95, p: 130 };
-  const NAME = { z: "ZABITA", p: "POLİS", c: "TAYFA" };
+  const FULL = { w: 52, c: 58, p: 130 };
+  const NAME = { p: "POLİS", c: "TAYFA" };
   const sight = new Map();
   function sees(eye, p) {
     const n = Math.ceil(hypot(p.x - eye.x, p.z - eye.z) / 0.7);
@@ -634,15 +639,23 @@ export function makeStreetView(scene, kit) {
 
   let frameNo = 0,
     lens = null;
+  const upright = []; // standing() her karede aynı listeyi doldurur
+  const WALKER_KEY = Array.from({ length: WALKERS }, (_, i) => "w" + i),
+    CREW_KEY = Array.from({ length: CREWS.length * 5 }, (_, i) => "c" + i),
+    CAR_KEY = CARS.map((_, i) => "car" + i);
+  const tuck = (b) => b && ((b.human.visible = false), (b.new = true));
   return {
     effect,
     labels,
     talkers,
     /** Ekrandaki ayakta duran kişilerin yerleri: kamera bunların arkasında kalmaz. */
-    standing() {
-      const list = [...bodies.values(), ...pool].filter((b) => b.human.visible && !b.low).map((b) => b.human.position);
-      if (kubra?.human.visible) list.push(kubra.human.position);
-      return list;
+    standing(friends = []) {
+      upright.length = 0;
+      for (const b of bodies.values()) if (b.human.visible && !b.low) upright.push(b.human.position);
+      for (const b of pool) if (b.human.visible && !b.low) upright.push(b.human.position);
+      if (kubra?.human.visible) upright.push(kubra.human.position);
+      for (const q of friends) if (!q.ride && !q.seat) upright.push(q);
+      return upright;
     },
     /** Yakındakilerin sesleri, en yakından uzağa: kayıtları önceden insin diye. */
     voicesNear(me, clock) {
@@ -675,10 +688,11 @@ export function makeStreetView(scene, kit) {
       talkers.length = 0;
       const time = performance.now() / 1e3;
       const speak = (p, key, k, b) => {
+        if (p.dead && said.delete(key)) kit.event({ k: "hush", key }); // ölenin sözü yarıda kesilir
         const c = p.sayT > 0 ? p.say : -1,
           y = b.human.position.y;
         const hurt = (p.st === "fight" || p.st === "cop") && !p.down;
-        if (c >= 0 || hurt || k === "p" || k === "z")
+        if (c >= 0 || hurt || (k === "p" && !p.dead))
           talkers.push({ key, k, i: p.i, b, x: p.x, y, z: p.z, say: c, hp: hurt && p.hp < FULL[k] ? p.hp : undefined, name: NAME[k] && hurt ? NAME[k] : "", low: p.down > 50, dip: 0.6 * (b.sneak?.duck || 0) });
       };
       // 0. Kübra: hikâyenin kişisi, ilk o hazır olur
@@ -769,11 +783,17 @@ export function makeStreetView(scene, kit) {
       for (const b of pool) if (b.seen !== frameNo) b.human.visible = false;
       // 2. Tarifesinde yürüyenler
       for (let i = 0; i < WALKERS; i++) {
-        const key = "w" + i;
+        const key = WALKER_KEY[i];
         if (drawn.has(key)) continue;
-        const [x, z, , , a] = walkerAt(i, clock),
-          near = hypot(x - eye.x, z - eye.z) < 34;
-        const b = near ? fixed(key, "w", i) : bodies.get(key);
+        const w = walkerAt(i, clock),
+          x = w[0],
+          z = w[1],
+          a = w[4];
+        if (hypot(x - eye.x, z - eye.z) >= 34) {
+          tuck(bodies.get(key));
+          continue;
+        }
+        const b = fixed(key, "w", i);
         if (!b) continue;
         const c = chat.get(key);
         // laf atan yaya dönüp bakar
@@ -783,15 +803,17 @@ export function makeStreetView(scene, kit) {
       }
       // 3. Tayfalar kendi köşesinde
       CREWS.forEach((crew, id) => {
-        const gone = me.calm?.[id] > 0,
-          near = hypot(crew.x - eye.x, crew.z - eye.z) < 34;
-        (near ? crewPeople(crew) : [0, 1, 2, 3, 4]).forEach((p, j) => {
+        if (me.calm?.[id] > 0 || hypot(crew.x - eye.x, crew.z - eye.z) >= 34) {
+          for (let i = id * 5; i < id * 5 + 5; i++) drawn.has(CREW_KEY[i]) || tuck(bodies.get(CREW_KEY[i]));
+          return;
+        }
+        crewPeople(crew).forEach((p, j) => {
           const i = id * 5 + j,
-            key = "c" + i;
+            key = CREW_KEY[i];
           if (drawn.has(key)) return;
-          const b = near && !gone ? fixed(key, "c", i) : bodies.get(key);
+          const b = fixed(key, "c", i);
           if (!b) return;
-          if (!near || gone || crewBusy.has(i)) return void ((b.human.visible = false), (b.new = true));
+          if (crewBusy.has(i)) return void tuck(b);
           const c = chat.get(key),
             t = time + j;
           const facing = kit.partner?.() === key, // hikâye sahnesinde karşımızdaki
@@ -809,15 +831,19 @@ export function makeStreetView(scene, kit) {
       });
       // 4. Trafik
       let slot = true;
-      traffic.forEach((c, i) => {
-        const [x, z, , a] = trafficAt(i, clock),
+      for (let i = 0; i < traffic.length; i++) {
+        const q = trafficAt(i, clock),
+          x = q[0],
+          z = q[1],
+          a = q[3],
           d = hypot(x - eye.x, z - eye.z);
+        let c = traffic[i];
         if (!c) {
-          if (!slot || d > 96) return;
+          if (!slot || d > 96) continue;
           c = traffic[i] = makeCar(CARS[i], i);
           slot = false;
         }
-        if (!(c.g.visible = d < 88)) return;
+        if (!(c.g.visible = d < 88)) continue;
         c.g.position.set(x, 0, z);
         c.g.rotation.y = -a;
         c.g.userData.far(d > (c.g.userData.isFar ? 24 : 27) && (c.g.userData.isFar = true) || (c.g.userData.isFar = false));
@@ -829,9 +855,9 @@ export function makeStreetView(scene, kit) {
         c.last = clock;
         const s = kit.level() !== 0 && d < 26;
         for (const m of c.shadow) m.visible = s;
-        const t = chat.get("car" + i);
-        if (t) talkers.push({ key: "car" + i, k: "car", i, x: x - sin(a) * 0.2, y: -0.25, z, say: t.say });
-      });
+        const t = chat.get(CAR_KEY[i]);
+        if (t) talkers.push({ key: CAR_KEY[i], k: "car", i, x: x - sin(a) * 0.2, y: -0.25, z, say: t.say });
+      }
       // 5. Ekip arabaları
       let n = 0;
       for (const o of [me, ...peers])
@@ -889,20 +915,21 @@ export function makeStreetView(scene, kit) {
           moving.add(p.b.human);
         }
       stepFx(dt);
-      // Boş karelerde eksik modelleri hazırla: polis gelince takılma olmasın.
-      if (!born && !menu && frameNo % 5 === 0) {
-        if (pool.length < 4) {
-          const b = build(pool.length ? "p" : "z", pool.length);
-          b.human.visible = false;
-          b.seen = -9;
-          pool.push(b);
-        } else if (!patrol[0]) {
-          const g = police(0);
-          g && (g.g.visible = false);
-        }
+    },
+    /** Açılışta iki polis ve ekip arabası hazır edilir: olay çıkınca oyun takılmasın. */
+    prepare() {
+      while (pool.length < 2) {
+        const b = build("p", pool.length);
+        b.human.visible = false;
+        b.seen = -9;
+        pool.push(b);
       }
+      born = false;
+      police(0).g.visible = false;
+      born = false;
     },
     blood,
+    bleed,
     bodies,
     pool,
     traffic,

@@ -67,7 +67,7 @@ body.staged #bubbles,body.staged #toast{display:none!important}
 /* Telefon dik tutulurken aranma yazısının üstüne binmesin */
 @media(max-width:700px) and (orientation:portrait){body:has(#law:not([hidden])) #ping:not([hidden]){top:calc(var(--v) + 166px);width:min(52vw,204px)}
 body:has(#law:not([hidden])):has(#speed:not([hidden])) #ping:not([hidden]){top:calc(var(--v) + 246px)}}
-body.staged #ping,body:has(#menu:not([hidden])) #ping,body:has(#menu:not([hidden])) #chapter{display:none}
+body.staged #ping,body:has(#menu:not([hidden])) #ping,body:has(#menu:not([hidden])) #chapter,body:has(#modal:not([hidden])) #chapter{display:none}
 #phone{position:relative}
 #phone[data-new]:after{content:attr(data-new);position:absolute;right:-3px;top:-3px;min-width:19px;height:19px;padding:0 4px;box-sizing:border-box;border-radius:10px;background:#e23b3b;color:#fff;font:800 12px/19px Barlow,system-ui,sans-serif;text-align:center}
 #nav.tale{border-color:#ff8fb0;color:#ffd3e0}

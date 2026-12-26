@@ -19,11 +19,12 @@ let grid = new Map(),
   carsNow = () => [],
   carsWere = null,
   movers = [], // ekip arabaları gibi yer değiştirenler
-  struck = null;
+  struck = null,
+  bullet = false; // atılan ışın mermi mi? İnce direğe yalnızca o takılır
 const cellOf = (v) => floor(v / CELL) + 64;
 
 const wallBox = ([x0, z0, x1, z1, h = 10]) => ({ kind: "duvar", x0, z0, x1, z1, h });
-const post = ([x, z, r, h = 3]) => ({ kind: h < TALL ? "eşya" : "ağaç", x, z, r, h, x0: x - r, z0: z - r, x1: x + r, z1: z + r });
+const post = ([x, z, r, h = 3]) => ({ kind: h < TALL ? "eşya" : "ağaç", x, z, r, h, thin: r < 0.15, x0: x - r, z0: z - r, x1: x + r, z1: z + r });
 /** Araba: yeri, açısı, [yarı en, yarı boy], tavan yüksekliği. */
 export function carBox(x, z, a, [w, l] = [0.86, 2.08], h = 1.42) {
   const c = cos(a),
@@ -44,11 +45,11 @@ function build(list) {
 /**
  * Dünyanın engelleri.
  * @param walls [x0, z0, x1, z1, boy] kutuları
- * @param posts [x, z, yarıçap, boy] daireleri; ince direkler (yarıçapı 15 santimden az) kimseyi gizlemez, alınmaz
+ * @param posts [x, z, yarıçap, boy] daireleri; ince direk (yarıçapı 15 santimden az) kimseyi gizlemez, yalnızca mermiyi durdurur
  * @param cars duran arabaların listesini veren işlev: [x, z, açı]; liste değişince yenilenir
  */
 export function setSolids(walls, posts, cars = () => []) {
-  still = [...walls.map(wallBox), ...posts.filter((p) => p[2] >= 0.15).map(post)];
+  still = [...walls.map(wallBox), ...posts.map(post)];
   carsNow = cars;
   carsWere = null;
   refresh([]);
@@ -118,6 +119,7 @@ export function cast(ax, az, ay, bx, bz, by) {
       // ışının uzağından geçtiği kareye bakılmaz
       if (!list || abs(((i - 63.5) * CELL - ax) * dz - ((j - 63.5) * CELL - az) * dx) > L * CELL * 0.71) continue;
       for (const o of list) {
+        if (o.thin && !bullet) continue;
         const t = enter(o, ax, az, ay, dx, dz, dy);
         if (t < best) ((best = t), (struck = o));
       }
@@ -127,6 +129,13 @@ export function cast(ax, az, ay, bx, bz, by) {
     if (t < best) ((best = t), (struck = o));
   }
   return best;
+}
+/** Merminin yolu: aynı ışın, ince direkler de keser. */
+export function castShot(ax, az, ay, bx, bz, by) {
+  bullet = true;
+  const t = cast(ax, az, ay, bx, bz, by);
+  bullet = false;
+  return t;
 }
 /** Son ışının çarptığı engel: { kind: "duvar" | "araba" | "eşya" | "ağaç", ... } ya da null */
 export const lastHit = () => struck;
@@ -151,7 +160,6 @@ function wallsBetween(a, b) {
 export const EYES = {
   w: { fov: 120, far: 22, wake: 30 }, // yaya
   c: { fov: 130, far: 26, wake: 22 }, // tayfa
-  z: { fov: 130, far: 32, wake: 16 }, // zabıta
   p: { fov: 140, far: 40, wake: 12 }, // polis
 };
 const BODY = [[0, 1.66], [0.24, 1.15], [-0.24, 1.15]], // bakılan yerler: baş, sağ ve sol göğüs [yana kayma, yükseklik]
@@ -185,8 +193,8 @@ export function sight(a, q, light = 1) {
 
 // -------------------------------------------------------------- İŞİTME ---
 
-/** Koşu hızları (m/sn): kaçan, dövüşen, zabıta, polis; ara: çabuk yürüyüş. Oyuncu 9.4 ile koşar. */
-export const PACE = { flee: 1.9, fight: 2.2, guard: 2.3, police: 2.6, ara: 1.8 };
+/** Koşu hızları (m/sn): kaçan, dövüşen, polis; ara: çabuk yürüyüş. Oyuncu 9.4 ile koşar. */
+export const PACE = { flee: 1.9, fight: 2.2, police: 2.6, ara: 1.8 };
 
 /** Seslerin yayıldığı uzaklık (m). Yavaş yürüyen neredeyse duyulmaz. */
 export const LOUD = { adım: 5.5, koşu: 13, sessiz: 1.6, yumruk: 10, düşme: 9, şarjör: 8, motor: 15, çarpma: 30, korna: 32, silah: 62, çığlık: 17, düdük: 40 };
@@ -371,7 +379,7 @@ export function findCover(a, foe, { free, far = 15, keep = 4, taken = [], shoot 
     d0 = dist(a, foe),
     room = min(keep, d0) * 0.8; // siperine koşarken ateş edenin dibinden geçmez
   const add = (o) => {
-    if (seen.has(o)) return;
+    if (o.thin || seen.has(o)) return;
     seen.add(o);
     if (hypot(max(o.x0 - a.x, 0, a.x - o.x1), max(o.z0 - a.z, 0, a.z - o.z1)) > far) return;
     weigh(spots(o, a, foe), o);

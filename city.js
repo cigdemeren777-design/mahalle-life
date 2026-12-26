@@ -130,63 +130,79 @@ export function makeCity(scene, kit) {
   const o = new Object3D();
   const IRON = 0x31353a;
 
-  // --- lamba direkleri ---
+  // --- sokak lambaları: binaların önünde cepheye asılı, yalnız binasız yerlerde direkli ---
+  const lampHead = (x) => block(0.74, 0.1, 0.28, x, 6.02, 0, 0x3a3f45);
   const pole = mergeGeometries([
-    tube(0.12, 0.5, 0, 0.36, 0, IRON, 6, 0.1),
-    tube(0.075, 5.7, 0, 3.2, 0, IRON, 6, 0.055),
-    tint(new CylinderGeometry(0.035, 0.045, 1.15, 5, 1, true).rotateZ(PI / 2 + 0.12).translate(0.55, 6.06, 0), IRON),
-    block(0.74, 0.1, 0.28, 0.98, 6.06, 0, 0x3a3f45),
+    tube(0.12, 0.5, -1, 0.36, 0, IRON, 6, 0.1),
+    tube(0.075, 5.7, -1, 3.2, 0, IRON, 6, 0.055),
+    tint(new CylinderGeometry(0.035, 0.045, 1.05, 5, 1, true).rotateZ(PI / 2 + 0.1).translate(-0.5, 6.04, 0), IRON),
+    lampHead(0),
   ]);
-  const poles = new InstancedMesh(pole, mat, LAMPS.length);
+  const bracket = mergeGeometries([
+    block(0.07, 0.62, 0.2, -2.46, 6.2, 0, IRON),
+    block(2.2, 0.05, 0.05, -1.4, 6.06, 0, IRON),
+    tint(new CylinderGeometry(0.018, 0.018, 1.62, 5).rotateZ(PI / 2 - 0.26).translate(-1.66, 6.27, 0), IRON),
+    lampHead(0),
+  ]);
+  const posts = LAMPS.filter((l) => !l[4]),
+    hung = LAMPS.filter((l) => l[4]);
+  const poles = new InstancedMesh(pole, mat, posts.length),
+    brackets = new InstancedMesh(bracket, mat, hung.length);
   poles.castShadow = true;
   const head = new InstancedMesh(new BoxGeometry(0.6, 0.03, 0.22), new MeshBasicMaterial({ color: 0xffffff }), LAMPS.length);
-  LAMPS.forEach(([x, z, dx, dz, hung], i) => {
-    o.position.set(x, hung ? -20 : 0, z); // ara sokak ağzındaki lamba tele asılıdır, direği yok
+  const put = (mesh, i, [x, z, dx, dz], y) => {
+    o.position.set(x, y, z);
     o.rotation.y = atan2(-dz, dx);
     o.updateMatrix();
-    poles.setMatrixAt(i, o.matrix);
-    o.position.set(x + dx, 6.0, z + dz);
-    o.updateMatrix();
-    head.setMatrixAt(i, o.matrix);
-  });
-  scene.add(poles, head);
-  // tabelanın önündeki lambalar direksizdir: cepheden uzanan demire asılır
-  const arms = LAMPS.filter((l) => l[4] === 2).flatMap(([x, z, dx, dz]) => {
-    const a = atan2(-dz, dx),
-      bar = (g) => g.rotateY(a).translate(x, 0, z);
-    return [bar(block(3.75, 0.06, 0.06, -0.72, 6.12, 0, IRON)), bar(tint(new CylinderGeometry(0.022, 0.022, 3, 5).rotateZ(PI / 2 - 0.3).translate(-1.15, 6.56, 0), IRON)), bar(block(0.08, 1.3, 0.3, -2.52, 6.5, 0, IRON)), bar(block(0.74, 0.1, 0.28, 0.98, 6.06, 0, 0x3a3f45))];
-  });
-  if (arms.length) scene.add(new Mesh(mergeGeometries(arms), mat));
-  const halo = glows(scene, LAMPS.map(([x, z, dx, dz]) => [x + dx, 5.93, z + dz, 1.5]), 0xffc06a);
+    mesh.setMatrixAt(i, o.matrix);
+  };
+  posts.forEach((l, i) => put(poles, i, l, 0));
+  hung.forEach((l, i) => put(brackets, i, l, 0));
+  LAMPS.forEach((l, i) => put(head, i, l, 5.96));
+  scene.add(poles, brackets, head);
+  const halo = glows(scene, LAMPS.map(([x, z]) => [x, 5.89, z, 1.5]), 0xffc06a);
 
-  // --- trafik ışıkları ---
-  const mast = mergeGeometries([
-    tube(0.09, 0.34, 0, 0.29, 0, 0x24282c, 8),
-    tube(0.055, 2.9, 0, 1.6, 0, 0x54595e, 8),
-    block(0.34, 0.98, 0.2, 0, 3.28, 0, 0x16191b),
-    ...[0, 1, 2].map((k) => tint(new CylinderGeometry(0.135, 0.135, 0.16, 10, 1, true, PI * 0.5, PI).rotateX(PI / 2).translate(0, 3.58 - k * 0.3, 0.17), 0x16191b)),
+  // --- trafik ışıkları: kavşağın ortasında tele asılı, dört yana bakan kutu ---
+  const BOX = 5.05; // kutunun ortası yerden bu kadar yüksekte
+  const box4 = mergeGeometries([
+    block(0.36, 1, 0.36, 0, BOX, 0, 0x16191b),
+    block(0.05, 0.5, 0.05, 0, BOX + 0.72, 0, 0x24282c),
+    ...[0, 1, 2, 3].flatMap((s) =>
+      [0, 1, 2].map((k) => tint(new CylinderGeometry(0.135, 0.135, 0.14, 10, 1, true, PI * 0.5, PI).rotateX(PI / 2).translate(0, BOX + 0.3 - k * 0.3, 0.24).rotateY((s * PI) / 2), 0x16191b)),
+    ),
   ]);
-  const masts = new InstancedMesh(mast, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), SIGNALS.length);
-  masts.castShadow = true;
-  const lens = new InstancedMesh(new CircleGeometry(0.112, 16), new MeshBasicMaterial({ color: 0xffffff }), SIGNALS.length * 3);
-  const spots = [];
-  SIGNALS.forEach(([x, z, ax, e], i) => {
-    // direk, gelen sürücüye bakar
-    const a = ax === "z" ? (e > 0 ? PI : 0) : e > 0 ? -PI / 2 : PI / 2,
-      sx = Math.sin(a),
-      sz = Math.cos(a);
+  const boxes = new InstancedMesh(box4, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), SIGNALS.length);
+  const lens = new InstancedMesh(new CircleGeometry(0.112, 16), new MeshBasicMaterial({ color: 0xffffff }), SIGNALS.length * 12);
+  const spots = [],
+    wires = [];
+  SIGNALS.forEach(([x, z, corners], i) => {
     o.position.set(x, 0, z);
-    o.rotation.y = a;
+    o.rotation.y = 0;
     o.updateMatrix();
-    masts.setMatrixAt(i, o.matrix);
-    for (let k = 0; k < 3; k++) {
-      o.position.set(x + sx * 0.108, 3.58 - k * 0.3, z + sz * 0.108);
-      o.updateMatrix();
-      lens.setMatrixAt(i * 3 + k, o.matrix);
+    boxes.setMatrixAt(i, o.matrix);
+    for (let s = 0; s < 4; s++) {
+      // 0 güneye, 1 doğuya, 2 kuzeye, 3 batıya bakan yüz
+      const sx = Math.sin((s * PI) / 2),
+        sz = Math.cos((s * PI) / 2);
+      o.rotation.y = (s * PI) / 2;
+      for (let k = 0; k < 3; k++) {
+        o.position.set(x + sx * 0.19, BOX + 0.3 - k * 0.3, z + sz * 0.19);
+        o.updateMatrix();
+        lens.setMatrixAt((i * 4 + s) * 3 + k, o.matrix);
+      }
+      spots.push([x + sx * 0.22, BOX, z + sz * 0.22, 0.66]);
     }
-    spots.push([x + sx * 0.14, 3.28, z + sz * 0.14, 0.62]);
+    // teller köşedeki binalara çıkar
+    for (const [cx, cz] of corners) {
+      const u = cx - x,
+        w = cz - z,
+        l = Math.hypot(u, w),
+        rise = 0.5;
+      wires.push(tint(new BoxGeometry(0.022, 0.022, Math.hypot(l, rise)).rotateX(-atan2(rise, l)).rotateY(atan2(u, w)).translate(x + u / 2, BOX + 0.95 + rise / 2, z + w / 2), 0x2a2c30));
+    }
   });
-  scene.add(masts, lens);
+  o.rotation.y = 0;
+  scene.add(boxes, lens, new Mesh(mergeGeometries(wires), mat));
   const signalGlow = glows(scene, spots, 0xffffff);
   const ON = [new Color(0xff2a1f), new Color(0xffb21a), new Color(0x2cff72)],
     OFF = [new Color(0x3a0c0a), new Color(0x3a2a08), new Color(0x0a3018)];
@@ -197,12 +213,12 @@ export function makeCity(scene, kit) {
     if (key === phase) return;
     phase = key;
     const at = signalGlow.geometry.attributes;
-    SIGNALS.forEach(([, , ax], i) => {
-      const lit = 2 - l[ax]; // 0 kırmızı, 1 sarı, 2 yeşil mercek
+    for (let i = 0; i < SIGNALS.length * 4; i++) {
+      const lit = 2 - l[i % 2 ? "x" : "z"]; // 0 kırmızı, 1 sarı, 2 yeşil mercek
       for (let k = 0; k < 3; k++) lens.setColorAt(i * 3 + k, k === lit ? ON[k] : OFF[k]);
-      at.spot.array[i * 4 + 1] = 3.58 - lit * 0.3;
+      at.spot.array[i * 4 + 1] = BOX + 0.3 - lit * 0.3;
       at.tint.array.set([ON[lit].r, ON[lit].g, ON[lit].b], i * 3);
-    });
+    }
     lens.instanceColor.needsUpdate = true;
     at.spot.needsUpdate = at.tint.needsUpdate = true;
   }
@@ -394,7 +410,7 @@ export function makeCity(scene, kit) {
       blueGlow.material.uniforms.power.value = 0.12 + 0.9 * lit;
       front.material.emissiveIntensity = 0.9 * lit;
     }
-    poles.visible = head.visible = masts.visible = lens.visible = signalGlow.visible = !inside;
+    poles.visible = brackets.visible = head.visible = boxes.visible = lens.visible = signalGlow.visible = !inside;
     if (inside) halo.visible = false;
     else halo.visible = lit > 0.01;
     for (const c of cars) c.visible = !inside && hypot(c.position.x - x, c.position.z - z) < 78;

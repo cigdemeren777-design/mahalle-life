@@ -1,5 +1,4 @@
 import {
-  AdditiveBlending,
   BackSide,
   BoxGeometry,
   BufferAttribute,
@@ -22,6 +21,7 @@ import {
   IncrementStencilOp,
   InstancedMesh,
   MathUtils,
+  Matrix3,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -53,19 +53,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from "./three.module.min.js";
-import {
-  GARAGE_POSTER,
-  IMG_A,
-  IMG_B,
-  IMG_CLOTH,
-  IMG_FACADE,
-  IMG_HILLS,
-  IMG_PAVING,
-  IMG_SHOPS,
-  IMG_SKIN,
-  IMG_TREE,
-  MODEL_DATA,
-} from "./assets.js";
+import { MODEL_DATA, picture } from "./assets.js";
 import { guardZoom, makeControls } from "./input.js";
 import {
   kubraFor,
@@ -79,27 +67,28 @@ import {
   chat,
   events,
   people,
-  stars,
+  wanted,
+  world,
+  ram,
   inFight,
   rival,
-  obstacles,
   chatter,
-  crime,
+  tumble,
   kubraSays,
   tell,
   putAway,
   aimAt,
-  LOSE,
-  MOVES,
+  LOSE, 
 } from "./street.js";
-import { TALK, LINE_COUNT, pickLine, lineOf, lineText, holdFor, ownVoice } from "./talk.js";
+import { TALK, pickLine, lineOf, linesOf, lineText, holdFor, ownVoice } from "./talk.js";
 import { voiceOf, heroVoice } from "./cast.js";
 import { CAST, CHAPTERS, MESSAGES, wordOf } from "./script.js";
 import { setTale, faceSpeaker, tellable, taleOf, taleAim, taleAct, taleDo, taleEvents, stepTale, sceneDone, standFor, replay, resetTale, catOf, placeOf, openTo, marksOf, taleVoices, trustName, unread, SPOT } from "./story.js";
 import { LAST, TALE_RACE, armOf, armTap, bookThere, canReplay, castAt, chapterDone, guardLooks, raceGap, raceOff, raceOver, raceReady, rivalOf, stepRace07, taleNight, watchOf } from "./story.js";
 import { gunHold, guestIn, kubraLeft, lentColor, offWheel, onWheel, redBike, returnCar, shopKeeper, taleCars, taleFolk, taleHit, taleHold, taleRiders } from "./story.js";
 import { makeStage } from "./scene.js";
-import { makeStreetView, moveProgress, lying } from "./streetview.js";
+import { makeStreetView, moveProgress } from "./streetview.js";
+import { falling } from "./ragdoll.js";
 import { makeSenseView } from "./senseview.js";
 import { makeTaleView } from "./taleview.js";
 import { makeSound } from "./sound.js";
@@ -107,9 +96,9 @@ import { packStreet, readStreet, agePeer } from "./share.js";
 import { look, groundLook, facadeLook, treeLook, markLook, makeRain, weatherAt, overcast } from "./look.js";
 import { makeAlleys } from "./alleys.js";
 import { ROADS, EDGE, PAVED, SHORE, outside, groundAt, GROUND_GLSL } from "./map.js";
-import { GATES, SITES, SITE_SOLIDS, SITE_POSTS, SITE_CARS, STOPS, TAXI, BEACH, onPier, siteAt } from "./places.js";
+import { SITES, SITE_SOLIDS, SITE_POSTS, SITE_CARS, STOPS, BEACH, onPier, siteAt } from "./places.js";
 import { block, makeCity, tint } from "./city.js";
-import { crewOf, seated } from "./folk.js";
+import { seated } from "./folk.js";
 import { WHEEL as WHEEL_AT, cabinAt, makeSites, stepBall } from "./sites.js";
 import { headlamps, personLook } from "./look.js";
 import { buildHero } from "./hero.js";
@@ -457,16 +446,16 @@ function mergeAttributes(n) {
 var images = {},
   imagesReady = Promise.all(
     Object.entries({
-      skin: IMG_SKIN,
-      paving: IMG_PAVING,
-      cloth: IMG_CLOTH,
-      tree: IMG_TREE,
-      hills: IMG_HILLS,
-      facade: IMG_FACADE,
-      shops: IMG_SHOPS,
+      skin: "doku",
+      paving: "yer",
+      cloth: "kumas",
+      tree: "agac",
+      hills: "tepeler",
+      facade: "cephe",
+      shops: "dukkan",
     }).map(async ([n, t]) => {
       let e = new Image();
-      ((e.src = t), await e.decode(), (images[n] = e));
+      ((e.src = await picture(t)), await e.decode(), (images[n] = e));
     }),
   ),
   texCache = new Map();
@@ -968,42 +957,88 @@ function rod(n, t, e, i, r) {
     a = part(n, unitRod, t, ...s.clone().lerp(o, 0.5).toArray(), r, s.distanceTo(o), r);
   return (a.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), o.sub(s).normalize()), a);
 }
-function bake(n, t = !0) {
-  let e = [],
-    i = n.children.some((a) => a.userData.fabric);
+/**
+ * Parçaları tek gövdede birleştirir: konum, normal ve renk doğrudan son dizilere yazılır.
+ * Oyun sürerken yeni biri belirdiğinde görüntü takılmasın diye ara kopya çıkarılmaz.
+ */
+var bakeMat = new Matrix4(),
+  bakeNormal = new Matrix3(),
+  bakeColor = new Color(),
+  bakeFade = new Color();
+function bake(n, shadow = !0) {
+  let parts = [],
+    V = 0,
+    I = 0,
+    fabric = n.children.some((a) => a.userData.fabric);
   n.updateWorldMatrix(!0, !0);
-  let r = n.matrixWorld.clone().invert();
-  (n.traverse((a) => {
+  let inv = n.matrixWorld.clone().invert();
+  n.traverse((a) => {
     if (!a.isMesh) return;
-    let l = a.geometry.clone();
-    (l.index || l.setIndex(Array.from({ length: l.attributes.position.count }, (f, p) => p)),
-      i
-        ? a.userData.fabric ||
-          l.setAttribute("uv", new BufferAttribute(new Float32Array(l.attributes.position.count * 2).fill(-1), 2))
-        : l.deleteAttribute("uv"));
-    let c = new Color(a.userData.c),
-      h = l.attributes.position.count,
-      u = new Float32Array(h * 3);
-    for (let f = 0; f < h; f++)
-      a.userData.fade
-        ? new Color(a.userData.fade).lerp(c, Math.min(1, l.attributes.position.getY(f) * 12)).toArray(u, f * 3)
-        : c.toArray(u, f * 3);
-    (l.setAttribute("color", new BufferAttribute(u, 3)),
-      l.applyMatrix4(new Matrix4().multiplyMatrices(r, a.matrixWorld)),
-      e.push(l));
-  }),
-    n.clear());
-  let s = mergeGeometries(e);
-  for (let a of ["color", "normal"]) {
-    let l = s.attributes[a].array,
-      c =
-        a === "color"
-          ? Uint8Array.from(l, (h) => Math.min(255, Math.round(255 * h)))
-          : Int8Array.from(l, (h) => Math.round(127 * h));
-    s.setAttribute(a, new BufferAttribute(c, 3, !0));
+    let g = a.geometry,
+      c = g.attributes.position.count;
+    (parts.push(a), (V += c), (I += g.index ? g.index.count : c));
+  });
+  let pos = new Float32Array(V * 3),
+    nor = new Int8Array(V * 3),
+    col = new Uint8Array(V * 3),
+    uv = fabric ? new Float32Array(V * 2).fill(-1) : null,
+    idx = V > 65535 ? new Uint32Array(I) : new Uint16Array(I),
+    v = 0,
+    k = 0;
+  for (let a of parts) {
+    let g = a.geometry,
+      P = g.attributes.position.array,
+      N = g.attributes.normal.array,
+      c = g.attributes.position.count,
+      m = bakeMat.multiplyMatrices(inv, a.matrixWorld).elements,
+      q = bakeNormal.getNormalMatrix(bakeMat).elements,
+      { c: tint, fade } = a.userData;
+    tint === void 0 ? bakeColor.setRGB(1, 1, 1) : bakeColor.set(tint);
+    let r = Math.min(255, Math.round(255 * bakeColor.r)),
+      gr = Math.min(255, Math.round(255 * bakeColor.g)),
+      b = Math.min(255, Math.round(255 * bakeColor.b));
+    for (let i = 0, o = v * 3, f = 0; i < c; i++, o += 3, f += 3) {
+      let x = P[f],
+        y = P[f + 1],
+        z = P[f + 2];
+      pos[o] = m[0] * x + m[4] * y + m[8] * z + m[12];
+      pos[o + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+      pos[o + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+      let X = N[f],
+        Y = N[f + 1],
+        Z = N[f + 2],
+        nx = q[0] * X + q[3] * Y + q[6] * Z,
+        ny = q[1] * X + q[4] * Y + q[7] * Z,
+        nz = q[2] * X + q[5] * Y + q[8] * Z,
+        L = 127 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+      nor[o] = Math.round(nx * L);
+      nor[o + 1] = Math.round(ny * L);
+      nor[o + 2] = Math.round(nz * L);
+      if (fade) {
+        bakeFade.set(fade).lerp(bakeColor, Math.min(1, y * 12));
+        col[o] = Math.min(255, Math.round(255 * bakeFade.r));
+        col[o + 1] = Math.min(255, Math.round(255 * bakeFade.g));
+        col[o + 2] = Math.min(255, Math.round(255 * bakeFade.b));
+      } else {
+        col[o] = r;
+        col[o + 1] = gr;
+        col[o + 2] = b;
+      }
+    }
+    if (uv && a.userData.fabric) uv.set(g.attributes.uv.array, v * 2);
+    if (g.index) for (let J = g.index.array, i = 0; i < J.length; i++) idx[k++] = J[i] + v;
+    else for (let i = 0; i < c; i++) idx[k++] = i + v;
+    v += c;
   }
-  let o = new Mesh(s, i ? clothMaterial() : vertexMat);
-  return (n.add(o), (o.castShadow = t), (o.receiveShadow = !0), n);
+  n.clear();
+  let s = new BufferGeometry();
+  s.setIndex(new BufferAttribute(idx, 1));
+  s.setAttribute("position", new BufferAttribute(pos, 3));
+  s.setAttribute("normal", new BufferAttribute(nor, 3, !0));
+  uv && s.setAttribute("uv", new BufferAttribute(uv, 2));
+  s.setAttribute("color", new BufferAttribute(col, 3, !0));
+  let o = new Mesh(s, fabric ? clothMaterial() : vertexMat);
+  return (n.add(o), (o.castShadow = shadow), (o.receiveShadow = !0), n);
 }
 var DARK = 1381658,
   STEEL = 11187129,
@@ -1013,32 +1048,31 @@ var DARK = 1381658,
 var gearMat = personLook(new MeshLambertMaterial({ vertexColors: !0 })),
   tinyBall = new SphereGeometry(1, 6, 4);
 // Üniformadaki yazı (sırt ve göğüs)
-var uniformText = {};
-function uniformMat(job) {
-  return (uniformText[job] ??= personLook(new MeshLambertMaterial({
+var policeText;
+function uniformMat() {
+  return (policeText ??= personLook(new MeshLambertMaterial({
     transparent: !0,
     depthWrite: !1,
     map: canvasTex(256, 88, (x) => {
-      x.fillStyle = job === "polis" ? "#eef3fb" : "#ffffff";
+      x.fillStyle = "#eef3fb";
       x.font = "900 64px sans-serif";
       x.textAlign = "center";
-      x.fillText(job === "polis" ? "POLİS" : "ZABITA", 128, 68, 240);
+      x.fillText("POLİS", 128, 68, 240);
     }),
   })));
 }
-/** Şapka, kemer, telsiz, yelek. u gövde, g baş grubudur. */
 /** Kübra ve kızıl motoru */
 function makeKubra(n) {
   let c = makePerson(n, 0x221c22, !1, 2, !1, !1, !1, "kubra");
   return (c.scale.set(0.95, 0.945, 0.95), c);
 }
-function addUniform(u, g, job) {
-  let polis = job === "polis",
-    navy = polis ? 0x141d36 : 0x1b2a4d,
+/** Polisin şapkası, kemeri, telsizi, yeleği. u gövde, g baş grubudur. */
+function addUniform(u, g) {
+  let navy = 0x141d36,
     black = 0x0b0e15;
   rod(g, navy, [0, 0.07, 0.004], [0, 0.132, 0.004], 0.122);
   rod(g, navy, [0, 0.13, 0.002], [0, 0.156, -0.004], 0.142);
-  rod(g, polis ? 0xdfe6f2 : 0x3f8fe0, [0, 0.074, 0.004], [0, 0.092, 0.004], 0.1235);
+  rod(g, 0xdfe6f2, [0, 0.074, 0.004], [0, 0.092, 0.004], 0.1235);
   rbox(g, black, 0, 0.068, -0.146, 0.172, 0.013, 0.082).rotation.x = 0.26;
   ball(g, 0xf0c33c, 0, 0.112, -0.121, 0.02, 0.024, 0.008);
   part(u, unitRod, black, 0, 0.035, 0, 0.213, 0.052, 0.165);
@@ -1046,21 +1080,13 @@ function addUniform(u, g, job) {
   rbox(u, black, 0.215, -0.02, -0.01, 0.055, 0.14, 0.085);
   rbox(u, black, -0.212, 0.0, 0.02, 0.05, 0.1, 0.055);
   rod(u, black, [-0.215, 0.05, 0.03], [-0.215, 0.14, 0.03], 0.007);
-  if (polis) {
-    let v = part(u, torsoGeometry, 0x0d1220, 0, 0.055, 0, 1.075, 0.86, 1.13);
-    v.userData.fabric = !0;
-    for (let q of [-1, 1]) {
-      rbox(u, 0x090c14, q * 0.095, 0.19, -0.168, 0.105, 0.1, 0.035);
-      box(u, 0xd7ff3a, q * 0.1, 0.27, -0.172, 0.1, 0.012, 0.006);
-      box(u, 0xd7ff3a, q * 0.1, 0.27, 0.162, 0.1, 0.012, 0.006);
-      box(u, 0xf0c33c, q * 0.15, 0.578, -0.01, 0.06, 0.012, 0.09);
-    }
-  } else {
-    box(u, 0x16213d, 0, 0.42, -0.155, 0.034, 0.2, 0.012);
-    for (let q of [-1, 1]) {
-      box(u, 0x16213d, q * 0.15, 0.578, -0.01, 0.06, 0.012, 0.09);
-      rbox(u, 0x8fb6dc, q * 0.095, 0.43, -0.15, 0.075, 0.08, 0.012);
-    }
+  let v = part(u, torsoGeometry, 0x0d1220, 0, 0.055, 0, 1.075, 0.86, 1.13);
+  v.userData.fabric = !0;
+  for (let q of [-1, 1]) {
+    rbox(u, 0x090c14, q * 0.095, 0.19, -0.168, 0.105, 0.1, 0.035);
+    box(u, 0xd7ff3a, q * 0.1, 0.27, -0.172, 0.1, 0.012, 0.006);
+    box(u, 0xd7ff3a, q * 0.1, 0.27, 0.162, 0.1, 0.012, 0.006);
+    box(u, 0xf0c33c, q * 0.15, 0.578, -0.01, 0.06, 0.012, 0.09);
   }
 }
 /** Başın yere düşen gölgesi: aynı boyda bir yumurta yeter. */
@@ -1093,8 +1119,7 @@ function makePerson(n, t, e = !1, i = 0, r = !1, s = !1, o = !1, job = "", hair 
     // 14. tip oyuncunun, "kubra" hikâyenin kişisi: parçaları hero.js kurar, hareketler ortaktır
     hero = job[0] === "w" ? job : job === "kubra" || (i === KUBRA_STYLE && !s) ? "kubra" : i === HERO_STYLE && !s ? "ben" : "",
     c = group(n),
-    lay = group(c),
-    h = group(lay, 0, e ? 0.886 : 0.91, e ? 0.15 : 0),
+    h = group(c, 0, e ? 0.886 : 0.91, e ? 0.15 : 0),
     u = group(h),
     shoulder, // omuzların asıl yeri
     sneak;
@@ -1285,7 +1310,7 @@ function makePerson(n, t, e = !1, i = 0, r = !1, s = !1, o = !1, job = "", hair 
     }
     (e || (bake(v), v.position.set(...w), d.push(v)), bake(T), bake(E), e || (E.add(Z), T.add(v)));
   }
-  job && addUniform(u, g, job);
+  job && addUniform(u, g);
   if (i % 3 !== 1 && !(e && r) && !job) {
     let _ = i % 2 ? 14212066 : 16105054;
     for (let T = -8; T <= 8; T++) {
@@ -1306,7 +1331,7 @@ function makePerson(n, t, e = !1, i = 0, r = !1, s = !1, o = !1, job = "", hair 
   }
   if (job)
     for (let q of [1, -1]) {
-      let b = new Mesh(new PlaneGeometry(q > 0 ? 0.27 : 0.17, q > 0 ? 0.093 : 0.058), uniformMat(job));
+      let b = new Mesh(new PlaneGeometry(q > 0 ? 0.27 : 0.17, q > 0 ? 0.093 : 0.058), uniformMat());
       (b.position.set(0, q > 0 ? 0.43 : 0.36, q > 0 ? 0.172 : -0.186), (b.rotation.y = q > 0 ? 0 : PI), u.add(b));
     }
   }
@@ -1348,8 +1373,8 @@ function makePerson(n, t, e = !1, i = 0, r = !1, s = !1, o = !1, job = "", hair 
     };
     // elde tabanca: type -1 yok, 0 Efe 6, 1 Poyraz 12
     let guns = [null, null];
-    c.userData.gun = (type) => {
-      if (type >= 0 && !guns[type]) guns[type] = makePistol(d[1], type);
+    c.userData.gun = (type, ready) => {
+      if (ready || (type >= 0 && !guns[type])) guns[Math.max(0, type)] = makePistol(d[1], Math.max(0, type));
       guns.forEach((g, k) => g && (g.visible = k === type));
       baton && (baton.visible = type < 0);
     };
@@ -1439,8 +1464,8 @@ function makePerson(n, t, e = !1, i = 0, r = !1, s = !1, o = !1, job = "", hair 
             (d[b].rotation.x = 0.24 * (1 - _)));
         }));
     }),
-    (c.userData.rig = { head: y, arms: M, elbows: d, thighs: x, knees: m }),
     (shoulder = M.map((q) => q.position.clone())),
+    (c.userData.rig = { head: y, arms: M, elbows: d, thighs: x, knees: m, hips: h, chest: u, shoulder }),
     e ||
       ((c.userData.sit = () => {
         h.position.y = 0.56;
@@ -1517,7 +1542,8 @@ function makePerson(n, t, e = !1, i = 0, r = !1, s = !1, o = !1, job = "", hair 
       }),
       // Kavga, düşme ve duygu hareketleri; her karede walk() ardından çağrılır.
       (c.userData.act = (p) => {
-        let { stance = 0, still = 1, mv = "", k = 0, guard = 0, hit = 0, hs = 1, lie = 0, fall = 1, rise = 0 } = p,
+        h.quaternion.identity(); // yalnız savrulan gövde döndürür
+        let { stance = 0, still = 1, mv = "", k = 0, guard = 0, hit = 0, hs = 1, lie = 0, rise = 0 } = p,
           { pose = "", time = 0, give = 0, blade = 0 } = p,
           mix = (v, to, w) => v + (to - v) * w,
           soft = (v) => ((v = Math.min(1, Math.max(0, v))), v * v * (3 - 2 * v)),
@@ -1531,11 +1557,9 @@ function makePerson(n, t, e = !1, i = 0, r = !1, s = !1, o = !1, job = "", hair 
             m[q].rotation.x = mix(m[q].rotation.x, kn, w);
           };
         phone && (phone.visible = pose === "film" || pose === "call");
-        for (let q of d) q.rotation.y = q.rotation.z = 0;
+        for (let q of [...d, ...m]) q.rotation.y = q.rotation.z = 0;
         M.forEach((q, i) => ((q.position.x = shoulder[i].x), (q.position.y = shoulder[i].y)));
         c.userData.fists?.(blade > 0.1 || (stance > 0.3 && lie < 0.1) || !!mv);
-        lay.rotation.x = fall * 1.5 * lie;
-        lay.position.y = 0.13 * lie;
         h.position.z = 0;
         u.position.z = 0;
         if (stance > 0.01) {
@@ -1712,15 +1736,8 @@ function makePerson(n, t, e = !1, i = 0, r = !1, s = !1, o = !1, job = "", hair 
         } else if (pose === "fear")
           (arm(0, 2.72 + 0.24 * Math.sin(time * 13), 0, -0.2, 0.6), arm(1, 2.6 + 0.24 * Math.cos(time * 12), 0, 0.2, 0.6));
         y && pose !== "call" && (y.rotation.z = 0);
-        if (lie > 0.01) {
-          let b = 0.03 * Math.sin(time * 2.4);
-          arm(0, 0.3 + b, 0, -1.05, 0.5, lie);
-          arm(1, 0.55 + b, 0, 0.85, 0.9, lie);
-          leg(0, 0.5, -0.95, lie);
-          leg(1, 0.08, -0.16, lie);
-          u.rotation.x = mix(u.rotation.x, fall * -0.06 + b, lie);
-        }
         if (rise > 0 && rise < 1) {
+          // yerden kalkarken önce çömelir
           let q = Math.sin(PI * rise);
           leg(0, 1.35, -1.75, q);
           leg(1, 0.5, -1.55, q);
@@ -1728,6 +1745,7 @@ function makePerson(n, t, e = !1, i = 0, r = !1, s = !1, o = !1, job = "", hair 
           u.rotation.x -= 0.5 * q;
           arm(1, 0.9, 0, 0.2, 0.2, q);
         }
+        p.rag?.apply(p.yaw, lie);
       }),
       (c.userData.grip = d[1]),
       (c.userData.aim = (_, T, E, w) => {
@@ -2669,13 +2687,27 @@ var KEEPERS = [
   [-27, -27, "Orhan", "#283e53", 8],
 ];
 function roomAt(n, t) {
-  return KEEPERS.findIndex((e) => e && Math.abs(n - e[0]) < 4 && Math.abs(t - e[1]) < 4);
+  for (let i = 0; i < KEEPERS.length; i++) {
+    let e = KEEPERS[i];
+    if (e && Math.abs(n - e[0]) < 4 && Math.abs(t - e[1]) < 4) return i;
+  }
+  return -1;
 }
-var posts = new Map();
-/** Yere sabit eşya: yeri, yarıçapı ve boyu. Boyu görüş ile siper hesabı içindir (3: ağaç, direk). */
+// Yere sabit eşyalar 4, duvarlar 12 metrelik karelerde durur; her adımda yalnızca yakındaki karelere bakılır.
+var posts = new Map(),
+  wallGrid = new Map(),
+  WALL_CELL = 12,
+  WALL_PAD = 1.2, // duvar, bu kadar yakınındaki karelere de yazılır
+  SPAN = 4096, // karenin sırası: harita ne kadar büyürse büyüsün iki kare aynı sayıya düşmez
+  NONE = [],
+  postsAt = (i, j) => posts.get(i * SPAN + j) || NONE;
+/**
+ * Yere sabit eşya: yeri, yarıçapı ve boyu. Boyu görüş ile siper hesabı içindir (3: ağaç, direk).
+ * Direğin ve ağacın içinden geçilir: yürüyen de süren de takılmaz. Mahalleli yine çevresinden dolaşır.
+ */
 function addPost(n, t, e, h = 3) {
-  let i = Math.floor(n / 4) * 100 + Math.floor(t / 4);
-  (posts.has(i) || posts.set(i, []), posts.get(i).push([n, t, e, h]));
+  let i = Math.floor(n / 4) * SPAN + Math.floor(t / 4);
+  (posts.has(i) || posts.set(i, []), posts.get(i).push([n, t, e, h, h >= 3 && e < 0.6]));
 }
 // Araba gövdesinin yarı eni ve yarı boyu
 var CAR_BODY = [0.86, 2.08],
@@ -2697,6 +2729,14 @@ function boxGap(x, z, bx, bz, a, [w, l]) {
   } else du > dv ? ((d = du), (p = Math.sign(u) || 1), (q = 0)) : ((d = dv), (p = 0), (q = Math.sign(v) || 1));
   return [d, p * c - q * s, p * s + q * c];
 }
+/** Yalnız uzaklık gerekince: aynı hesap, dizi açmadan. */
+function boxDist(x, z, bx, bz, a, size) {
+  let c = Math.cos(a),
+    s = Math.sin(a),
+    du = Math.abs((x - bx) * c + (z - bz) * s) - size[0],
+    dv = Math.abs((z - bz) * c - (x - bx) * s) - size[1];
+  return du > 0 || dv > 0 ? Math.hypot(Math.max(0, du), Math.max(0, dv)) : Math.max(du, dv);
+}
 /** Kaldırım kenarındaki bütün arabalar: hep duranlar ve hikâyenin arabaları. */
 var standing = { from: null, list: [] };
 function standingCars() {
@@ -2706,63 +2746,64 @@ function standingCars() {
 }
 /** Yayanın park etmiş arabaya değmesi. Daire yayanın gezinme payını içerir; gövdeye değene kadar yaklaşabilir. */
 function hitParked(n, t, e, i) {
-  for (let [x, z, a] of standingCars()) {
-    if (Math.abs(n - x) > 3.4 || Math.abs(t - z) > 3.4) continue;
-    let d = boxGap(n, t, x, z, a, CAR_BODY)[0];
-    if (d < Math.max(0.2, e - 0.18) && (!i || d <= boxGap(i.x, i.z, x, z, a, CAR_BODY)[0])) return !0;
+  let list = standingCars();
+  for (let k = 0; k < list.length; k++) {
+    let c = list[k];
+    if (Math.abs(n - c[0]) > 3.4 || Math.abs(t - c[1]) > 3.4) continue;
+    let d = boxDist(n, t, c[0], c[1], c[2], CAR_BODY);
+    if (d < Math.max(0.2, e - 0.18) && (!i || d <= boxDist(i.x, i.z, c[0], c[1], c[2], CAR_BODY))) return !0;
   }
   return !1;
 }
 /** Kübra parkta mı? Oyuncu Kübra’ysa orada ikinci bir Kübra durmaz. */
 var kubraWaits = (n) => n?.style !== KUBRA_STYLE_ID && !n?.kp && !n?.kgone,
   KUBRA_STYLE_ID = 15;
-function hitPost(n, t, e, i) {
+/** Duran arabaya ya da yere sabit eşyaya değiyor mu? all: direk ve ağaç da sayılsın (mahalleli onların içinden geçmez). */
+function hitPost(n, t, e, i, all) {
   if (hitParked(n, t, e, i)) return !0;
   if (i?.tale && taleHit(n, t, e, i)) return !0;
   if (kubraWaits(i)) {
     let l = Math.hypot(n - KUBRA.x, t - KUBRA.z);
     if (l < 0.26 + e && (!i || l <= dist(i, KUBRA))) return !0;
   }
-  let r = Math.floor(n / 4) * 100 + Math.floor(t / 4);
-  for (let s = -100; s <= 100; s += 100)
-    for (let o = -1; o <= 1; o++) {
-      let a = posts.get(r + s + o);
-      if (a) {
-        for (let [l, c, h] of a)
-          if (
-            (n - l) ** 2 + (t - c) ** 2 < (h + e) ** 2 &&
-            (!i || (n - l) ** 2 + (t - c) ** 2 <= (i.x - l) ** 2 + (i.z - c) ** 2)
-          )
-            return !0;
+  let r = Math.floor(n / 4),
+    s = Math.floor(t / 4);
+  for (let o = r - 1; o <= r + 1; o++)
+    for (let a = s - 1; a <= s + 1; a++) {
+      let list = postsAt(o, a);
+      for (let k = 0; k < list.length; k++) {
+        let p = list[k];
+        if (p[4] && !all) continue;
+        let d = (n - p[0]) ** 2 + (t - p[1]) ** 2;
+        if (d < (p[2] + e) ** 2 && (!i || d <= (i.x - p[0]) ** 2 + (i.z - p[1]) ** 2)) return !0;
       }
     }
   return !1;
 }
+/** Mahallelinin yürüdüğü yolda ağaç ve direk de engeldir. */
+var hitAnyPost = (x, z, r, from) => hitPost(x, z, r, from, !0);
+// Kaldırımın ortası boştur: saksılar ve çay ocağının masaları duvar dibinde durur.
+var SQUARE_TREES = Array.from({ length: 8 }, (_, i) => [-27 + 18 * Math.cos((i * Math.PI) / 4 + 0.39), 27 + 18 * Math.sin((i * Math.PI) / 4 + 0.39)]),
+  PLANTERS = [
+    [7.6, -33.33],
+    [-7.6, -20.67],
+    [7.6, -20.67],
+    [20.67, 7.6],
+    [33.33, 7.6],
+    [7.6, 33.33],
+  ],
+  CAFE = [
+    [-7.05, -17, 0.13],
+    [-7.05, -14.4, -0.11],
+    [-7.05, -11.8, 0.05],
+    [7.05, 23.8, 0.07],
+    [7.05, 26.8, -0.22],
+    [7.05, 29.8, 0.08],
+  ];
 function placePosts() {
-  for (let t = 0; t < 16; t++)
-    addPost(-27 + 18 * Math.cos((t * Math.PI) / 8), 27 + 18 * Math.sin((t * Math.PI) / 8), 0.23);
-  for (let [t, e] of [
-    [5.11, -43],
-    [5.11, 17],
-    [-5.14, -17],
-    [5.11, -32],
-  ])
-    for (let i = 0; i < 5; i++) addPost(t, e + 1.28 * i, 0.08);
-  for (let [t, e] of [
-    [6.14, -41],
-    [-6.37, -19],
-    [6.37, -15.8],
-    [6.61, -10.2],
-    [7, 5.72],
-    [10, 6.24],
-    [17, 6.29],
-    [6.13, 9],
-    [6.48, 17.74],
-    [6.41, 31.8],
-  ])
-    addPost(t, e, 0.29, 0.9);
-  for (let t of [-17, -14.4, -11.8, 23.8, 26.8, 29.8]) {
-    let e = t < 0 ? -6.55 : 6.56;
+  for (let [x, z] of SQUARE_TREES) addPost(x, z, 0.23);
+  for (let [x, z] of PLANTERS) addPost(x, z, 0.29, 0.9);
+  for (let [e, t] of CAFE) {
     addPost(e, t, 0.54, 0.8);
     for (let i of [-1, 1]) addPost(e, t + i * 0.76, 0.34, 0.85);
   }
@@ -2874,88 +2915,117 @@ function driverSays(i, ticks) {
     say = pickLine("sofor", voice);
   chat.set("car" + i, { say, t: holdFor(voice, say, ticks) });
 }
+// Trafiğin önüne çıkabilecekler dörtlü dörtlü durur: [x, z, yarı en, yarı boy]. Diziler her adımda yeniden
+// doldurulur, yenisi açılmaz; bellek dolup boşalırken oyun takılmasın diye.
+var inWay = [],
+  feet = [],
+  oneCar = [0, 0, 0, 0],
+  carsNow = [],
+  walkNow = [],
+  groupGo = [],
+  roomAhead = 0; // clearAhead'in ikinci yanıtı: önündeki boş yol
+function putInWay(p, b) {
+  let s = Math.abs(Math.sin(p.a)),
+    c = Math.abs(Math.cos(p.a)),
+    w = b == null ? 0.3 : isCar(b) ? 0.9 : 0.4,
+    l = b == null ? 0.3 : isCar(b) ? 2.1 : 1;
+  inWay.push(p.x, p.z, s * l + c * w, c * l + s * w);
+}
+function crowdInWay(p) {
+  p.seat || putInWay(p, p.ride ? p.b : null);
+  p.park && putInWay(p.park, p.park.car ? 2 : 1);
+  p.kp && !p.kp.on && putInWay(p.kp, null);
+  let mob = p.mob || NONE,
+    cars = p.law?.cars || NONE;
+  for (let k = 0; k < mob.length; k++) (mob[k].dead && mob[k].t > 600) || putInWay(mob[k], null); // epeydir yatan ölü yolu kapatmaz
+  for (let k = 0; k < cars.length; k++) putInWay(cars[k], 2);
+}
+/** Baktığı yönde en yakın engele göre hız payı (0–1); önündeki boş yolu roomAhead'e yazar. */
+function clearAhead(list, x, z, h, w, l, g, q) {
+  let m = 1,
+    room = 1e3,
+    s = Math.sin(h),
+    c = Math.cos(h),
+    as = Math.abs(s),
+    ac = Math.abs(c);
+  for (let i = 0; i < list.length; i += 4) {
+    let dx = list[i] - x,
+      dz = list[i + 1] - z,
+      y = dx * s - dz * c;
+    if (y <= 0 || y > 30 || Math.abs(dx * c + dz * s) >= w + ac * list[i + 2] + as * list[i + 3] + 0.16) continue;
+    let gap = y - l - as * list[i + 2] - ac * list[i + 3];
+    room = Math.min(room, gap - 0.35);
+    m = Math.min(m, clamp((gap - g) / q, 0, 1));
+  }
+  roomAhead = Math.max(0, room);
+  return m;
+}
 /**
  * Trafiğin bir adımı. Geçen süre her çağrıda ölçülür: telefon takılsa, vuruşta görüntü donsa ya da
  * çevrim içi oyundan bir süre çıkılsa bile araç önündeki boşluktan fazla ilerleyemez.
  */
-function stepTraffic(n, t, P = []) {
+function stepTraffic(n, t, P = NONE) {
   if (t == null) return;
   let dt = delays.at == null ? STEP : t - delays.at;
   delays.at = t;
   if (dt === 0) return;
   if (!(dt > 0 && dt < 36e3)) dt = STEP;
   // Önce herkes olduğu yerde tutulur, sonra önündeki boşluk kadar ilerletilir.
-  for (let k of ["c", "w"]) for (let i = 0; i < delays[k].length; i++) delays[k][i] += dt;
+  for (let i = 0; i < delays.c.length; i++) delays.c[i] += dt;
+  for (let i = 0; i < delays.w.length; i++) delays.w[i] += dt;
   if (dt > 1.5) ((dt = 1.5), (delays.gap = !0));
   let ticks = dt * 60,
-    o = [],
-    a = (p, b) => {
-      let s = Math.abs(Math.sin(p.a)),
-        c = Math.abs(Math.cos(p.a)),
-        [w, l] = b == null ? [0.3, 0.3] : isCar(b) ? [0.9, 2.1] : [0.4, 1];
-      o.push([p.x, p.z, s * l + c * w, c * l + s * w]);
-    };
-  for (let p of [n, ...P]) {
-    (p.seat || a(p, p.ride ? p.b : null), p.park && a(p.park, p.park.car ? 2 : 1), p.kp && !p.kp.on && a(p.kp, null));
-    for (let q of p.mob || []) a(q, null);
-    for (let q of p.law?.cars || []) a(q, 2);
-  }
-  // Baktığı yönde en yakın engel: [hız payı, önündeki boş yol]
-  let clear = (list, x, z, h, w, l, g, q) => {
-      let m = 1,
-        room = 1e3,
-        s = Math.sin(h),
-        c = Math.cos(h),
-        as = Math.abs(s),
-        ac = Math.abs(c);
-      for (let [u, v, hw, hl] of list) {
-        let dx = u - x,
-          dz = v - z,
-          y = dx * s - dz * c;
-        if (y <= 0 || y > 30 || Math.abs(dx * c + dz * s) >= w + ac * hw + as * hl + 0.16) continue;
-        let gap = y - l - as * hw - ac * hl;
-        room = Math.min(room, gap - 0.35);
-        m = Math.min(m, clamp((gap - g) / q, 0, 1));
-      }
-      return [m, Math.max(0, room)];
-    },
     ease = (list, i, m) => (list[i] = m < list[i] ? m : Math.min(m, list[i] + ticks / 90)),
-    light = lightAt(t),
-    walk = Array.from({ length: WALKERS }, (_, i) => walkerAt(i, t)),
-    feet = walk.map(([x, z]) => [x, z, 0.3, 0.3]),
-    now = CARS.map((_, i) => trafficAt(i, t));
-  CARS.forEach(([ax, road, start], i) => {
-    let [x, z, d, h] = now[i],
-      [, l] = bodyOf(i),
-      [m, room] = clear(o, x, z, h, 0.95, l, 0.8, 6),
+    light = lightAt(t);
+  inWay.length = 0;
+  crowdInWay(n);
+  for (let k = 0; k < P.length; k++) crowdInWay(P[k]);
+  for (let i = 0; i < WALKERS; i++) {
+    let w = (walkNow[i] = walkerAt(i, t));
+    ((feet[4 * i] = w[0]), (feet[4 * i + 1] = w[1]), (feet[4 * i + 2] = feet[4 * i + 3] = 0.3));
+  }
+  for (let i = 0; i < CARS.length; i++) carsNow[i] = trafficAt(i, t);
+  for (let i = 0; i < CARS.length; i++) {
+    let ax = CARS[i][0],
+      road = CARS[i][1],
+      start = CARS[i][2],
+      x = carsNow[i][0],
+      z = carsNow[i][1],
+      h = carsNow[i][3],
+      l = bodyOf(i)[1],
+      m = clearAhead(inWay, x, z, h, 0.95, l, 0.8, 6),
+      room = roomAhead,
       s = ax === "z" ? z : x,
-      u = s * d,
+      u = s * carsNow[i][2],
       byLight = 1;
     // karşıya geçen yayaya yol ver
-    let [foot] = clear(feet, x, z, h, 0.95, l, 1.2, 5);
+    let foot = clearAhead(feet, x, z, h, 0.95, l, 1.2, 5);
     if (light[ax])
-      for (let r of ROADS.slice(1, -1)) {
-        let gap = r - 7.5 - l - u;
+      for (let k = 1; k < ROADS.length - 1; k++) {
+        let gap = ROADS[k] - 7.5 - l - u;
         gap > -0.4 && gap < 9 && !(light[ax] === 1 && gap < 2.5 && delays.cf[i] > 0.6) && (byLight = clamp(gap / 7, 0, 1));
       }
     // yolun ucunda yavaşlayıp döner
     if (Math.abs(s) > LOOP - 9) byLight = Math.min(byLight, clamp((LOOP - Math.abs(s)) / 11 + 0.42, 0.42, 1));
     let lane = 1;
-    CARS.forEach(([bx, other, begin], j) => {
-      if (j === i) return;
-      if (bx === ax && other === road) {
+    for (let j = 0; j < CARS.length; j++) {
+      if (j === i) continue;
+      let bx = CARS[j][0];
+      if (bx === ax && CARS[j][1] === road) {
         // aynı yoldaki öndeki araç
-        let gap = ((begin - start - 7 * (delays.c[j] - delays.c[i])) % LAP + LAP) % LAP - l - bodyOf(j)[1];
+        let gap = ((CARS[j][2] - start - 7 * (delays.c[j] - delays.c[i])) % LAP + LAP) % LAP - l - bodyOf(j)[1];
         if (gap < 12) ((lane = Math.min(lane, clamp((gap - 1.8) / 7, 0, 1))), (room = Math.min(room, Math.max(0, gap - 0.9))));
       } else if (bx !== ax && delays.cf[j] < 0.15) {
         // kavşakta kalmış araç
-        let [w, k] = bodyOf(j),
-          [p, r] = now[j];
-        if (Math.abs(p - x) > 14 || Math.abs(r - z) > 14) return;
-        let [v, free] = clear([[p, r, bx === "z" ? w : k, bx === "z" ? k : w]], x, z, h, 0.95, l, 0.8, 5);
-        ((lane = Math.min(lane, v)), (room = Math.min(room, free)));
+        let p = carsNow[j][0],
+          r = carsNow[j][1];
+        if (Math.abs(p - x) > 14 || Math.abs(r - z) > 14) continue;
+        let size = bodyOf(j);
+        ((oneCar[0] = p), (oneCar[1] = r), (oneCar[2] = size[bx === "z" ? 0 : 1]), (oneCar[3] = size[bx === "z" ? 1 : 0]));
+        lane = Math.min(lane, clearAhead(oneCar, x, z, h, 0.95, l, 0.8, 5));
+        room = Math.min(room, roomAhead);
       }
-    });
+    }
     // önünü oyuncu kapattıysa korna çalar, söylenir
     if (m < 0.12) {
       let k = delays.stuck[i],
@@ -2974,43 +3044,54 @@ function stepTraffic(n, t, P = []) {
       ((go -= e * 7), (delays.fix.c[i] = Math.abs(fix - e) < 1e-4 ? 0 : fix - e));
     }
     delays.c[i] -= go / 7;
-  });
-  let g = Array(GROUPS).fill(1);
-  walk.forEach(([x, z, d, , h], i) => {
-    let k = walkerGroup(i),
+  }
+  for (let i = 0; i < GROUPS; i++) groupGo[i] = 1;
+  for (let i = 0; i < WALKERS; i++) {
+    let x = walkNow[i][0],
+      z = walkNow[i][1],
+      d = walkNow[i][2],
+      k = walkerGroup(i),
       way = i < 9 ? null : WALKS[i - 9],
       ax = way ? way[0] : "z",
-      m = busy.has(i) ? 0 : clear(o, x, z, ax === "z" ? (d > 0 ? Math.PI : 0) : (d * Math.PI) / 2, 0.3, 0.3, 0.6, 0.5)[0];
+      m = busy.has(i) ? 0 : clearAhead(inWay, x, z, ax === "z" ? (d > 0 ? Math.PI : 0) : (d * Math.PI) / 2, 0.3, 0.3, 0.6, 0.5);
     if (way && !light.walk[ax]) {
       let gap = -((ax === "z" ? z : x) - (way[4] || 0)) * d - 6;
       gap > -0.3 && gap < 0.9 && (m = Math.min(m, clamp(gap / 0.6, 0, 1)));
     }
-    g[k] = Math.min(g[k], m);
-  });
-  g.forEach((m, i) => {
-    let v = ease(delays.wf, i, m),
+    groupGo[k] = Math.min(groupGo[k], m);
+  }
+  for (let i = 0; i < GROUPS; i++) {
+    let m = groupGo[i],
+      v = ease(delays.wf, i, m),
       fix = delays.fix.w[i],
       e = fix > 0 ? Math.min(fix, v * dt) : -Math.min(-fix, 0.4 * dt * (m > 0.2));
     delays.w[i] += e - v * dt;
     fix && (delays.fix.w[i] = Math.abs(fix - e) < 1e-4 ? 0 : fix - e);
-  });
+  }
 }
+/** Aynı an için bir kez hesaplanır; dönen dizi bir sonraki hesaba kadar geçerlidir (saklanacaksa kopyası alınır). */
+var spotMemo = (n) => Array.from({ length: n }, () => ({ t: NaN, q: [0, 0, 0, 0, 0] })),
+  walkerMemo = spotMemo(WALKERS),
+  trafficMemo = spotMemo(CARS.length);
 /** [x, z, yön, hız, bakış açısı] */
 function walkerAt(n, t) {
   t = delayed(t, delays.w[walkerGroup(n)], walkerPeriod(n));
+  let memo = walkerMemo[n],
+    q = memo.q;
+  if (memo.t === t) return q;
+  memo.t = t;
   if (n < 9) {
     let r = n >= 5,
       s = r ? n - 5 : n,
       o = r ? 11 : 16,
       a = (t * (r ? 0.94 : 1.12) + 5) % (2 * o),
       l = a > o ? -1 : 1;
-    return [
-      r ? -20 + (s % 2) * 1.09 : -4.42 + (s % 2) * 0.78,
-      (r ? 18 : -24) + Math.min(a, 2 * o - a) + Math.floor(s / 2) * 1.19 + 0.24 * (s % 2),
-      l,
-      r ? 0.94 : 1.12,
-      l > 0 ? Math.PI : 0,
-    ];
+    q[0] = r ? -20 + (s % 2) * 1.09 : -4.42 + (s % 2) * 0.78;
+    q[1] = (r ? 18 : -24) + Math.min(a, 2 * o - a) + Math.floor(s / 2) * 1.19 + 0.24 * (s % 2);
+    q[2] = l;
+    q[3] = r ? 0.94 : 1.12;
+    q[4] = l > 0 ? Math.PI : 0;
+    return q;
   }
   let e = walkerSpeed(n),
     i = (t * e + n * 37) % 190,
@@ -3024,9 +3105,12 @@ function walkerAt(n, t) {
     bend = lane[j + 1] - lane[j],
     c = lane[j] + bend * k;
   // yana kayarken gövde de o yöne döner
-  return ax === "z"
-    ? [c, s + mid, d, e, Math.atan2(bend * 2 * d, -d)]
-    : [s + mid, c, d, e, Math.atan2(d, -bend * 2 * d)];
+  q[0] = ax === "z" ? c : s + mid;
+  q[1] = ax === "z" ? s + mid : c;
+  q[2] = d;
+  q[3] = e;
+  q[4] = ax === "z" ? Math.atan2(bend * 2 * d, -d) : Math.atan2(d, -bend * 2 * d);
+  return q;
 }
 // Ağaç, direk, masa ve saksıların arasından geçen yürüyüş hattı; yarım metrede bir hesaplanır.
 var LANES = [];
@@ -3052,7 +3136,7 @@ function planLane([ax, road, side, pref, mid = 0]) {
         [x, z] = ax === "z" ? [c, s + mid] : [s + mid, c],
         // yaya geçidinden taşmadan karşıya geçilir
         own = (o - pref) ** 2 * 0.25 + (crossing && (o < 5.5 || o > 6.6) ? 1e4 : 0);
-      if (shut(x, z) || hitPost(x, z, 0.4)) own += 1e5;
+      if (shut(x, z) || hitAnyPost(x, z, 0.4)) own += 1e5;
       for (let q = -2; q <= 2; q++) {
         let p = k + q;
         if (p < 0 || p >= K) continue;
@@ -3072,8 +3156,12 @@ function planLane([ax, road, side, pref, mid = 0]) {
 /** [x, z, yön, bakış açısı] */
 function trafficAt(n, t) {
   t = delayed(t, delays.c[n], LAP / 7);
-  let [ax, c, at] = CARS[n],
-    u = (t * 7 + at) % LAP,
+  let memo = trafficMemo[n],
+    q = memo.q;
+  if (memo.t === t) return q;
+  memo.t = t;
+  let c = CARS[n][1],
+    u = (t * 7 + CARS[n][2]) % LAP,
     half = LAP / 2,
     d = u < half ? 1 : -1, // gidiş ya da dönüş
     w = u % half,
@@ -3081,9 +3169,10 @@ function trafficAt(n, t) {
     k = Math.max(0, w - 2 * LOOP) / TURN, // uçtaki dönüşün açısı, 0–π
     side = -2 * d * Math.cos(k),
     along = d * (s + TURN * Math.sin(k));
-  return ax === "z"
-    ? [c + side, along, k > PI2 ? -d : d, (d > 0 ? Math.PI : 0) - k]
-    : [along, c - side, k > PI2 ? -d : d, (d * Math.PI) / 2 - k];
+  q[2] = k > PI2 ? -d : d;
+  if (CARS[n][0] === "z") ((q[0] = c + side), (q[1] = along), (q[3] = (d > 0 ? Math.PI : 0) - k));
+  else ((q[0] = along), (q[1] = c - side), (q[3] = (d * Math.PI) / 2 - k));
+  return q;
 }
 var PI2 = Math.PI / 2;
 function hitTraffic(n, t, e, i, P = []) {
@@ -3102,30 +3191,41 @@ function hitTraffic(n, t, e, i, P = []) {
   if (!n.ride)
     for (let s = 0; s < WALKERS; s++) {
       if (busy.has(s)) continue;
-      let [o, a] = walkerAt(s, i);
-      if (r(o, a, 0.62)) return !0;
+      let w = walkerAt(s, i);
+      if (Math.abs(w[0] - t) < 1 && Math.abs(w[1] - e) < 1 && r(w[0], w[1], 0.62)) return !0;
     }
-  let near = 0.24 + x;
-  return carBodies(n, P, i, 7).some(([cx, cz, a, size]) => {
-    let d = boxGap(t, e, cx, cz, a, size)[0];
-    return d < near && d < boxGap(n.x, n.z, cx, cz, a, size)[0];
-  });
+  let near = 0.24 + x,
+    list = carBodies(n, P, i, 7);
+  for (let k = 0; k < list.length; k++) {
+    let c = list[k],
+      d = boxDist(t, e, c[0], c[1], c[2], c[3]);
+    if (d < near && d < boxDist(n.x, n.z, c[0], c[1], c[2], c[3])) return !0;
+  }
+  return !1;
 }
 /** Çevredeki yürüyen araçların gövdeleri: trafik, ekip arabaları, arkadaşların arabası. [x, z, açı, ölçü] */
 function carBodies(n, P, t, r) {
-  let list = [],
-    add = (x, z, a, size) => Math.abs(x - n.x) < r && Math.abs(z - n.z) < r && list.push([x, z, a, size]);
+  bodies.length = 0;
   if (t != null && fullRules())
     for (let i = 0; i < CARS.length; i++) {
-      let [x, z, , a] = trafficAt(i, t);
-      add(x, z, a, bodyOf(i));
+      let q = trafficAt(i, t);
+      if (Math.abs(q[0] - n.x) < r && Math.abs(q[1] - n.z) < r) bodies.push([q[0], q[1], q[3], bodyOf(i)]);
     }
-  for (let c of n.law?.cars || []) add(c.x, c.z, c.a, CAR_BODY);
-  for (let p of P) {
-    for (let c of p.law?.cars || []) add(c.x, c.z, c.a, CAR_BODY);
-    p.ride && isCar(p.b) && add(p.x, p.z, p.a, CAR_BODY);
+  lawBodies(n, n, r);
+  for (let k = 0; k < P.length; k++) {
+    let p = P[k];
+    lawBodies(p, n, r);
+    p.ride && isCar(p.b) && Math.abs(p.x - n.x) < r && Math.abs(p.z - n.z) < r && bodies.push([p.x, p.z, p.a, CAR_BODY]);
   }
-  return list;
+  return bodies;
+}
+var bodies = []; // carBodies her çağrıda aynı listeyi yeniden doldurur
+function lawBodies(p, n, r) {
+  let cars = p.law?.cars || NONE;
+  for (let k = 0; k < cars.length; k++) {
+    let c = cars[k];
+    if (Math.abs(c.x - n.x) < r && Math.abs(c.z - n.z) < r) bodies.push([c.x, c.z, c.a, CAR_BODY]);
+  }
 }
 /** Bir araç yine de üstümüze geldiyse gövdesinin içinde kalmayız: en yakın kenarından dışarı kayarız. */
 function shove(n, P, t) {
@@ -3186,7 +3286,9 @@ for (let [x, z, r] of [
 ])
   addPost(x, z, r, 1);
 function hitCrew(n, t, e, i) {
-  if (!CREWS.some((s) => Math.hypot(t - s.x, e - s.z) < 7)) return !1;
+  let close = !1;
+  for (let k = 0; k < CREWS.length; k++) if (Math.abs(t - CREWS[k].x) < 7 && Math.abs(e - CREWS[k].z) < 7) close = !0;
+  if (!close) return !1;
   let r = (s, o) => {
     let a = Math.hypot(t - s.x, e - s.z);
     return a < i + o && a < dist(n, s);
@@ -3317,9 +3419,10 @@ var RING_R = 1.64,
   COATS = ["#196260", "#d38924", "#bc3837", "#414b83", "#e4dfce", "#1a1b21"],
   clamp = (n, t, e) => Math.min(e, Math.max(t, n)),
   BLOCKS = [];
-// Sokak lambaları: her sokağın iki yanında 18 metrede bir. [direk x, direk z, kolun yönü x, z]
+// Sokak lambaları: her sokağın iki yanında 27 metrede bir. [lamba x, lamba z, yola bakan yön x, z, cepheye asılı mı]
+// Bina olan yerde lamba cepheye asılıdır; direk yalnızca meydan, park ve sahil gibi binasız yerlerde durur.
 var LAMPS = [],
-  // Trafik ışığı direkleri: kavşağın her köşesinde bir tane. [x, z, sürücünün geldiği eksen, yön]
+  // Trafik ışıkları: kavşağın ortasında, dört yana bakan tek kutu; köşedeki binalara tele asılı. [x, z, tellerin bağlandığı köşeler]
   SIGNALS = [],
   // Kaldırım kenarına park etmiş arabalar: [x, z, bakış açısı, renk]
   PARKED = [
@@ -3368,10 +3471,7 @@ var LAMPS = [],
     [-4.36, 42.4, Math.PI, "taksi"],
   ];
 for (let c of ROADS)
-  for (let k of [-1, 1]) for (let s = -153; s < 154; s += 18) LAMPS.push([c + k * 5.5, s, -k, 0], [s, c + k * 5.5, 0, -k]);
-for (let c of ROADS.slice(1, -1))
-  for (let r of ROADS.slice(1, -1))
-    for (let e of [-1, 1]) SIGNALS.push([c - 5.45 * e, r - 7.15 * e, "z", e], [r - 7.15 * e, c + 5.45 * e, "x", e]);
+  for (let k of [-1, 1]) for (let s = -148.5; s < 149; s += 27) LAMPS.push([c + k * 5.5, s, -k, 0], [s, c + k * 5.5, 0, -k]);
 // Bina adaları. Eski mahalle önce gelir, sonra çevresine eklenen halka.
 for (let ring of [0, 1])
   for (let n of ROADS.slice(0, -1))
@@ -3422,15 +3522,23 @@ var ALLEYS = [
     ...BLOCKS.flatMap(([a, b, c, d]) => (alleyOf(a, b) < 0 ? [[a, b, c, d]] : [[a, b, c, b + ALLEY[0]], [a, b + ALLEY[1], c, d]])),
     ...SITE_SOLIDS,
   ];
-// özel yerlerin girişinde lamba yoktur; tabelayı ve yolu kapatmasın
-LAMPS = LAMPS.filter(([x, z]) => !GATES.some(([a, b, dx]) => (dx ? Math.abs(x - a) < 4 && Math.abs(z - b) < 5 : Math.abs(z - b) < 4 && Math.abs(x - a) < 5)));
-for (let l of LAMPS) {
-  // ara sokağın ağzındaki lamba tele asılır, direği yolu kapatmaz
-  let k = ALLEYS.find(([a, b]) => Math.abs(l[1] - b - 19) < 6 && l[0] > a - 4 && l[0] < a + 42 && l[2]);
-  // tabelanın tam önüne gelen direk de öyle; yazıyı kapatmaz
-  let q = BOARDS.some(([x, z, dx]) => (dx ? Math.abs(l[1] - z) < 3.6 && Math.abs(l[0] - x) < 4 : Math.abs(l[0] - x) < 3.6 && Math.abs(l[1] - z) < 4));
-  (k || q) && (l[4] = k ? 1 : 2);
-}
+for (let w of SOLIDS)
+  for (let i = Math.floor((w[0] - WALL_PAD) / WALL_CELL); i <= Math.floor((w[2] + WALL_PAD) / WALL_CELL); i++)
+    for (let j = Math.floor((w[1] - WALL_PAD) / WALL_CELL); j <= Math.floor((w[3] + WALL_PAD) / WALL_CELL); j++) {
+      let k = i * SPAN + j;
+      (wallGrid.has(k) || wallGrid.set(k, []), wallGrid.get(k).push(w));
+    }
+// Kuzey, doğu ve batı duvarının dibinde lamba yoktur; oraları yolun iç yanındakiler aydınlatır.
+LAMPS = LAMPS.filter(([x, z]) => Math.abs(x) < 164 && z > -164);
+var houseAt = (x, z) => BLOCKS.some(([a, b, c, d]) => x > a - 0.1 && x < c + 0.1 && z > b - 0.1 && z < d + 0.1);
+for (let l of LAMPS) l[4] = houseAt(l[0] - 2.6 * l[2], l[1] - 2.6 * l[3]);
+for (let x of ROADS.slice(1, -1))
+  for (let z of ROADS.slice(1, -1)) {
+    let corners = [[1, 1], [-1, -1], [1, -1], [-1, 1]].map(([i, j]) => [x + 8 * i, z + 8 * j]),
+      up = corners.map(([a, b]) => houseAt(a, b)),
+      k = up[0] && up[1] ? [0, 1] : up[2] && up[3] ? [2, 3] : [0, 1, 2, 3].filter((i) => up[i]).slice(0, 2);
+    SIGNALS.push([x, z, k.map((i) => corners[i])]);
+  }
 // Ara sokaklardaki eşyalar: [tür, x, z, açı, motor, renk]
 var ALLEY_PROPS = ALLEYS.map(([a, b], i) => {
   let c = CREWS.find((q) => q.alley === i),
@@ -3457,18 +3565,16 @@ for (let list of ALLEY_PROPS)
     else if (kind !== "seat") addPost(x, z, { crates: 0.5, tyres: 0.38, pallet: 0.42, ors: 0.23 }[kind], { crates: 0.95, tyres: 0.88, pallet: 0.6, ors: 0.85 }[kind]);
   }
 placePosts();
-for (let [x, z, , , hung] of LAMPS) hung || addPost(x, z, 0.1);
-for (let [x, z] of SIGNALS) addPost(x, z, 0.09);
+for (let [x, z, dx, dz, hung] of LAMPS) hung || addPost(x - dx, z - dz, 0.1);
 for (let [x, z, r, h] of SITE_POSTS) addPost(x, z, r, h);
-// Kaldırım ağaçları iki dükkânın arasına dikilir; tabelaların, geçitlerin ve başka eşyaların önünü kapatmaz.
+// Mahallenin içinde kaldırım ağacı yoktur, sokaklar açık kalır; ağaçlar meydanda, parklarda ve sahildedir.
+// Yalnız en dıştaki adaların kenarında birer tane vardır; tabelaların, geçitlerin ve başka eşyaların önünü kapatmaz.
 var TREES = [];
 for (let [a, b] of BLOCKS)
-  for (let i of [-1, 1])
-    for (let k of [0, 1]) {
-      let end = alleyOf(a, b) >= 0 ? [3.2, 34.8][k] : [12.67, 25.33][k];
-      for (let [x, z] of [[a + 19 + i * 21.36, b + end], [a + [12.67, 25.33][k], b + 19 + i * 21.46]])
-        hitPost(x, z, 0.75) || BOARDS.some((q) => Math.hypot(q[0] - x, q[1] - z) < 5) || TREES.push([x, z]);
-    }
+  if (Math.max(Math.abs(a + 19), Math.abs(b + 19)) > 120) {
+    let out = Math.abs(a + 19) > 120 ? [a + 19 + Math.sign(a + 19) * 21.36, b + 12.67] : [a + 12.67, b + 19 + Math.sign(b + 19) * 21.46];
+    hitAnyPost(...out, 0.75) || BOARDS.some((q) => Math.hypot(q[0] - out[0], q[1] - out[1]) < 5) || TREES.push(out);
+  }
 for (let [x, z] of TREES) addPost(x, z, 0.2);
 LANES.push(...WALKS.map(planLane));
 function nearDoor(n) {
@@ -3477,16 +3583,25 @@ function nearDoor(n) {
 function inGarage(n, t) {
   return n >= 8 && n < 13.6 && Math.abs(t - 14.33) < 2.35;
 }
+/** Bu noktanın e metre yakınında duvar var mı? */
+function inWall(x, z, e) {
+  let list = e > WALL_PAD ? SOLIDS : wallGrid.get(Math.floor(x / WALL_CELL) * SPAN + Math.floor(z / WALL_CELL)) || NONE;
+  for (let k = 0; k < list.length; k++) {
+    let w = list[k];
+    if (x > w[0] - e && x < w[2] + e && z > w[1] - e && z < w[3] + e) return !0;
+  }
+  return !1;
+}
 function blocked(n, t, e = 0.42) {
   let i = roomAt(n, t);
   if (i >= 0) {
-    let [r, s] = KEEPERS[i];
-    return e > 0.42 || Math.abs(n - r) > 2.67 - e || t > s + 3 - e || t < s - 0.98 + e;
+    let k = KEEPERS[i];
+    return e > 0.42 || Math.abs(n - k[0]) > 2.67 - e || t > k[1] + 3 - e || t < k[1] - 0.98 + e;
   }
   return e <= 0.42 && n >= 8 - e && n < 13.6 - e && Math.abs(t - 14.33) < 2.35 - e && !(n > 12.38 - e && t > 16.14 - e)
     ? !1
     : (outside(n, t) > -e && !(onPier(n, t) && t < BEACH.pier.z1 - e && Math.abs(n - BEACH.pier.x) < BEACH.pier.w - Math.min(e, 0.42) * 0.6)) ||
-        SOLIDS.some(([r, s, o, a]) => n > r - e && n < o + e && t > s - e && t < a + e) ||
+        inWall(n, t, e) ||
         Math.hypot(n + 27, t - 27) < 3 + e;
 }
 function newPlayer() {
@@ -3515,6 +3630,7 @@ function rescue(n) {
   if (!n || typeof n !== "object") return n;
   if (Number.isFinite(n.x) && Number.isFinite(n.z) && blocked(n.x, n.z, 0.3)) ((n.x = 2), (n.z = 6), (n.a = 0), (n.v = 0), (n.ride = !1));
   if (n.park && [n.park.x, n.park.z].every(Number.isFinite) && blocked(n.park.x, n.park.z, 0.3)) delete n.park;
+  if (n.park) (delete n.park.v, delete n.park.d); // kayarken kaydedildiyse duruyor sayılır
   return n;
 }
 function validSave(n) {
@@ -3542,8 +3658,10 @@ function topSpeed(n) {
   return VEHICLES[n.b].max * (ownRide(n)?.kit ? kitTop(n.b) : 1) * (0.6 + n.hp * 0.004);
 }
 var STEP = 1 / 60;
+/** Yerde yatıyor, öldü ya da gözaltında: hiçbir iş yapamaz. */
+var helpless = (n) => !!(n.f?.down || n.dead || n.law?.jail);
 function parkDist(n, t, e) {
-  if (e.car) return Math.max(0, boxGap(n, t, e.x, e.z, e.a, CAR_BODY)[0]);
+  if (e.car) return Math.max(0, boxDist(n, t, e.x, e.z, e.a, CAR_BODY));
   let i = n - e.x,
     r = t - e.z,
     s = Math.cos(e.a),
@@ -3598,20 +3716,33 @@ function overlap(x, z, r, n, others, time) {
       d < r - 0.06 && out(r - 0.06 - d, px, pz);
     };
   (out(Math.abs(x) + r - EDGE, -Math.sign(x), 0), out(r - EDGE - z, 0, 1), out(z + r - SHORE, 0, -1));
-  for (let [a, b, c, d] of SOLIDS) {
+  let near = wallGrid.get(Math.floor(x / WALL_CELL) * SPAN + Math.floor(z / WALL_CELL)) || NONE;
+  for (let k = 0; k < near.length; k++) {
+    let a = near[k][0],
+      b = near[k][1],
+      c = near[k][2],
+      d = near[k][3];
     if (x < a - r || x > c + r || z < b - r || z > d + r) continue;
     let [g, px, pz] = boxGap(x, z, (a + c) / 2, (b + d) / 2, 0, [(c - a) / 2, (d - b) / 2]);
     g < r && out(r - g, px, pz);
   }
   ball(-27, 27, 3 + r);
   if (slipping) return best > 1e-6 ? [bx, bz] : null;
-  let cell = Math.floor(x / 4) * 100 + Math.floor(z / 4);
-  for (let s = -100; s <= 100; s += 100)
-    for (let o = -1; o <= 1; o++) for (let [px, pz, h] of posts.get(cell + s + o) || []) ball(px, pz, h + r - 0.06);
-  for (let [px, pz, a] of standingCars()) car(px, pz, a, CAR_BODY);
+  let ci = Math.floor(x / 4),
+    cj = Math.floor(z / 4);
+  for (let i = ci - 1; i <= ci + 1; i++)
+    for (let j = cj - 1; j <= cj + 1; j++) {
+      let list = postsAt(i, j);
+      for (let k = 0; k < list.length; k++) list[k][4] || ball(list[k][0], list[k][1], list[k][2] + r - 0.06);
+    }
+  let parked = standingCars();
+  for (let k = 0; k < parked.length; k++) car(parked[k][0], parked[k][1], parked[k][2], CAR_BODY);
   for (let c of CREWS)
     if (Math.hypot(x - c.x, z - c.z) < 7) for (let [px, pz, h] of CREW_STUFF) ball(c.x + px, c.z + pz, h + r - 0.05);
-  if (time != null) for (let q of carBodies(n || { x, z }, others, time, 9)) car(...q);
+  if (time != null) {
+    let list = carBodies(n || { x, z }, others, time, 9);
+    for (let k = 0; k < list.length; k++) car(list[k][0], list[k][1], list[k][2], list[k][3]);
+  }
   for (let p of others) {
     let list = [];
     p.ride ? list.push([p, p.b]) : ball(p.x, p.z, 0.3 + r);
@@ -3738,6 +3869,7 @@ function movePlayer(n, t, e = [], i) {
 }
 var roadDist = (n, j) => Math.abs(n.x - PLACES[j][1]) + Math.abs(n.z - PLACES[j][2]);
 function act(n, t, e = []) {
+  if (helpless(n)) return "";
   let j = n.job,
     i = n.b,
     r = n.hp,
@@ -3814,7 +3946,7 @@ function kubraAct(n) {
   if (n.kp?.on) {
     if (Math.abs(n.v) > 1) return "Önce dur, Kübra insin";
     dropKubra(n);
-    n.kp && ((n.kp.stay = !0), kubraSays("kubraYol", 190, !1, 3 + Math.floor(Math.random() * 2)));
+    n.kp && ((n.kp.stay = !0), kubraSays("kubraYol", 190, !1, linesOf("kubraYol", [3, 4], [2, 3])));
     return n.kp ? "Kübra indi, seni burada bekler" : "Kübra parka döndü";
   }
   if (!n.ride) return "Önce motora ya da arabaya bin";
@@ -3822,7 +3954,7 @@ function kubraAct(n) {
   if (Math.abs(n.v) > 2 || !kubraNear(n)) return "Kübra’nın yanında dur";
   if (n.style === KUBRA_STYLE_ID) return "";
   n.kp = { on: !0 };
-  kubraSays("kubraYol", 190, !1, Math.floor(Math.random() * 3));
+  kubraSays("kubraYol", 190, !1, linesOf("kubraYol", [0, 1, 2], [0, 1]));
   return isCar(n.b) ? "Kübra yanına oturdu" : "Kübra arkana bindi";
 }
 /** Arkadaşın aracında yolcu: n.seat bindiği oyuncunun etiketi. İki kişi aynı anda binerse etiketi küçük olan kalır. */
@@ -3832,7 +3964,7 @@ function mateOf(tag) {
 }
 /** Yanında duran, yeri boş araçlı arkadaş. */
 function seatNear() {
-  if (!room || me.ride || me.seat || race || aloft || roomAt(me.x, me.z) >= 0 || inGarage(me.x, me.z) || me.f?.down || me.law?.jail) return;
+  if (!room || me.ride || me.seat || race || aloft || roomAt(me.x, me.z) >= 0 || inGarage(me.x, me.z) || helpless(me)) return;
   let far = (p) => Math.hypot(p.x - me.x, p.z - me.z);
   return peers.filter((p) => p.ride && !p.kp?.on && Math.abs(p.v) < 2.5 && far(p) < (isCar(p.b) ? 3.6 : 2.8) && !mateOf(p.tag)).sort((p, q) => far(p) - far(q))[0];
 }
@@ -3848,7 +3980,7 @@ function takeSeat(p) {
 function leaveSeat(text) {
   let p = peers.find((q) => q.tag === me.seat);
   if (p && !me.law?.jail) {
-    let q = p.ride ? p : p.park || p,
+    let q = !p.ride ? p.park || p : Math.abs(p.v) > 2.5 ? { x: me.x, z: me.z, a: p.a } : p,
       g = isCar(p.b) ? 1.6 : 0.95,
       right = (o) => (o.x - q.x) * Math.cos(q.a) + (o.z - q.z) * Math.sin(q.a),
       m = p.ride ? (right(me) < -0.3 ? -1 : 1) : right(p) > 0 ? -1 : 1; // yer dolduysa geldiği yana döner
@@ -3866,8 +3998,13 @@ function leaveSeat(text) {
 }
 function hopOff() {
   let p = peers.find((q) => q.tag === me.seat);
-  if (p?.ride && Math.abs(p.v) > 2.5) return toast("Araç gidiyor, " + p.name + " durunca in", 1800);
-  leaveSeat("Araçtan indin");
+  p?.ride && Math.abs(p.v) > 2.5 ? tumbleOff(p.v, p.a) : leaveSeat("Araçtan indin");
+}
+/** Yolcu giden araçtan düşer. */
+function tumbleOff(v, a) {
+  leaveSeat("");
+  me.rolls = (me.rolls || 0) + 1;
+  tumble(me, v, a);
 }
 /** Sesi duyulan motor: kendi aracın ya da yolcusu olduğun araç; onun vitesini hızından buluruz. */
 function motorOf() {
@@ -3889,9 +4026,9 @@ function carry(dt, now) {
       // bağlantı bir an kopmuş olabilir: üç saniye yerinde bekler
       ((hostGone ||= now), (me.seatV = 0));
       if (now - hostGone > 3e3) ((hostGone = 0), leaveSeat("Arkadaşın oyundan çıktı"));
-    } else if (!p.ride) leaveSeat("Arkadaşın araçtan indi");
+    } else if (!p.ride) p.f?.down && p.f.fk === 3 && Math.abs(me.seatV) > 2.5 ? tumbleOff(me.seatV, me.a) : leaveSeat("Arkadaşın araçtan indi"); // o atladıysa sen de düşersin
     else if (mateOf(p.tag) !== me || p.kp?.on) leaveSeat("Yer doldu");
-    else if (me.law?.jail || me.f?.down) leaveSeat("");
+    else if (helpless(me)) leaveSeat("");
     else {
       if (!carried || carried.x !== p.x || carried.z !== p.z || carried.a !== p.a) carried = { x: p.x, z: p.z, a: p.a, at: now };
       // iki haber arasında araç son hızıyla gitmeyi sürdürür
@@ -3946,7 +4083,7 @@ function actStop(n, t, e) {
     if (n.ride) return "Önce araçtan in";
     if (roomAt(n.x, n.z) >= 0 || inGarage(n.x, n.z)) return "Önce sokağa çık";
     if (n.job) return taxiSays(0);
-    if (stars(n) || n.law?.jail) return taxiSays(1);
+    if (wanted(n)) return taxiSays(1);
     let q = landing(n, k, e),
       c = taxiFare(n, k);
     if (!q) return "Orada inecek yer yok, biraz sonra dene";
@@ -4022,7 +4159,7 @@ function actBase(n, t, e = []) {
     }
     return ((n.gun = l), c.name + " seçildi");
   }
-  if (Math.abs(n.v) > 2 && (t !== "job" || n.ride)) return "Önce dur";
+  if (Math.abs(n.v) > 2 && (t !== "job" || n.ride)) return t === "ride" && n.ride && !n.racing ? bail(n, e) : "Önce dur";
   if ((fullRules() ? /^spawn([0-9]|1[01])$/ : /^spawn[01]$/).test(t)) {
     if (n.ride) return "Önce araçtan in";
     let l = Number(t.slice(5));
@@ -4066,6 +4203,7 @@ function actBase(n, t, e = []) {
       return "İnmek için biraz boşluk bırak";
     }
     if (!n.ride && n.park) {
+      if (n.park.v) return "Dur, daha kayıyor";
       let { x: l, z: c, a: h } = n.park;
       if (Math.hypot(n.x - l, n.z - c) > 2.25 || inGarage(n.x, n.z))
         return isCar(n.b) ? "Park ettiğin arabaya yaklaş" : "Park ettiğin motora yaklaş";
@@ -4143,6 +4281,55 @@ function actBase(n, t, e = []) {
             ? (delete n.door, (n.x = 2), (n.z = 6), (n.a = 0), stopVehicle(n), (n.ride = !1), "Ege Kurye’ye döndün")
             : "Konumu, bakiyeyi ve aracı kontrol et";
 }
+/** Giderken inmek: yana atlayıp aracın hızıyla yuvarlanır. Motor öbür yanına yatıp kayar, araba boşta yavaşlar. */
+function bail(n, e) {
+  if (n.kp?.on) return "Kübra yanında, önce dur";
+  let { x, z, a, v, b } = n,
+    car = isCar(b),
+    way = Math.random() < 0.5 ? 1 : -1;
+  for (let s of [way, -way]) {
+    let g = car ? 1.35 : 0.5,
+      u = x + s * g * Math.cos(a),
+      w = z + s * g * Math.sin(a);
+    if (blocked(u, w, 0.42) || inGarage(u, w)) continue;
+    ((n.park = { x, z, a, v, d: a, ...(car ? { car: !0 } : { tip: s }) }), (n.x = u), (n.z = w), (n.ride = !1));
+    stopVehicle(n);
+    n.hp = Math.max(0, n.hp - Math.abs(v) * 0.25);
+    n.rolls = (n.rolls || 0) + 1;
+    tumble(n, v, a + s * 0.09 * Math.sign(v));
+    return "";
+  }
+  return "İnmek için biraz boşluk bırak";
+}
+/** Sürücüsü atlayan araç: kendi başına kayar, çarpınca ya da hızı bitince durur. */
+function stepPark(n, others, time) {
+  let p = n.park;
+  if (!p?.v) return;
+  let speed = Math.abs(p.v),
+    left = speed - (p.car ? 3 + 0.5 * speed : 3 + 0.55 * speed) / 60,
+    x = p.x + (p.v * Math.sin(p.d)) / 60,
+    z = p.z - (p.v * Math.cos(p.d)) / 60,
+    a = p.a + (p.tip ? p.tip * speed * 0.0016 : 0); // yatan motor kayarken döner
+  if (!fits(x, z, a, n.b, null, others, time)) {
+    events.push({ k: "crash", x: p.x, z: p.z, p: Math.min(1, speed / 18) });
+    n.hp = Math.max(0, n.hp - speed * 0.6);
+    left = 0;
+  } else ((p.x = x), (p.z = z), (p.a = a));
+  if (left < 0.3) return (delete p.v, void delete p.d);
+  p.v = Math.sign(p.v) * left;
+  ram(n, p, time);
+  if (p.tip && speed > 1.5 && n.f?.tick % 5 === 0) events.push({ k: "scrape", x: p.x, z: p.z, p: Math.min(1, speed / 18) });
+}
+/** Yerde yuvarlanan, önüne çıkan arabadan seker. */
+function bounce(n, others, time) {
+  let f = n.f;
+  if (!f?.down || Math.hypot(f.px, f.pz) < 0.02) return;
+  for (let [cx, cz, a, size] of carBodies(n, others, time, 7)) {
+    let [d, px, pz] = boxGap(n.x, n.z, cx, cz, a, size),
+      into = f.px * px + f.pz * pz;
+    if (d < 0.5 && into < 0) ((f.px -= 1.4 * into * px), (f.pz -= 1.4 * into * pz));
+  }
+}
 /** Silah eldeyken yan yan ve geri geri yürünür: gövde noktanın gösterdiği yere bakar. Koşarken ateş edilmiyorsa koştuğu yöne döner. */
 function aimStep(n, t) {
   let f = n.f,
@@ -4159,14 +4346,17 @@ function aimStep(n, t) {
   if (moving) ((n.side = Math.sin(way - n.a)), (n.forward = Math.cos(way - n.a)));
 }
 var worldTime = 0,
-  // Karakolun önü
-  STATION = { x: 60.95, z: -27, a: Math.PI };
+  // Karakolun ve hastanenin önü
+  STATION = { x: 60.95, z: -27, a: Math.PI },
+  HOSPITAL = { x: 72.2, z: -81, a: -Math.PI / 2 };
 function step(n, t, e = [], i) {
   i != null && (worldTime = i);
   stepTraffic(n, i, e);
   if (n.seat) n.v = n.seatV || 0; // sokak yolcuyu aracın hızında görür, kendi ekranında o yürümez
+  bounce(n, e, i);
   stepStreet(n, e, i, n.tag);
   stepRider(n, e);
+  stepPark(n, e, i);
   if (n.seat) return void ((n.v = n.side = n.forward = 0), n.recent > 0 && n.recent--, n.job && n.left > 0 && n.left--); // yerini carry taşır
   e = e.filter((q) => !q.seat); // yolcuya çarpılmaz, bindiği araca çarpılır
   let k = n.ride ? 1 : walkScale(n),
@@ -4176,18 +4366,15 @@ function step(n, t, e = [], i) {
     let e = Math.atan2(foe.x - n.x, n.z - foe.z) - n.a;
     n.a += clamp(Math.atan2(Math.sin(e), Math.cos(e)), -0.11, 0.11);
   }
-  if (n.law?.jail) n.v = 0;
-  else if (k === 0) {
-    n.v = 0;
-    n.forward = 0;
-  } else if (k === 1) movePlayer(n, t, e, i);
+  if (k === 0) ((n.v = 0), (n.forward = 0));
+  else if (k === 1) movePlayer(n, t, e, i);
   else {
     let a = n.a;
     movePlayer(n, [t[0] * k, t[1] * k, 0, t[3]], e, i);
     n.f?.mt && (n.a = a);
   }
-  if (n.pistol && !n.ride && !n.law?.jail && !n.f?.down && n.f?.ray) aimStep(n, t);
-  n.dance && (n.ride || t[0] || t[1] || n.f?.hit || n.f?.down || n.law?.jail) && delete n.dance;
+  if (n.pistol && !n.ride && !helpless(n) && n.f?.ray) aimStep(n, t);
+  n.dance && (n.ride || t[0] || t[1] || n.f?.hit || helpless(n)) && delete n.dance;
   shove(n, e, i);
   // Trafikteki araca çarptıysan şoför iner lafı
   if (n.ride && v > 4 && n.v === 0 && i != null) {
@@ -4196,7 +4383,6 @@ function step(n, t, e = [], i) {
       let [x, z] = trafficAt(c, i);
       if (Math.hypot(n.x - x, n.z - z) < 4.6) {
         driverSays(c, 200);
-        crime(n, 0.25);
         break;
       }
     }
@@ -4206,7 +4392,7 @@ function step(n, t, e = [], i) {
 }
 setWorld({
   blocked,
-  post: hitPost,
+  post: hitAnyPost,
   room: roomAt,
   crews: CREWS,
   alleys: ALLEYS,
@@ -4219,6 +4405,7 @@ setWorld({
   cars: CARS.length,
   trafficAt,
   station: STATION,
+  hospital: HOSPITAL,
   roads: ROADS,
   guns: GUNS,
   gunHold,
@@ -4230,7 +4417,7 @@ setWorld({
   dark: () => dark || nightNow > 0.6,
   lamps: LAMPS,
 });
-setTale({ room: roomAt, blocked, post: hitPost, alleyAt, crews: CREWS, crewPeople, crewBusy, kubra: KUBRA, kubraFor, speed: topSpeed, dark: () => dark, light: () => lightAt(worldTime), gift: VEHICLES[8].color, cars: () => CARS.map((_, i) => trafficAt(i, worldTime)) });
+setTale({ room: roomAt, blocked, post: hitAnyPost, alleyAt, crews: CREWS, crewPeople, crewBusy, kubra: KUBRA, kubraFor, speed: topSpeed, dark: () => dark, light: () => lightAt(worldTime), gift: VEHICLES[8].color, cars: () => CARS.map((_, i) => trafficAt(i, worldTime)) });
 function makeGun(n, t) {
   let e = group(n),
     i = t ? 2340273 : 15179061;
@@ -4970,18 +5157,7 @@ function makeBirds(n) {
   let r = new CylinderGeometry(0.272, 0.185, 0.45, 12),
     s = new OctahedronGeometry(0.056, 0),
     o = [];
-  for (let [a, l] of [
-    [6.14, -41],
-    [-6.37, -19],
-    [6.37, -15.8],
-    [6.61, -10.2],
-    [7, 5.72],
-    [10, 6.24],
-    [17, 6.29],
-    [6.13, 9],
-    [6.48, 17.74],
-    [6.41, 31.8],
-  ]) {
+  for (let [a, l] of PLANTERS) {
     let c = group(n, a, 0.12, l);
     (part(c, r, 11887170, 0, 0.225, 0),
       rod(c, 13269076, [0, 0.397, 0], [0, 0.464, 0], 0.291),
@@ -5186,8 +5362,9 @@ function makeWorld(n) {
     for (let nt of [-1, 1]) box(G, 12101267, nt * 6.26, 1.82, 0.106, 0.15, 3.6, 0.22);
     let at = lt ? 4 : pick([0, 1, 4, 5]);
     if (N === "USTA GARAJ") {
-      let nt = new TextureLoader().load(GARAGE_POSTER);
+      let nt = new Texture();
       ((nt.colorSpace = SRGBColorSpace), (nt.anisotropy = 4));
+      picture("garaj").then((s) => new TextureLoader().load(s, (q) => ((nt.image = q.image), (nt.needsUpdate = !0))));
       let pt = new Mesh(new PlaneGeometry(2.12, 1.19), new MeshBasicMaterial({ map: nt }));
       ((pt.rotation.y = st), pt.position.copy(G.localToWorld(new Vector3(-5, 1.86, 0.36))), n.add(pt));
     }
@@ -5286,16 +5463,6 @@ function makeWorld(n) {
         v.push(G));
     }
   }
-  for (let [F, O] of [
-    [5.11, -43],
-    [5.11, 17],
-    [-5.14, -17],
-    [5.11, -32],
-  ])
-    for (let it = 0; it < 5; it++) {
-      let st = O + 1.28 * it;
-      (rod(T, 3487032, [F, 0.14, st], [F, 0.78, st], 0.067), rod(T, 15449939, [F, 0.62, st], [F, 0.71, st], 0.073));
-    }
   bake(T);
   let b = [];
   /** Ada: kaldırım, kenar taşı ve ağaçlar. */
@@ -5330,17 +5497,6 @@ function makeWorld(n) {
       (_(st[2], F + G, O, PI, N, shopName(F, O, 2, N)), _(st[3], F + G, O + 38, 0, N, shopName(F, O, 3, N)));
     }
     let it = pavement(F, O, TREES.filter(([x, z]) => x > F - 4 && x < F + 42 && z > O - 4 && z < O + 42));
-    for (let N of [-1, 1]) {
-      let G = F + 19 + N * 21.5;
-      for (let J = 0; J < 6; J++)
-        rod(
-          it,
-          f,
-          [G, 6 - Math.sin((J * PI) / 6), O + 19 - J * 9],
-          [G, 6 - Math.sin(((J + 1) * PI) / 6), O + 10 - J * 9],
-          0.022,
-        );
-    }
     (bake(it), r.sidewalk(it, F + 19, O + 19));
     for (let N of st.slice(0, 4)) bake(N);
     let $ = group(n);
@@ -5356,10 +5512,7 @@ function makeWorld(n) {
   }
   let P = group(n);
   box(P, 13877158, -27, 0.026, 27, 44, 0.08, 44);
-  for (let F = 0; F < 16; F++) {
-    let O = (F * PI) / 8;
-    c(P, -27 + 18 * Math.cos(O), 27 + 18 * Math.sin(O), 5);
-  }
+  for (let [F, O] of SQUARE_TREES) c(P, F, O, 5);
   (rod(P, 15520162, [-27, 0, 27], [-27, 1, 27], 3),
     rod(P, 5290684, [-27, 1, 27], [-27, 1.08, 27], 2.81),
     box(P, 16436113, -27, 4, 27, 2.4, 8, 2.4),
@@ -5368,14 +5521,7 @@ function makeWorld(n) {
     box(P, f, -25.71, 6.76, 27, 0.034, 0.6, 0.068),
     box(P, f, -25.71, 6.51, 27.235, 0.04, 0.06, 0.55));
   let B = group(n);
-  for (let [F, O, it] of [
-    [-6.55, -17, 0.13],
-    [-6.55, -14.4, -0.11],
-    [-6.55, -11.8, 0.05],
-    [6.56, 23.8, 0.07],
-    [6.56, 26.8, -0.22],
-    [6.56, 29.8, 0.08],
-  ]) {
+  for (let [F, O, it] of CAFE) {
     let st = group(B, F, 0.122, O);
     st.rotation.y = it;
     let $ = 7618604;
@@ -5416,7 +5562,9 @@ function makeWorld(n) {
     ((it.rotation.x = -Math.PI / 2), (it.position.y = 0.039), k.add(it));
   }
   let mt = makeShopRoom(n, canvasTex),
-    gt = makeStreetLights(n, i, t, e);
+    gt = makeStreetLights(n, i, t, e),
+    sawX = 1e9,
+    sawZ = 1e9;
   return (F, O, it, st, $, N) => {
     ((nightNow = gt($, F, N)),
       mt(F, O, it, st),
@@ -5433,22 +5581,35 @@ function makeWorld(n) {
     }
     ((R.instanceMatrix.needsUpdate = !0), (y.visible = Math.hypot(O - 8, it - 14.33) < 32));
     let G = !1;
-    for (let [J, tt, Tt, wt] of M) {
-      let I =
-        (tt === 27 && Tt === 27 && wt === 0 && y.visible) ||
-        (([tt - O, O - tt, Tt - it, it - Tt, tt - O, O - tt][wt] > 12 ||
-            // geçidin içi yalnızca hizasından bakınca görünür
-            (wt > 3 && Math.abs(Tt - it) < 9 + Math.max(0, Math.abs(tt - O) - 14) * 0.75)) && Math.hypot(tt - O, Tt - it) < 70);
-      (J.visible !== I && (G = !0), (J.visible = I));
-    }
-    for (let J of g) {
-      let tt = O - J.position.x,
-        Tt = it - J.position.z;
-      J.visible = tt * tt + Tt * Tt < 2e3 && tt * Math.sin(J.rotation.y) + Tt * Math.cos(J.rotation.y) > -1;
-    }
-    for (let [J, tt, Tt, wt] of b) {
-      let I = Math.hypot(Tt - O, wt - it);
-      ((I = I < (tt ? 70 : 95)), J.visible !== I && (G = !0), (J.visible = I), tt && (tt.visible = !I));
+    // Neyin göründüğü yalnızca yer değişince yeniden hesaplanır; duran oyuncuda ve her karede boşuna dönmez.
+    if (Math.abs(O - sawX) + Math.abs(it - sawZ) > 0.35) {
+      ((sawX = O), (sawZ = it));
+      for (let k = 0; k < M.length; k++) {
+        let J = M[k][0],
+          tt = M[k][1],
+          Tt = M[k][2],
+          wt = M[k][3],
+          front = wt === 0 || wt === 4 ? tt - O : wt === 1 || wt === 5 ? O - tt : wt === 2 ? Tt - it : wt === 3 ? it - Tt : -1,
+          I =
+            (tt === 27 && Tt === 27 && wt === 0 && y.visible) ||
+            ((front > 12 ||
+                // geçidin içi yalnızca hizasından bakınca görünür
+                (wt > 3 && Math.abs(Tt - it) < 9 + Math.max(0, Math.abs(tt - O) - 14) * 0.75)) && Math.hypot(tt - O, Tt - it) < 70);
+        // uzaktakinin gölgesi zaten haritaya girmez, onun için gölge yeniden çizilmez
+        (J.visible !== I && Math.hypot(tt - O, Tt - it) < 48 && (G = !0), (J.visible = I));
+      }
+      for (let k = 0; k < g.length; k++) {
+        let J = g[k],
+          tt = O - J.position.x,
+          Tt = it - J.position.z;
+        J.visible = tt * tt + Tt * Tt < 2e3 && tt * Math.sin(J.rotation.y) + Tt * Math.cos(J.rotation.y) > -1;
+      }
+      for (let k = 0; k < b.length; k++) {
+        let J = b[k][0],
+          tt = b[k][1],
+          I = Math.hypot(b[k][2] - O, b[k][3] - it) < (tt ? 70 : 95);
+        ((J.visible = I), tt && (tt.visible = !I));
+      }
     }
     return (
       Math.abs(t.target.position.x - O) + Math.abs(t.target.position.z - it) > 8 &&
@@ -5493,7 +5654,7 @@ function makeRenderer(n, t) {
     city = makeCity(i, sharedKit),
     sites = makeSites(i, sharedKit),
     alleys = makeAlleys(i, {
-      ALLEYS, ALLEY_PROPS, CREWS, LAMPS, makeVehicle, paintMat, mergeGeometries, canvasTex,
+      ALLEYS, ALLEY_PROPS, CREWS, makeVehicle, paintMat, mergeGeometries, canvasTex,
       blob: () => new IcosahedronGeometry(1, 1),
       ring: (r, w) => new TorusGeometry(r, w, 6, 14),
     }),
@@ -5580,14 +5741,17 @@ function makeRenderer(n, t) {
   let g = p.clone();
   (g.position.set(PLACES[0][1], 0.17, PLACES[0][2]), i.add(g));
   function x(L, D, k, V, K, Z) {
-    if (isCar(V)) {
-      let g = group(i, L.x, 0, L.z);
-      g.rotation.y = -L.a;
-      makeVehicle(g, V, D, K, Z);
-      return { anchor: g, update() {} };
-    }
     let dt = group(i, L.x, 0, L.z);
     dt.rotation.y = -L.a;
+    // sürücüsü atladıysa kayar; arkadaşınkinin yeri seyrek gelir, arası yumuşatılır
+    let glide = ($, q, own) => {
+      let k = own || Math.hypot(q.x - dt.position.x, q.z - dt.position.z) > 6 ? 1 : 1 - Math.exp(-$ * 12);
+      ((dt.position.x += (q.x - dt.position.x) * k), (dt.position.z += (q.z - dt.position.z) * k), (dt.rotation.y += wrapAngle(-q.a - dt.rotation.y) * k));
+    };
+    if (isCar(V)) {
+      makeVehicle(dt, V, D, K, Z);
+      return { anchor: dt, update: glide };
+    }
     let mt = makeVehicle(dt, V, D, K, Z),
       gt = new Mesh(new PlaneGeometry(0.223, 0.134), new MeshBasicMaterial({ map: h, transparent: !0 }));
     (gt.position.set(0, 0.545, 0.983), mt.add(gt));
@@ -5599,10 +5763,18 @@ function makeRenderer(n, t) {
     let O = new Mesh(new PlaneGeometry(1.5, 2.85), new MeshBasicMaterial({ map: u, transparent: !0, depthWrite: !1 }));
     ((O.rotation.x = -Math.PI / 2), (O.position.y = 0.035), dt.add(O));
     let it = k ? 0 : 0.35,
+      laid = k ? 0 : Math.abs(L.tip || 0), // yere yatmışlığı 0–1
       st = ($) => (($ = Math.max(0, Math.min(1, $))), $ * $ * (3 - 2 * $));
     return {
       anchor: dt,
-      update($) {
+      update($, q, own) {
+        glide($, q, own);
+        if (q.tip) {
+          // ayaklığı kapalı, gidonu ve ayak demiri yere değene kadar yatar
+          laid = Math.min(1, laid + $ * (0.8 + 5 * laid));
+          ((F.rotation.x = -1.24), (mt.rotation.z = q.tip * 1.34 * laid), (mt.position.y = 0.165 * Math.sin(1.34 * laid)));
+          return;
+        }
         let N = it / 0.35;
         ((F.rotation.x = -1.24 * (1 - st(N / 0.58))),
           (mt.rotation.z = 0.151 * st((N - 0.32) / 0.68)),
@@ -5627,9 +5799,7 @@ function makeRenderer(n, t) {
         D.style,
         D.helmet,
         D.preview,
-        D.park?.x,
-        D.park?.z,
-        D.park?.a,
+        !!D.park,
         D.name,
         V,
         D.ride && !!D.kp?.on,
@@ -5692,6 +5862,7 @@ function makeRenderer(n, t) {
           ((F.parking = x(D.park, Z, it, K, dt, mt)),
           it &&
             !isCar(K) &&
+            !D.f?.down &&
             ((F.exitTime = 0),
             (F.exitSide =
               Math.sign((D.x - D.park.x) * Math.cos(D.park.a) + (D.z - D.park.z) * Math.sin(D.park.a)) || -1))),
@@ -5699,7 +5870,7 @@ function makeRenderer(n, t) {
         F.g.position.set(D.x, 0, D.z),
         (F.g.rotation.y = -D.a));
     }
-    F.parking?.update(k);
+    F.parking?.update(k, D.park, L === "self");
     // yolcu, bindiği aracın üstünde çizilir
     F.g.visible = V || !D.seat || ![me, ...peers].some((q) => q.tag === D.seat && q.ride);
     L !== "self" && F.human?.userData.detail?.(Math.hypot(D.x - r.position.x, D.z - r.position.z) < 13);
@@ -5718,9 +5889,8 @@ function makeRenderer(n, t) {
       (F.g.position.z += (D.z - F.g.position.z) * O),
       (F.g.position.y += (groundY(D.x, D.z) - F.g.position.y) * (V || F.fresh !== !1 ? 1 : 1 - Math.exp(-k * 13))),
       (F.fresh = !1),
-      (F.g.rotation.y +=
-        Math.atan2(Math.sin(-D.a - F.g.rotation.y), Math.cos(-D.a - F.g.rotation.y)) *
-        (!D.ride && L === "self" ? 1 - Math.exp(-k * 17) : O)),
+      // yerdeyken gövdeyi savrulma döndürür (ragdoll.js)
+      (F.g.rotation.y += D.f?.down && !D.ride ? 0 : wrapAngle(-D.a - F.g.rotation.y) * (!D.ride && L === "self" ? 1 - Math.exp(-k * 17) : O)),
       (F.phase += k * strideRate(D.v)),
       D.ride || posePlayer(F, D, k),
       D.ride || L !== "self" || inMenu || !catOf()?.held || F.human.userData.arms.forEach((q, j) => q.rotation.set(1.02, 0, j ? -0.34 : 0.34)),
@@ -5746,11 +5916,16 @@ function makeRenderer(n, t) {
         (F.body.position.z = HANDLING[K].wheelie ? WHEEL[K][0] * (1 - Math.cos(N)) + WHEEL[K][1] * Math.sin(N) : 0));
     }
   }
+  let solidAt = (x, z) => blocked(x, z, 0.05),
+    ahead = new Vector3();
   function posePlayer(F, D, dt) {
     let f = D.f,
       h = F.human.userData,
       t = performance.now() / 1e3,
-      e = 1 - Math.exp(-dt * 11);
+      e = 1 - Math.exp(-dt * 11),
+      fell = falling(F, F.human, F.g, (!inMenu && f) || {}, dt, solidAt, (p) => events.push({ k: "thud", x: F.g.position.x, z: F.g.position.z, p, me: D === me }));
+    if (D === me && fell.rise) me.a = -F.g.rotation.y; // doğrulduğu yöne bakarak kalkar
+    D.style !== KUBRA_STYLE_ID && f && street.bleed(F, F.g.position, F.human, f, fell, dt);
     h.walk(F.phase, D.v, D.side, D.forward, t);
     // koşarken her adımda ayağın dibinden toz kalkar
     let foot = Math.floor(F.phase / Math.PI);
@@ -5783,7 +5958,6 @@ function makeRenderer(n, t) {
     let caught = (D.law?.cuff > 22 && !f.mt && !f.g && Math.abs(D.v) < 0.6) || D.law?.jail;
     F.give = (F.give || 0) + ((caught ? 1 : 0) - (F.give || 0)) * (1 - Math.exp(-dt * 7));
     F.guard = (F.guard || 0) + ((f.g ? 1 : 0) - (F.guard || 0)) * (1 - Math.exp(-dt * 20));
-    let { lie, rise } = lying(f.down, f.dd);
     h.act({
       stance: F.stance,
       still: 1 - Math.min(1, Math.abs(D.v) / 1.5),
@@ -5792,9 +5966,7 @@ function makeRenderer(n, t) {
       k: f.mt ? moveProgress(f.mv, f.mt, f.md) : 0,
       hit: f.hit ? f.hit / Math.max(1, f.hd) : 0,
       hs: f.hs || 1,
-      lie,
-      rise,
-      fall: f.fall || 1,
+      ...fell,
       give: F.give,
       blade: f.down ? 0 : F.blade,
       time: t,
@@ -5902,6 +6074,8 @@ function makeRenderer(n, t) {
     T = 1,
     R = -1,
     v = !1,
+    fallCam = 0,
+    lieCam = 0,
     senseView = null; // görüş konileri, ayarlardan açılınca kurulur
   function b(L) {
     ((T = Math.min(devicePixelRatio, L)), e.setPixelRatio(T), e.setSize(innerWidth, innerHeight, !1));
@@ -5915,6 +6089,7 @@ function makeRenderer(n, t) {
     last = 0,
     roof = 2,
     before = 0,
+    falls = 0, // çözünürlük kaç kez indi: her değişiklik ekranı bir an takar, bu yüzden boşuna inip çıkmaz
     lean = 0, // 1: yol ayrıntısı kapalı, 2: kişi gölgeleri de kapalı
     locked = !1;
   function tune(dt) {
@@ -5928,13 +6103,13 @@ function makeRenderer(n, t) {
       floor = pace > 0.043 ? 0.75 : 1.05;
     if (pace > (locked ? 0.041 : goal * 1.45)) {
       if (!locked && before && pace > before * 0.93 && pace > 0.031 && pace < 0.036) ((locked = !0), b(1.5));
-      else if (T > floor) ((roof = T - 0.05), (before = pace), b(Math.max(floor, T - (pace > 0.06 ? 0.4 : 0.22))));
+      else if (T > floor) ((roof = T - 0.05), (before = pace), falls++, b(Math.max(floor, T - (pace > 0.045 ? 0.5 : 0.3))));
       else if (lean < 2) (lean++, (look.detail.value = 0));
       settle = 1;
       calm = 0;
-    } else if (pace < goal * 1.12 && (calm += dt) > 4.5) {
-      let top = Math.min(devicePixelRatio, 2, roof + (calm > 40 ? 0.3 : 0));
-      if (T < top - 0.04) (b(Math.min(top, T + 0.12)), (settle = 1), (calm = 0));
+    } else if (pace < goal * 1.12 && (calm += dt) > 12) {
+      let top = Math.min(devicePixelRatio, 2, roof + (calm > 60 && falls < 3 ? 0.3 : 0));
+      if (T < top - 0.12) (b(Math.min(top, T + 0.3)), (settle = 1), (calm = 0));
     }
   }
   function P(L) {
@@ -5945,13 +6120,51 @@ function makeRenderer(n, t) {
       b([0.8, 1.35, 2, 1.6][L] || 1),
       (e.shadowMap.enabled = L !== 0),
       (e.shadowMap.needsUpdate = !0),
-      (lean = calm = 0),
+      (lean = calm = falls = 0),
       (look.detail.value = L === 0 ? 0 : 1),
       (pace = 0.017),
       (settle = 2));
   }
+  /**
+   * Isınma: sahnedeki her malzeme ve biçim, menü açıkken yerin altında bir kez çizilir. Gölgelendirici derlemesi
+   * ve doku yüklemesi böylece oyunun ortasına kalmaz, bir şey ilk göründüğünde görüntü takılmaz.
+   */
+  let cold = [],
+    warmer = new Group(),
+    seen = new Set();
+  /** Bu daldaki, daha önce çizilmemiş malzeme ve biçimleri ısıtma sırasına koyar. */
+  function gather(root) {
+    let first = [],
+      shapes = [];
+    root.traverse((o) => {
+      if (!o.material) return;
+      if (!seen.has(o.material.uuid)) first.push(o); // önce her malzemeden bir tane
+      else if (!seen.has(o.geometry.uuid)) shapes.push(o); // sonra kalan biçimler
+      seen.add(o.material.uuid).add(o.geometry.uuid);
+    });
+    cold = [...cold, ...shapes.reverse(), ...first.reverse()]; // sıra sondan alınır
+  }
+  warmer.position.y = -300;
+  i.add(warmer);
+  street.prepare();
+  // "Düşük" ayarda gölge yoktur: programlar baştan gölgesiz derlenir, sonradan ikinci kez değil
+  e.shadowMap.enabled = prefs.level !== 0;
+  e.compile(i, r); // derleme arka planda başlar, menüdeyken biter
+  function warm(menu) {
+    warmer.clear();
+    for (let k = menu ? 5 : 2; k > 0 && cold.length; k--) {
+      let o = cold.pop(),
+        q = o.isSprite ? new Sprite(o.material) : o.isInstancedMesh ? new InstancedMesh(o.geometry, o.material, 1) : new Mesh(o.geometry, o.material);
+      if (o.instanceColor) q.setColorAt(0, new Color(1, 1, 1));
+      q.frustumCulled = !1;
+      if (menu && o.castShadow) q.castShadow = e.shadowMap.needsUpdate = !0; // gölge haritasının gölgelendiricisi de derlenir
+      warmer.add(q);
+    }
+  }
   return {
     show: (L, D, k, V, K, Z, dt, mt, gt, F = null, O = 0, it = 0) => {
+      if (!seen.size) gather(i);
+      if (cold.length || warmer.children.length) warm(k);
       _ === 3 && K > 0 && !k && tune(K);
       let st = k
         ? { x: 3.45, z: 2, a: 0, v: F?.pace || 0, ride: !1, coat: L.coat, style: L.style, preview: !!F, ...F }
@@ -5974,7 +6187,9 @@ function makeRenderer(n, t) {
       (o(gt, st.x, st.z, st.job, it, st) || k !== v) && ((e.shadowMap.needsUpdate = !0), (v = k));
       city(gt, st.x, st.z, nightNow, look.rain.value, roomAt(st.x, st.z) >= 0, r);
       alleys(st.x, st.z, nightNow, roomAt(st.x, st.z) >= 0);
-      sites(gt, st.x, st.z, nightNow, roomAt(st.x, st.z) >= 0) && (e.shadowMap.needsUpdate = !0);
+      // yeni kurulan yerin parçaları, yer görünmeden önce birkaç kareye yayılarak ekran kartına gider
+      let made = sites(gt, st.x, st.z, nightNow, roomAt(st.x, st.z) >= 0, k && !cold.length);
+      if (made) ((e.shadowMap.needsUpdate = !0), gather(made));
       raceView(k ? null : race, race && !race.tale && ghosts[race.i], V, K);
       rainFall(roomAt(st.x, st.z) < 0 && !inGarage(st.x, st.z), _ === 0);
       // yolcunun kamerası sürücününki gibidir
@@ -6006,8 +6221,12 @@ function makeRenderer(n, t) {
         // Rakip çoksa kamera biraz daha yukarıdan bakar.
         let foes = sideCam > 0.05 ? (L.mob || []).filter((q) => (q.st === "fight" || q.st === "cop") && !q.down && Math.hypot(q.x - L.x, q.z - L.z) < 7).length : 0;
         crowd += (Math.min(3, Math.max(0, foes - 1)) - crowd) * (1 - Math.exp(-K * 2.5));
-        let tt = (L.ride ? (isCar(L.b) ? 6.6 : 5.18 + (L.lift || 0) * 1.7) : 3.68 * (1 + sideCam * (tall ? 0.72 : 0.42))) * dt,
-          Tt = (L.ride ? 0.115 : 0.155 + sideCam * 0.24 + crowd * 0.045) + O,
+        // Yerde yuvarlanırken geriye çekilip aşağı bakar; araçtan inince de uzaklığını birden değiştirmez.
+        let lying = !L.ride && L.f?.down ? 1 : 0;
+        fallCam = L.ride ? (isCar(L.b) ? 1.8 : 1) : fallCam + ((L.dead ? 1.9 : lying) - fallCam) * (1 - Math.exp(-K * 2.6));
+        lieCam += (lying - lieCam) * (1 - Math.exp(-K * 4));
+        let tt = (L.ride ? (isCar(L.b) ? 6.6 : 5.18 + (L.lift || 0) * 1.7) : 3.68 * (1 + Math.max(sideCam * (tall ? 0.72 : 0.42), fallCam * 0.42))) * dt,
+          Tt = (L.ride ? 0.115 : 0.155 + sideCam * 0.24 + crowd * 0.045 + lieCam * 0.12) + O,
           wt = Math.cos(Tt),
           I = -Math.sin(M),
           lt = Math.cos(M);
@@ -6037,15 +6256,16 @@ function makeRenderer(n, t) {
         shake *= Math.exp(-K * 9);
         let jolt = (q) => shake * Math.sin(V * q) * 0.12;
         r.position.set(L.x + I * tt + lt * off + jolt(91), ot + squeeze * 0.8 + jolt(73), L.z + lt * tt - I * off + jolt(83));
-        let at = (L.ride ? Math.min(1.7, 0.68 + Math.abs(L.v) * 0.05) : 0.68) + squeeze * 2.1;
+        let at = (L.ride ? Math.min(1.7, 0.68 + Math.abs(L.v) * 0.05) : 0.68) + squeeze * 2.1,
+          eyeAt = (L.ride ? 1.12 : 1.2 - 0.6 * lieCam) + (L.lift || 0) * 0.012 - at * Math.tan(O);
         r.lookAt(
           L.x - I * at + lt * off * 0.8,
-          (L.ride ? 1.12 : 1.2) + (L.lift || 0) * 0.012 - at * Math.tan(O),
+          eyeAt,
           L.z - lt * at - I * off * 0.8,
         );
         squeeze > 0.9 && a.get("self").human && (a.get("self").human.visible = !1);
         // Araya biri girerse kaybolmaz: kamera yükselir, onun üstünden oyuncuya bakar. Yönü değişmez.
-        let folk = Math.abs(L.v) < (L.ride ? 4 : 99) && !aloft ? [...street.standing(), ...D.filter((q) => !q.ride && !q.seat)] : [],
+        let folk = Math.abs(L.v) < (L.ride ? 4 : 99) && !aloft ? street.standing(D) : [],
           over = 0;
         for (let q of folk) {
           let s = (q.x - L.x) * I + (q.z - L.z) * lt,
@@ -6057,7 +6277,7 @@ function makeRenderer(n, t) {
         camLift = snap ? over : camLift + (over - camLift) * (1 - Math.exp(-K * (over > camLift ? 4.5 : 1.8)));
         if (camLift > 0.01) {
           r.position.y += camLift;
-          r.lookAt(L.x - I * at + lt * off * 0.8, (L.ride ? 1.12 : 1.2) + (L.lift || 0) * 0.012 - at * Math.tan(O), L.z - lt * at - I * off * 0.8);
+          r.lookAt(L.x - I * at + lt * off * 0.8, eyeAt, L.z - lt * at - I * off * 0.8);
         }
         // Silah eldeyken kamera sağ omzun arkasındadır; ekranın ortası merminin gittiği yerdir.
         gunCam += ((L.pistol && !L.ride && !L.f?.down && !indoors ? 1 : 0) - gunCam) * (1 - Math.exp(-K * 9));
@@ -6129,7 +6349,7 @@ function makeRenderer(n, t) {
         (g.visible = G < 0 && !k && !L.job && mt !== 0),
         (f.visible = G < 0 && !k && !race && !stage.on && r.position.distanceToSquared(f.position) > 16),
         e.render(i, r),
-        street.labels(r, innerWidth, innerHeight, k || G >= 0, stars(L) ? 66 : 0),
+        street.labels(r, innerWidth, innerHeight, k || G >= 0, wanted(L) ? 66 : 0),
         F && r.clearViewOffset(),
         e.info.render
       );
@@ -6139,6 +6359,15 @@ function makeRenderer(n, t) {
     effect: (n) => street.effect(n, r.position),
     shake: (n) => (shake = Math.min(1.6, shake + n)),
     yaw: () => M,
+    /** Yerdeki nokta kameranın baktığı yanda ve kişilerin çizildiği uzaklıkta mı? Kimse göz önünde kaybolmaz. */
+    sees(x, z) {
+      let dx = x - r.position.x,
+        dz = z - r.position.z,
+        d = Math.hypot(dx, dz),
+        v = r.getWorldDirection(ahead),
+        wide = Math.atan(Math.tan((r.fov * Math.PI) / 360) * r.aspect) + 0.25;
+      return d < 5 || (d < 62 && Math.abs(wrapAngle(Math.atan2(dx, -dz) - Math.atan2(v.x, -v.z))) < wide);
+    },
     talkers: () => street.talkers,
     voicesNear: (m, t) => street.voicesNear(m, t),
     street,
@@ -6365,7 +6594,7 @@ function characterSheet(n) {
       );
       return (
         (y.ariaLabel = "Portre " + (M + 1)),
-        (y.style.backgroundImage = "url(" + IMG_A + ")"),
+        (y.style.backgroundImage = "url(resim/portreler.webp)"),
         (y.style.backgroundPosition = (M % 3) * 50 + "% " + (M < 3 ? 0 : 100) + "%"),
         y
       );
@@ -6400,7 +6629,7 @@ function characterSheet(n) {
     "",
     u,
   ),
-    t("Çizim", () => showPoster(IMG_B, "Ana karakterin üç açıdan görünüşü"), "", u));
+    t("Çizim", () => showPoster("resim/cizim.webp", "Ana karakterin üç açıdan görünüşü"), "", u));
   let p = t(
     "",
     () => {
@@ -6739,7 +6968,7 @@ var GOALS = [
     ["Bir kavgada rakibini yere ser", 100, (q) => q.downs > 0],
     ["Gelen yumruğu savuştur", 100, (q) => q.dodges > 0],
     ["Bir tayfayı tek başına dağıt", 300, (q) => q.crewWins > 0],
-    ["Zabıtadan ya da polisten kaç", 250, (q) => q.escapes > 0],
+    ["Giden araçtan atla", 250, (q) => q.rolls > 0],
     ["Beş kişiye selam ver", 100, (q) => q.hellos > 4],
     ["Bir yarışta madalya kazan", 150, (q) => q.medals?.some((v) => v > 0)],
     ["Üç parkurda da altın al", 1500, (q) => q.medals?.filter((v) => v > 2).length > 2],
@@ -6804,7 +7033,6 @@ function hearPeers(o, first) {
 var net = null,
   lastSent = "",
   lastSendAt = 0,
-  unusedI = 0,
   seenPeers = null,
   firstPeers = !1,
   hashRoom = () => /^#oda-([a-z0-9]{4,32})$/i.exec(location.hash)?.[1].toUpperCase();
@@ -6816,7 +7044,7 @@ function safePeer(q) {
     t = (v) => (typeof v == "string" ? v.slice(0, 40) : ""),
     w = (v) =>
       v && typeof v == "object"
-        ? { x: f(v.x, 220), z: f(v.z, 220), a: f(v.a, 1e4), ...(v.car === !0 ? { car: !0 } : {}) }
+        ? { x: f(v.x, 220), z: f(v.z, 220), a: f(v.a, 1e4), ...(v.car === !0 ? { car: !0 } : {}), ...(v.tip === 1 || v.tip === -1 ? { tip: v.tip } : {}) }
         : void 0,
     o = {
       tag: q.peer,
@@ -7041,7 +7269,7 @@ function afterAct(n, t) {
     (wasRiding = me.ride)),
     me.job ? (goal = me.job) : t && (goal = taleGoal() ? -1 : ownRide(me) ? 0 : 3),
     n.endsWith("alındı") && goal >= 0 && (goal = 2),
-    roomAt(me.x, me.z) === 8 && GUNS.some((e) => n === e.name + " seçildi") ? gunShop() : toast(n));
+    roomAt(me.x, me.z) === 8 && GUNS.some((e) => n === e.name + " seçildi") ? gunShop() : n && toast(n));
   const said = TALK.taksici[1].findIndex((_, i) => n.endsWith(taxiSays(i)));
   if (said >= 0) events.push({ k: "say", key: "taksi", voice: "t0", line: lineOf("taksici", said), near: true });
   persist();
@@ -7069,6 +7297,7 @@ function keeperGreets() {
 }
 function doAct(n) {
   (n === "enter" && (doorYaw = camYaw), closeSheet());
+  if (helpless(me)) return;
   if (me.seat) return hopOff(); // yolcu önce iner
   let t = me.job,
     e = roomAt(me.x, me.z);
@@ -7105,10 +7334,10 @@ function shopSheet(n) {
     n === 1 && t("Tost ve ayran · 20 ₺ · can ve tokluk dolar", () => doAct("eat")),
     n === 2)
   ) {
-    let s = t("", () => showPoster(GARAGE_POSTER, "Usta Garaj"), "poster");
+    let s = t("", () => showPoster("resim/garaj.webp", "Usta Garaj"), "poster");
     if (
       ((s.ariaLabel = "Garaj fotoğrafını büyüt"),
-      (s.style.backgroundImage = "url(" + GARAGE_POSTER + ")"),
+      (s.style.backgroundImage = "url(resim/garaj.webp)"),
       inGarage(me.x, me.z) || e("Atölyeye mavi tentenin altından yürüyerek girebilirsin."),
       e(VEHICLES[me.b].name + " · Kondisyon %" + Math.round(me.hp)),
       me.hp < 100 && t("Bakım · 40 ₺", () => doAct("fix")),
@@ -7184,7 +7413,7 @@ function taxiSheet() {
     .forEach((k) =>
       n(PLACES[k][0] + " · " + taxiFare(me, k) + " ₺", () => {
         closeSheet();
-        let test = me.job || stars(me) || me.ride || me.cash < taxiFare(me, k);
+        let test = me.job || wanted(me) || me.ride || me.cash < taxiFare(me, k);
         test ? doAct("taxi" + k) : curtain(() => (doAct("taxi" + k), (camYaw = me.a), (camPitch = 0)));
       }),
     );
@@ -7502,7 +7731,7 @@ function updateHud() {
   if (ui("phone").dataset.new !== (fresh ? String(fresh) : undefined)) fresh ? (ui("phone").dataset.new = fresh) : delete ui("phone").dataset.new;
   ui("hud").classList.toggle("aboard", !!me.seat);
   ui("front").hidden = !(n || me.seat) || mounting || Math.abs(rideLook) < 0.35;
-  ui("mount").hidden = !!aloft;
+  ui("mount").hidden = !!aloft || helpless(me);
   ui("hud").classList.toggle("aloft", !!aloft);
   let t = roomAt(me.x, me.z),
     e = nearDoor(me);
@@ -7538,6 +7767,7 @@ function updateHud() {
     if (me.kp?.on) Math.abs(me.v) < 0.6 && ((i = "Kübra insin"), (interactFn = () => doAct("kubra")));
     else if (kubraNear(me)) ((i = "Kübra’yı bindir"), (interactFn = () => doAct("kubra")));
   }
+  if (helpless(me)) i = "";
   if (aloft) ((i = "Dolaptan in"), (interactFn = () => stepDown("Bir tur daha ister misin?")));
   ((ui("interact").hidden = !i), (ui("interact").textContent = i));
 }
@@ -7696,6 +7926,10 @@ function streetEvents() {
       prefs.sound && sound?.play({ k: "whoosh", x: e.x, z: e.z, p: 1.2 });
       continue;
     }
+    if (e.k === "hush") {
+      sound?.voices.hush(e.key);
+      continue;
+    }
     if (e.k === "say") {
       // hikâye konuşması sürerken sokağın öbür sesleri araya girmez
       prefs.sound && !prefs.mute && (!stage.on || ownVoice(e.line)) && (e.near || ui("modal").hidden) && sound?.voices.say(e);
@@ -7715,7 +7949,7 @@ function streetEvents() {
       (e.on === "man" || e.on === "pal") && el.classList.add("hit");
       continue;
     }
-    if (e.k === "load") continue;
+    if (e.k === "load" || e.k === "scrape") continue;
     let d = e.x == null ? 0 : Math.hypot(e.x - me.x, e.z - me.z);
     if (e.k === "hit" && !e.remote && !e.shot && d < 4) {
       view.shake(0.25 + 0.4 * e.p);
@@ -7726,10 +7960,13 @@ function streetEvents() {
       buzz(35);
     } else if (e.k === "crash") (view.shake(0.4 + e.p), buzz(60));
     else if (e.k === "note") toast(e.text, 1700);
-    else if (e.k === "ticket") (sound?.play({ k: "bad" }), toast("Zabıta ceza yazdı · −" + e.fine + " ₺", 2600));
     else if (e.k === "escaped") (sound?.play({ k: "win" }), toast("İzini kaybettirdin", 2200));
-    else if (e.k === "busted") (sound?.play({ k: "bad" }), bustedScreen(e));
-    else if (e.k === "free") ((camYaw = me.a), (camPitch = 0), resetInput());
+    else if (e.k === "busted") (sound?.play({ k: "bad" }), darkText("YAKALANDIN", "Ceza " + e.fine + " ₺ · Karakoldan bırakılıyorsun"));
+    else if (e.k === "free" || e.k === "woke") ((camYaw = me.a), (camPitch = 0), resetInput(), persist());
+    else if (e.k === "fall" && e.me) {
+      (view.shake(0.4 + 0.5 * e.p), hurtFlash(!1), buzz(e.dead ? 180 : 60));
+      if (e.dead) (sound?.play({ k: "bad" }), darkText("ÖLDÜN", "Hastaneye kaldırılıyorsun", "olum"));
+    } else if (e.k === "thud" && e.me) (view.shake(0.5 * e.p), buzz(20));
     else if (e.k === "dodge") toast("Savuşturdun! Şimdi vur", 700);
   }
 }
@@ -7763,7 +8000,7 @@ var stage = makeStage({
 });
 function startScene(id) {
   if (stage.on || race || !!aloft !== (id === "dolap")) return;
-  if (me.ride && id !== "foya") doAct("ride"); // camide araba olduğu yerde bırakılır
+  if (me.ride && id !== "foya") (stopVehicle(me), doAct("ride")); // araç olduğu yerde bırakılır
   if (me.ride && id !== "foya") return;
   putAway(me);
   delete me.dance;
@@ -7801,7 +8038,7 @@ function watchHud() {
 }
 /** Hikâyede Vites'le ya da Kübra'yla yarış: kendi aracınla girersin. */
 function startTaleRace(i) {
-  if (me.job || stars(me) || me.law?.jail || me.f?.down) return (raceOff(me), toast(me.job ? "Önce paketi teslim et, sonra yarış" : "Önce polisi atlat", 2400));
+  if (me.job || wanted(me) || helpless(me)) return (raceOff(me), toast(me.job ? "Önce paketi teslim et, sonra yarış" : "Önce polisi atlat", 2400));
   blackout(() => {
     me.hp = Math.max(70, me.hp);
     startRace(i, !0);
@@ -7905,7 +8142,7 @@ function soundscape(dt) {
     wet: look.wet.value > 0.3,
     horn: me.ride && me.honk,
     skid: riding ? clamp((on.braking ? (v - 6) / 14 : 0) + Math.max(0, Math.abs(on.turn || 0) * v * 0.07 - 0.75), 0, 1) : 0,
-    siren: near([me, ...peers].flatMap((p) => (p.law?.cars || []).filter((c) => c.st !== "go").map((c) => ({ x: c.x, z: c.z })))),
+    siren: near([me, ...peers].flatMap((p) => (p.law?.cars || []).filter((c) => c.st !== "go" && c.men?.length !== 0).map((c) => ({ x: c.x, z: c.z })))),
     car: near([...cars, ...(tellable(me, room) ? taleRiders() : [])]),
     people: view.talkers(),
   });
@@ -7916,12 +8153,11 @@ function soundscape(dt) {
     sound.voices.want([
       ...(tellable(me, room) ? taleVoices(me) : []),
       ...KEEPERS.flatMap((k, i) => (k && (room === i || distTo(me, i) < 20) ? ["s" + i] : [])),
-      ...(stars(me) || me.law?.cars?.length ? ["p0", "p1", "z0"] : []),
+      ...(wanted(me) || me.law?.cars?.length ? ["p0", "p1"] : []),
       ...view.voicesNear(me, worldTime),
       ...[me, ...peers].map((p) => heroVoice(p.style)),
       "p0",
       "p1",
-      "z0",
       ...KEEPERS.flatMap((k, i) => (k && distTo(me, i) < 60 ? ["s" + i] : [])),
     ]);
   }
@@ -7938,15 +8174,17 @@ function hurtFlash(wound) {
   let e = ui("hurt");
   ((e.className = ""), e.offsetWidth, (e.className = wound && !prefs.noBlood ? "on kan" : "on"));
 }
-function bustedScreen(e) {
-  let b = ui("busted");
-  ((b.lastElementChild.textContent = "Ceza " + e.fine + " ₺ · Karakoldan bırakılıyorsun"),
-    (b.hidden = !1),
-    (b.className = ""),
-    b.offsetWidth,
-    (b.className = "on"),
-    clearTimeout(b.timer),
-    (b.timer = setTimeout(() => (b.hidden = !0), 3300)));
+function darkText(title, text, cls = "") {
+  let b = ui("dark");
+  ((b.className = cls), (b.firstElementChild.textContent = title), (b.lastElementChild.textContent = text));
+}
+/** Karakola ya da hastaneye giderken ekran kararır. Oyunun adımına bağlıdır: oyun duraklayınca o da durur. */
+function darkTick() {
+  let b = ui("dark"),
+    [t, a0, a1, b0, b1] = me?.dead ? [me.dead.t, 95, 150, 250, 330] : me?.law?.jail ? [me.law.jail.t, 5, 45, 140, 190] : [0, 1, 2, 3, 4],
+    v = inMenu ? 0 : clamp(Math.min((t - a0) / (a1 - a0), (b1 - t) / (b1 - b0)), 0, 1);
+  if (b.hidden !== v <= 0) b.hidden = v <= 0;
+  if (v > 0) b.style.opacity = v.toFixed(3);
 }
 /** Haritanın ve sarı işaretin gösterdiği yer: yarışta sıradaki kapı, yoksa seçili hedef. */
 function aim(g = goal) {
@@ -7967,8 +8205,8 @@ function aim(g = goal) {
 var taleGoal = () => tellable(me, room) && !!taleAim(me);
 function startRace(i, tale) {
   if (me.job) return toast("Önce paketi teslim et", 2200);
-  if (stars(me)) return toast("Önce polisi atlat", 2200);
-  if (me.law?.jail || me.f?.down) return;
+  if (wanted(me)) return toast("Önce polisi atlat", 2200);
+  if (helpless(me)) return;
   if (taleHold(me)) return toast(taleHold(me), 2200);
   if (roomAt(me.x, me.z) >= 0) doAct("leave");
   if (me.hp < 60 && !tale) return toast("Aracın hasarlı, önce Usta Garaj’da bakım yaptır", 2800);
@@ -8075,16 +8313,18 @@ function helpSheet() {
   for (let t of [
     "Yürüme · Sol çubukla yürü, sağ tarafı sürükleyerek bak. Koşu tuşuna dokununca koşarsın.",
     "Kavga · Kırmızı tuş yumruk atar; art arda basınca sol, sağ ve kroşe gelir. Rakip varken tekme, gard ve savuşturma açılır. Yumruk gelirken savuşturursan karşı vuruşun iki kat etkili olur.",
-    "Tepkiler · Yürüyenlere çarparsan söylenirler, üstüne gidersen kavga çıkar. Kimi kaçar, kimi izler, kimi telefonla polisi arar. Yeşil tuşla selam verip gönül alabilirsin.",
+    "Tepkiler · Yürüyenlere çarparsan söylenirler, üstüne gidersen kavga çıkar. Kimi kaçar, kimi izler. Yeşil tuşla selam verip gönül alabilirsin.",
     "Hikâye · İlk teslimattan sonra Murat mesaj atar ve “Kızıl 07” başlar. Pembe çerçeveli hedefi izle, konuşurken cevabını seç; Kübra’nın sana güveni buna göre değişir. Telefon → Hikâye’den bölümleri görürsün. Yalnızca tek başına ve erkek karakterle oynanır.",
     "Hikâyenin oyunları · Bilek güreşinde büyük düğmeye (klavyede Boşluk) hızlı hızlı bas. Kübra yanındayken kavgada sana yardım eder. Gece defteri alırken yavaş yürü; göz kırmızı yanınca nöbetçi o yana bakıyordur, dur ya da duvarın arkasında kal.",
     "Son bölümler · Barış’ı beklerken köşede dur, o eğilince yavaşça yaklaş; göz kırmızıyken kıpırdama. Kovalarken bir tur boyunca peşini bırakma. Halayda işaret yeşile gelince, davulla birlikte ADIM’a bas.",
-    "Bıçak · Vurma tuşunun yanındaki tuşla yumruk, bıçak ve silah arasında geçersin. Bıçak daha ağırdır ama yavaştır; çekince çevredekiler kaçışır, polis çok daha çabuk gelir.",
+    "Bıçak · Vurma tuşunun yanındaki tuşla yumruk, bıçak ve silah arasında geçersin. Bıçak daha ağırdır ama yavaştır; çekince çevredekiler kaçışır. Yumruk bayıltır, bıçak ve silah öldürür.",
     "Kan · Vuruşlarda az miktarda kan görünür. İstemezsen Ayarlar’dan kapat.",
-    "Silah · Aynı tuşa bir daha dokununca Efe 6 eline gelir. Ekranı sürükleyip ortadaki noktayı hedefe getir, ATEŞ’e bas; basılı tutarsan sırayla ateş eder, parmağını kaydırınca nişan da kayar. Silah sesini duyan polisi arar; polis de silah çeker, silahını kaldırırsan ateş etmez. Daha hızlısı Kartal Silah’ta.",
+    "Silah · Aynı tuşa bir daha dokununca Efe 6 eline gelir. Ekranı sürükleyip ortadaki noktayı hedefe getir, ATEŞ’e bas; basılı tutarsan sırayla ateş eder, parmağını kaydırınca nişan da kayar. Duvarın, direğin, ağacın ve arabanın arkasındaki vurulmaz. Karşındaki polisse o da silah çeker; silahını kaldırırsan ateş etmez. Daha hızlısı Kartal Silah’ta.",
     "Akıllı insanlar · Herkes yalnızca baktığı yönü görür, duvarın arkasını göremez. Koşu, yumruk, motor ve silah sesini duyarlar; çubuğu az itersen (klavyede X) ses çıkarmadan yürürsün. Başının üstünde “?” çıkan bir şey sezmiştir, “!” çıkan seni görmüştür. Koşan, motora binen ya da silah çeken uzaktan seçilir; duran ve sakin yürüyen dikkat çekmez. Köşeyi dönersen son gördükleri yere gelir, sonra dağılıp ararlar; birbirlerine ve polise yerini söylerler. Ateş edince en yakın duvarın, arabanın ya da eşyanın arkasına saklanırlar. Gece karanlıkta zor görülürsün; polis fenerle arar.",
-    "Zabıta ve polis · Bir iki yumruğa kimse gelmez; kavga uzarsa biri telefona sarılır. Bir yıldızda zabıta gelir, ceza yazar. İki yıldızda joplu polisler ekip arabasıyla gelir. Üç yıldızda ikinci ekip çıkar. Gözden kaybol ve görünme; haritadaki mavi daire aradıkları yerdir, süre dolunca vazgeçerler. Yakalanırsan para cezası ödeyip karakoldan çıkarsın.",
-    "Trafik · Arabalar ışığa ve yayaya uyar. Önünü kesersen korna çalar. Araçla birine çarpmak polisi getirir.",
+    "Polis · Kavgaya ve kazaya polis gelmez. Biri ölürse gelir, o da her üç ölümün yalnızca birinde; hangisinde geleceği belli olmaz. Tek ekip gelir, yenisi çağrılmaz. Gözden kaybol ve görünme; haritadaki mavi daire aradıkları yerdir, süre dolunca vazgeçerler. Yakalanırsan 75 ₺ ceza ödeyip karakoldan çıkarsın.",
+    "Ölüm · Canın bıçakla, mermiyle ya da kavgada biterse ölürsün; biraz sonra hastanenin önünde sapasağlam uyanırsın, paran gitmez. Joplanınca yalnızca bayılırsın.",
+    "Giderken inmek · Araç giderken İn’e basarsan yola atlarsın: aracın hızıyla yuvarlanırsın, canın pek az gider; motorun yan yatıp kayar.",
+    "Trafik · Arabalar ışığa ve yayaya uyar. Önünü kesersen korna çalar. Hızla çarptığın kişi ölebilir. Direk ve ağaçların içinden geçersin.",
     "Yarış · Telefon → Yarış. Her parkurda üç madalya; en iyi turun hayalet olarak yanında gider.",
     "Yeni yerler · Hastanede iyileş, benzinlikte aracını yıkat, pazardan meyve al, lunaparkta dönme dolaba bin, düğünde halaya katıl, okul bahçesinde top oyna, sahile in. Haritaya dokununca hepsini görürsün.",
     "Taksi · Meydandaki duraktan ya da Telefon → Taksi çağır ile istediğin yere git.",
@@ -8100,9 +8340,8 @@ function helpSheet() {
 /** Can, aranma seviyesi ve kavga düğmeleri. */
 function streetHud() {
   let l = me.law || {},
-    s = stars(me),
     open = roomAt(me.x, me.z) < 0 && !inGarage(me.x, me.z),
-    foot = !me.ride && open && !l.jail,
+    foot = !me.ride && open && !l.jail && !me.dead,
     near = foot ? people(me, worldTime, 5) : [],
     hot = foot && (inFight(me) || near.some((p) => p.st === "fight" || p.st === "cop")),
     idle = foot && (near.some((p) => p.idle && Math.hypot(p.x - me.x, p.z - me.z) < 4.1) || kubraNear(me, 4.1)),
@@ -8149,18 +8388,17 @@ function streetHud() {
   ui("life").classList.toggle("low", life < 35);
   ui("life").style.setProperty("--fill", life / 100);
   ui("life").setAttribute("aria-label", "Can %" + life);
-  ui("hurt").classList.toggle("low", life < 35 && !l.jail);
-  let show = (s > 0 && (l.eta > 0 || l.sent)) && !l.jail;
+  ui("hurt").classList.toggle("low", life < 35 && !l.jail && !me.dead);
+  let show = wanted(me) && (l.eta > 0 || !!l.sent) && !l.jail && !me.dead;
   hide(ui("law"), !show);
   if (!show) return;
   let text, v;
   if (l.cuff > 12) ((text = "Yakalanıyorsun, uzaklaş!"), (v = l.cuff / 95));
-  else if (l.eta > 0) text = (l.gun ? "Silah ihbarı · ekip yolda · " : (s > 1 ? "Polise" : "Zabıtaya") + " haber verildi · ") + Math.ceil(l.eta / 60) + " sn";
+  else if (l.eta > 0) text = "Polis yolda · " + Math.ceil(l.eta / 60) + " sn";
   else if (l.lost > 50) ((text = "Seni arıyorlar · görünme"), (v = l.lost / LOSE)); // kimse görmüyorken dolar
-  else text = l.gun && me.pistol && s > 1 ? "Polis nişan aldı · silahı bırak" : s > 1 ? "Polis peşinde" : "Zabıta peşinde";
+  else text = me.pistol ? "Nişan aldılar · silahı bırak" : "Polis peşinde";
   let el = ui("law");
   el.className = l.cuff > 12 ? "danger" : l.lost > 50 ? "calm" : "";
-  [...el.querySelectorAll("i")].forEach((b, i) => b.classList.toggle("on", i < s));
   el.querySelector("small").textContent = text;
   let bar = el.querySelector("b");
   hide(bar, v == null);
@@ -8207,7 +8445,7 @@ function frame(n) {
   controls.tick(t);
   followWalker(t);
   if (aloft?.tale && stage.on && clockNow() > aloft.end) aloft.end += WHEEL_AT.turn; // konuşma bitmeden inilmez
-  if (aloft && (clockNow() > aloft.end || clockNow() < aloft.end - 200 || me.ride || me.f?.hit || me.f?.down || stars(me) > 1 || me.law?.jail)) stepDown("Tur bitti");
+  if (aloft && (clockNow() > aloft.end || clockNow() < aloft.end - 200 || me.ride || me.f?.hit || wanted(me) || helpless(me))) stepDown("Tur bitti");
   if (!inMenu && ui("modal").hidden && !range) kickAbout(t);
   if (((lastFrame = n), syncRoom(n, t), range)) {
     range(t);
@@ -8243,6 +8481,7 @@ function frame(n) {
   }
   if (!inMenu && !range) taleTick(t);
   streetEvents();
+  darkTick();
   raceHud();
   soundscape(t);
   if (!ui("modal").hidden && !preview?.pace && n - lastDraw < 420) return;
@@ -8272,6 +8511,7 @@ function frame(n) {
 try {
   (await imagesReady,
     (view = makeRenderer(ui("scene"), ui("map"))),
+    (world().onScreen = view.sees),
     refreshMenu(),
     (ui("toast").hidden = !0),
     requestAnimationFrame(frame),
