@@ -1,13 +1,14 @@
-// İçine girilen büyük yapılar. Yalnızca kurallar buradadır; içlerini ayrı dosyalar çizer (cami: mosque.js).
+// İçine girilen büyük yapılar. Yalnızca kurallar buradadır; içlerini ayrı dosyalar çizer (cami: mosque.js, banka ve villalar: rooms.js).
 // Dükkânların küçük odaları game.js'tedir (KEEPERS). Ölçüler places.js'teki gibi adanın köşesine göredir.
 import { SITES } from "./places.js";
+import { FAR_SITES, VILLAS, yardAt } from "./far.js";
 
-const { abs, hypot } = Math;
+const { abs, hypot, min, max, PI } = Math;
 /** roomAt bu sayıdan başlayan sıra verirse kişi büyük yapılardan birinin içindedir. */
 export const FIRST_HALL = 100;
 
 const hall = (id, o) => {
-  const [a, b] = SITES.find((s) => s.id === id).at,
+  const [a, b] = o.at || [...SITES, ...FAR_SITES].find((s) => s.id === id).at,
     box = ([u0, v0, u1, v1]) => [a + u0, b + v0, a + u1, b + v1],
     ball = ([u, v, r]) => [a + u, b + v, r];
   return { id, at: [a, b], ...o, door: [a + o.door[0], b + o.door[1]], in: [a + o.in[0], b + o.in[1], o.in[2]], area: box(o.area), solids: o.solids.map(box), posts: o.posts.map(ball), folk: o.folk.map(ball) };
@@ -18,6 +19,78 @@ const MEN = [-2.1, -1.4, -0.7, 0, 0.7, 1.4, 2.1, 2.8].map((d) => [8.9, 19 + d]),
 export const FLOCK = { imam: [6.9, 19], men: MEN.slice(0, 4), women: WOMEN.slice(0, 2) };
 /** Dört fil ayağı: [u, v] */
 export const PIERS = [[7.6, 12.6], [20.4, 12.6], [7.6, 25.4], [20.4, 25.4]];
+
+/** Bankanın içi. counter: gişe, wall: alarm panosunun duvarı, vault: kasanın önü, look: keşif noktaları (kamera, kasa, pano), back: arka kapının içi ve dışı, teller: boş gişenin önü */
+export const BANK = {
+  counter: [16, 9.2, 17.1, 22.4],
+  wall: [16, 25.2, 17.1, 28.8],
+  vault: [10.5, 19],
+  look: [[27.2, 11], [18, 19.6], [18.1, 27]],
+  back: [12.6, 9.9],
+  out: [12.6, 2.2],
+  teller: [18, 17.2],
+};
+/** Bankadakiler: [u, v, baktığı yön] – güvenlik, iki gişe görevlisi, iki müşteri, müdür */
+export const BANK_FOLK = [[27.4, 21.8, -PI / 2], [15.2, 12.6, PI / 2], [15.2, 17.4, PI / 2], [18, 12.7, -PI / 2], [21.6, 16.2, -PI / 2], [12.4, 26.8, 0.5]];
+
+/** Villanın içi; ölçüler bahçedeki gibi (p kapıdan içeri, q). Duvarlar ve eşyalar: [p0, q0, p1, q1] */
+export const HOME = {
+  area: [15.2, 3.2, 28.8, 15.2],
+  door: [13.3, 13.8],
+  in: [17.6, 13.8],
+  walls: [[23.2, 3.2, 23.4, 6.7], [23.2, 8.3, 23.4, 9.7], [23.4, 9.5, 28.8, 9.7], [20.2, 12.3, 20.4, 15.2]],
+  bed: [25.5, 4.7, 28.6, 6.8],
+  sofa: [17.4, 7.7, 21.2, 8.6],
+  tv: [17.8, 3.2, 21, 3.65],
+  table: [18.5, 5.6, 20.1, 6.5],
+  shelf: [15.2, 4.4, 15.6, 7.4],
+  console: [15.2, 9.6, 15.6, 11.6],
+  kitchen: [21.2, 14.5, 28.2, 15.2],
+  island: [23.4, 11.7, 26.2, 12.6],
+  dresser: [23.8, 3.2, 25.3, 3.7],
+  night: [28.2, 7.1, 28.75, 7.7],
+};
+/** Eşyaların durduğu yerler: [p, q, yükseklik, eşyanın sırası (heist.js, GOODS)] */
+export const SPOTS = [
+  [18.5, 3.42, 0.6, 2],
+  [15.42, 5.9, 1.06, 4],
+  [15.42, 10.6, 0.86, 5],
+  [19.3, 6.05, 0.42, 7],
+  [22.6, 14.85, 0.93, 6],
+  [24.8, 12.15, 0.93, 1],
+  [24.5, 3.45, 0.87, 0],
+  [28.46, 7.4, 0.56, 1],
+  [23.17, 4.9, 1.6, 3],
+];
+/** Basınca gıcırdayan tahtalar: [p, q, yarıçap] */
+export const CREAKS = [[17.6, 11.3, 0.5], [21.6, 10.9, 0.5], [22.4, 7.5, 0.5], [24.6, 7.9, 0.45]];
+const HOME_THINGS = ["bed", "sofa", "tv", "table", "shelf", "console", "kitchen", "island", "dresser", "night"];
+/** Villanın içindeki (p, q) noktasının haritadaki yeri. */
+export const homeAt = (y, p, q) => {
+  const [u, v] = yardAt(y, p, q);
+  return [y.at[0] + u, y.at[1] + v];
+};
+const villa = (y) => {
+  const spot = ([p, q]) => yardAt(y, p, q),
+    box = ([p0, q0, p1, q1]) => {
+      const [a, b] = [yardAt(y, p0, q0), yardAt(y, p1, q1)];
+      return [min(a[0], b[0]), a[1], max(a[0], b[0]), b[1]];
+    };
+  return hall("villa" + y.no, {
+    at: y.at,
+    villa: y.no,
+    name: "Villa · No " + (y.no + 1),
+    label: "Zili çal",
+    door: spot(HOME.door),
+    in: [...spot(HOME.in), y.s > 0 ? -PI / 2 : PI / 2],
+    area: box(HOME.area),
+    solids: [...HOME.walls, ...HOME_THINGS.map((k) => HOME[k])].map(box),
+    low: HOME_THINGS.length, // sondaki bu kadarı alçak eşyadır, kamera üstünden bakar
+    posts: [],
+    folk: [],
+    ceil: 2.62,
+  });
+};
 
 /** door: halkanın yeri; in: girince durulan yer ve yön; area: yürünen alan; solids, posts, folk: içerideki eşya, sütun ve kişiler; ceil: kameranın çıkabileceği yükseklik */
 export const HALLS = [
@@ -32,7 +105,22 @@ export const HALLS = [
     folk: [FLOCK.imam, ...FLOCK.men, ...FLOCK.women].map(([u, v]) => [u, v, 0.26]),
     ceil: 6.4,
   }),
+  hall("banka", {
+    name: "Zeytin Bank",
+    label: "Bankaya gir",
+    door: [31.9, 19],
+    in: [26.4, 19, -PI / 2],
+    area: [9.2, 9.2, 29.4, 28.8],
+    solids: [BANK.wall, BANK.counter, [22.6, 9.2, 26.4, 10], [22.4, 26.8, 25.2, 28]], // pano duvarı, gişe, bekleme koltukları, müşteri masası
+    low: 3,
+    posts: [[28.7, 14.4, 0.34], [28.7, 25, 0.34]],
+    folk: BANK_FOLK.map(([u, v]) => [u, v, 0.28]),
+    ceil: 4.3,
+  }),
+  ...VILLAS.map(villa),
 ];
+/** Bankanın HALLS içindeki sırası; villalar ondan sonra gelir. */
+export const BANK_HALL = 1;
 export function hallAt(x, z) {
   for (let i = 0; i < HALLS.length; i++) {
     const q = HALLS[i].area;
@@ -43,7 +131,9 @@ export function hallAt(x, z) {
 /** Yapının içinde (x, z) noktasının e yakınında duvar, eşya ya da kişi var mı? see: kamera için, kişiler görüşü kesmez */
 export function hallBlocked(h, x, z, e, see = false) {
   const hit = (p) => hypot(x - p[0], z - p[1]) < p[2] + e * 0.8;
-  return x < h.area[0] + e || x > h.area[2] - e || z < h.area[1] + e || z > h.area[3] - e || h.solids.some((s) => x > s[0] - e && x < s[2] + e && z > s[1] - e && z < s[3] + e) || h.posts.some(hit) || (!see && h.folk.some(hit));
+  const tall = see ? h.solids.length - (h.low || 0) : 99,
+    into = (s, i) => i < tall && x > s[0] - e && x < s[2] + e && z > s[1] - e && z < s[3] + e;
+  return x < h.area[0] + e || x > h.area[2] - e || z < h.area[1] + e || z > h.area[3] - e || h.solids.some(into) || h.posts.some(hit) || (!see && h.folk.some(hit));
 }
 /** Kapısının önündeki yapı; r halkanın yarıçapı. */
 export const hallDoor = (x, z, r) => HALLS.findIndex((h) => hypot(x - h.door[0], z - h.door[1]) <= r);

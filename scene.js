@@ -253,7 +253,7 @@ export function makeStage(host) {
     next();
   };
 
-  let noteTimer, titleTimer;
+  let noteTimer, titleTimer, lastNote;
   return {
     get on() {
       return !!on;
@@ -392,6 +392,7 @@ export function makeStage(host) {
       title.className = "on";
       clearTimeout(titleTimer);
       titleTimer = setTimeout(() => (title.hidden = true), 4600);
+      if (!note.hidden) this.message(...lastNote);
     },
     /** Hikâyenin sonu: büyük başlık ve altında kısa bir söz. */
     ending(small, big, sub) {
@@ -401,16 +402,20 @@ export function makeStage(host) {
       clearTimeout(titleTimer);
       titleTimer = setTimeout(() => (title.hidden = true), 8600);
     },
+    /** Bölüm yazısı ekrandayken gelen mesaj onun bitmesini bekler; ikisi üst üste binmez. */
     message(id, open) {
+      clearTimeout(noteTimer);
+      note.hidden = true;
+      lastNote = [id, open];
+      if (!title.hidden) return void (noteTimer = setTimeout(() => this.message(id, open), 300));
       const m = MESSAGES[id];
       note.replaceChildren();
       make("b", "", note, m.from);
       make("span", "", note, m.text.replace("{ad}", host.name()));
       note.hidden = false;
       note.onclick = () => ((note.hidden = true), open(m.from));
-      clearTimeout(noteTimer);
       noteTimer = setTimeout(() => (note.hidden = true), 6500);
     },
-    quiet: () => ((note.hidden = true), (title.hidden = true)),
+    quiet: () => (clearTimeout(noteTimer), (note.hidden = true), (title.hidden = true)),
   };
 }

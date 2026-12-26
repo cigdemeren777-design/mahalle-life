@@ -604,6 +604,54 @@ export const TALK = {
   kubraOlum: ["kizgin", ["Ne yaptın sen lan?!", "Adam öldürmek ne, delirdin mi sen?!"]],
   // 0–1 binince, 2–3 inince
   kubraYol2: ["alay", ["Sıkı tutundum, uç bakalım!", "Rüzgârı severim, yavaşlama!", "İyi sürdün, helal sana.", "Saçım dağıldı ama değdi."]],
+  // --- soygun (heist.js) ---
+  // Oyuncu kendi sesiyle: işi başlatınca
+  soygun: ["kizgin", ["Eller yukarı, kimse kıpırdamasın!", "Bu bir soygun, sakin olun!", "Kasayı boşalt, çabuk!"]],
+  // Sevim: 0 maskeyi görünce, 1–2 soyulurken, 3 gizli düğmeye basınca, 4–5 sonradan dükkânına gelen herkese
+  soygunMarket: [
+    "korku",
+    [
+      "O maskeyle ne işin var senin?",
+      "Tamam tamam, ne olur vurma!",
+      "Al hepsini, yeter ki git!",
+      "Düğmeye bastım, polis yolda!",
+      "Maskeli biri dükkânımı soydu, inanabiliyor musun?",
+      "Kim yaptı bunu, bir bulsam var ya!",
+    ],
+  ],
+  // Banka: 0–2 güvenlik (maskesiz gelene, maskeliye, soyulurken), 3–5 gişe (karşılama, soyulurken, alarm), 6–7 müşteriler
+  soygunBanka: [
+    "korku",
+    [
+      "Hoş geldiniz, buyurun.",
+      "Beyefendi, o maskeyi çıkarın lütfen!",
+      "Sakin ol, kimse zarar görmesin!",
+      "Hoş geldiniz, numara aldınız mı?",
+      "Şifreyi bilmiyorum, yemin ederim!",
+      "Alarm çaldı, polis geliyor!",
+      "Aman Allah’ım, soygun var!",
+      "Ben sadece fatura yatıracaktım!",
+    ],
+  ],
+  // Villanın sahibi: 0–1 uykusunda, 2–4 uyanınca
+  evSahibi: ["kizgin", ["Hmm… Kim o?", "Rüzgârdır, rüzgâr…", "Kim var orada?!", "Hırsız var, polisi arayın!", "Çık dışarı, serseri!"]],
+  // Köstebek, gizli alıcı: 0 karşılar, 1 elin boşsa, 2–3 alırken, 4–5 pazarlıkta (kabul, ret), 6 uğurlarken
+  kostebek: [
+    "sakin",
+    [
+      "Gel gel, kimse görmeden.",
+      "Elin boş gelme bir daha.",
+      "Bunlar iyi mal, al paranı.",
+      "Saydım, tamam. Cebine koy.",
+      "Hadi, senin güzel hatırına olsun.",
+      "Fazla uzatma, fiyat düştü!",
+      "Beni burada görmedin, anlaştık mı?",
+    ],
+  ],
+  // Sokakta maskeliyi görenler
+  maskeKorku: ["korku", ["Maskeli biri var, kaçın!", "O niye maskeli öyle?", "Yüzü kapalı, uzak dur!", "Soygun mu var yoksa?"]],
+  // Soygundan sonra gelen ekip
+  soygunPolis: ["polis", ["Soygun ihbarı var, dağılın!", "Çantayı yere bırak!", "Etrafın sarıldı, teslim ol!"]],
 };
 
 const flat = [];

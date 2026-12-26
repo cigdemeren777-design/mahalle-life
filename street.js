@@ -85,7 +85,7 @@ export const lawOf = (n) => (n.law ??= lawless());
 export const wanted = (n) => !!n.law?.h;
 /** Kayıttan gelen geçici sokak durumunu siler. */
 export function forget(n) {
-  for (const k of ["mob", "f", "law", "street", "atk", "tag", "wave", "honk", "racing", "lastHello", "knife", "pistol", "sh", "dance", "kp", "kgone", "brawl", "seat", "seatV", "mate", "dead", "tally", "hits", "hitAt", "cry", "pr"]) delete n[k];
+  for (const k of ["mob", "f", "law", "street", "atk", "tag", "wave", "honk", "racing", "lastHello", "knife", "pistol", "sh", "dance", "kp", "kgone", "brawl", "seat", "seatV", "mate", "dead", "tally", "hits", "hitAt", "cry", "pr", "mask", "rob", "join", "pay"]) delete n[k];
   if (!(n.life > 0)) delete n.life; // ölüyken kaydedildiyse sapasağlam başlar
   chat.clear();
   floor.clear();
@@ -1234,7 +1234,7 @@ function stepOfficer(n, a, P, d, hidden, t) {
   if (d > want) go(n, a, toward(a, path(a, way(a, P))) + (others && d < 9 ? 0.25 * a.side : 0), d > 3 ? PACE.police : 2);
   else face(a, P);
   if (a.cd <= 0 && a.sayT <= 0) {
-    say(a, armed(n) ? armWord(n, "Polis") : "polis", 150);
+    say(a, armed(n) ? armWord(n, "Polis") : n.rob && random() < 0.6 ? "soygunPolis" : "polis", 150);
     a.cd = d < 2.2 ? 25 : 60;
   }
   const resist = l.res > 0 || armed(n) || (f.mt > 0 && f.mv !== "siyir");
@@ -1392,6 +1392,8 @@ function stepCar(n, c, t, P) {
 
 /** Hiçbir polis bu kadar adım (12 sn) seni görmezse izini kaybettirirsin. */
 export const LOSE = 720;
+/** Soyguncu içeriden çıkmazsa kapıdaki polis bu kadar adım bekler. */
+const SIEGE = 1500;
 /** Yakalanma: ceza ve karakol. Ceza her zaman aynıdır. */
 export const FINE = 75;
 function busted(n) {
@@ -1458,13 +1460,20 @@ function stepLaw(n, t, P, hidden) {
   const cops = n.mob.filter((a) => a.st === "cop" && !a.down && !a.foe);
   const seen = !hidden && (cops.some((a) => sees(a.mind, beat)) || l.cars.some((c) => c.crew && c.mind && sees(c.mind, beat)));
   l.seen = seen;
+  // soygunda içeride sıkışan izini kaybettiremez; kapıya gelen ekip bir süre bekler, sonra içeri girer
+  if (W.trapped?.(n)) {
+    l.lost = l.age = 0;
+    if (cops.some((a) => dist(a, P) < 5) && ++l.siege > SIEGE) return busted(n);
+    if (l.siege === 1) ((l.siege = 2), emit("note", { text: "Polis kapıda, " + (SIEGE / 60) + " saniye sonra içeri girer!" }));
+    return;
+  }
   if (l.eta || seen) l.lost = 0;
   else l.lost++;
   // Uzun süre yeni bir olay çıkmazsa peşini bırakırlar.
   if (!l.eta) l.age = (l.age || 0) + 1;
-  if (l.lost > LOSE || (l.age > 3300 && !cops.some((a) => dist(a, P) < 7))) {
+  if (l.lost > (l.bare ? LOSE / 2 : LOSE) || (l.age > 3300 && !cops.some((a) => dist(a, P) < 7))) {
     if (l.sent) ((n.escapes = (n.escapes || 0) + 1), emit("escaped", {})); // peşinde kimse yoktuysa kaçmış sayılmazsın
-    l.h = l.cuff = l.lost = l.sent = 0;
+    l.h = l.cuff = l.lost = l.sent = l.bare = 0;
     delete l.spot;
     for (const a of n.mob) if (a.st === "cop" && !a.foe) (drop(a), (a.pose = ""), (a.st = "leave"), (a.t = 0), a.down || say(a, "polisGitti", 150));
     return;

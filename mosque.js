@@ -143,7 +143,7 @@ const limb = (a, b, ra, rb, hex, seg = 12) => {
 };
 const cloth = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
 /** Halkalardan örülen, önü istenirse açık kumaş. rings: [yükseklik, yarı en, yarı derinlik, z kayması, açıklığın yarı açısı] */
-function veil(rings, hex, N = 28) {
+export function veil(rings, hex, N = 28) {
   const pos = [],
     index = [];
   rings.forEach(([y, w, d, z, gap = 0], j) => {
@@ -282,7 +282,7 @@ const IVORY = 0xf2ead9,
   MARBLE = 0xe9e4d8;
 
 /** Yüzleri tek tek verilen parça: [köşe, köşe, köşe, köşe] */
-function quads(list, hex) {
+export function quads(list, hex) {
   const pos = [];
   for (const [a, b, c, d] of list) pos.push(...a, ...b, ...c, ...a, ...c, ...d);
   const g = new BufferGeometry();
@@ -291,7 +291,7 @@ function quads(list, hex) {
   return tint(g, hex);
 }
 /** Duvara asılan düz parça: w × h, ortası (x, y, z), a yönüne bakar; desen boyu verilirse döşenir. */
-function panel(w, h, x, y, z, a, uw = w, uh = h, ox = 0) {
+export function panel(w, h, x, y, z, a, uw = w, uh = h, ox = 0) {
   const g = new PlaneGeometry(w, h),
     uv = g.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / uw + ox, (uv.getY(i) * h) / uh);

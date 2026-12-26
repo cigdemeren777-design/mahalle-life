@@ -26,7 +26,7 @@ import {
   aimAt,
   LOSE, 
 } from "./street.js";
-import { TALK, pickLine, lineOf, linesOf, lineText, holdFor, ownVoice } from "./talk.js";
+import { TALK, pickLine, freshLine, lineOf, linesOf, lineText, holdFor, ownVoice } from "./talk.js";
 import { voiceOf, heroVoice } from "./cast.js";
 import { CAST, CHAPTERS, MESSAGES, wordOf } from "./script.js";
 import { setTale, faceSpeaker, tellable, taleOf, taleAim, taleAct, taleDo, taleEvents, stepTale, sceneDone, standFor, replay, resetTale, catOf, placeOf, openTo, marksOf, taleVoices, trustName, unread, SPOT } from "./story.js";
@@ -47,6 +47,8 @@ import { FAR_SITES, FAR_BLOCKS, FAR_SOLIDS, FAR_POSTS, FAR_CARS, FAR_STOPS } fro
 import { FIRST_HALL, HALLS, hallAt, hallBlocked, hallDoor } from "./halls.js";
 import { TIMES, endPrayer, packPrayer, prayerNow, readPrayer, startPrayer, stepPrayer } from "./prayer.js";
 import { makeMosque, posePrayer } from "./mosque.js";
+import { makeRooms, mood } from "./rooms.js";
+import { BUYER, GEAR, GOODS, SLOTS, cleanHeist, goodsLeft, greetBuyer, handsOf, heistHud, heistMove, heistPace, hostOf, nearBuyer, packHeist, priceOf, readHeist, refusal, setHeist, slotOf, stepHeist, stockWorth, trapped, turnedAway } from "./heist.js";
 import { block, makeCity, tint } from "./city.js";
 import { makeBridge, makeCoast } from "./bridge.js";
 import { makeWoods } from "./farview.js";
@@ -1031,16 +1033,16 @@ var DARK = 1381658,
 var gearMat = personLook(new MeshLambertMaterial({ vertexColors: !0 })),
   tinyBall = new SphereGeometry(1, 6, 4);
 // Üniformadaki yazı (sırt ve göğüs)
-var policeText;
-function uniformMat() {
-  return (policeText ??= personLook(new MeshLambertMaterial({
+var uniformText = {}; // üniformanın sırt yazısı: iş -> malzeme
+function uniformMat(job) {
+  return (uniformText[job] ??= personLook(new MeshLambertMaterial({
     transparent: !0,
     depthWrite: !1,
     map: canvasTex(256, 88, (x) => {
       x.fillStyle = "#eef3fb";
       x.font = "900 64px sans-serif";
       x.textAlign = "center";
-      x.fillText("POLİS", 128, 68, 240);
+      x.fillText(job === "polis" ? "POLİS" : "GÜVENLİK", 128, 68, 240);
     }),
   })));
 }
@@ -1314,7 +1316,7 @@ function makePerson(n, t, e = !1, i = 0, r = !1, s = !1, o = !1, job = "", hair 
   }
   if (job)
     for (let q of [1, -1]) {
-      let b = new Mesh(new PlaneGeometry(q > 0 ? 0.27 : 0.17, q > 0 ? 0.093 : 0.058), uniformMat());
+      let b = new Mesh(new PlaneGeometry(q > 0 ? 0.27 : 0.17, q > 0 ? 0.093 : 0.058), uniformMat(job));
       (b.position.set(0, q > 0 ? 0.43 : 0.36, q > 0 ? 0.172 : -0.186), (b.rotation.y = q > 0 ? 0 : PI), u.add(b));
     }
   }
@@ -1692,6 +1694,17 @@ function makePerson(n, t, e = !1, i = 0, r = !1, s = !1, o = !1, job = "", hair 
           (arm(0, 0.98 - 0.12 * q, 0.2, 0.18, 0.5 + 0.2 * q), arm(1, 0.98 + 0.12 * q, -0.2, -0.18, 0.5 - 0.2 * q));
           y && (y.rotation.x -= 0.24);
         } else if (pose === "cuff") (arm(0, 1.16, 0.2, 0.16, 0.42), arm(1, 1.16, -0.2, -0.16, 0.42), (u.rotation.x -= 0.2));
+        else if (pose === "topla") {
+          // iki eliyle sırayla alıp göğsündeki çantaya doldurur
+          let q = Math.sin(time * 8.5);
+          (arm(0, 1.02 + 0.34 * q, 0.12, 0.12, 0.95 - 0.5 * q), arm(1, 1.02 - 0.34 * q, -0.12, -0.12, 0.95 + 0.5 * q));
+          ((u.rotation.x -= 0.24), (u.rotation.y += 0.1 * q), y && (y.rotation.x -= 0.16));
+        } else if (pose === "kurcala") {
+          // eller göğüs hizasında kilitte, baş hafif eğik
+          let q = 0.05 * Math.sin(time * 9) + 0.03 * Math.sin(time * 23);
+          (arm(0, 0.98, 0.42, 0.06, 0.92), arm(1, 1.04 + q, -0.42, -0.06, 0.9 - q));
+          ((u.rotation.x -= 0.12), y && ((y.rotation.x -= 0.14), (y.rotation.y += 0.12)));
+        }
         else if (pose === "kol") {
           // bilek güreşi: sağ dirsek örsün üstünde, sol el örsün kenarında; tilt 1 olunca karşınınkini yatırmış olur
           let q = (p.tilt ?? 0.5) * 2 - 1,
@@ -3412,6 +3425,7 @@ var RING_R = 1.64,
     ...STOPS.map((q) => [q.name, q.x, q.z]),
     ["Polis Merkezi", 58.6, -27],
     ...FAR_STOPS.map((q) => [q.name, q.x, q.z]),
+    ["Köstebek", BUYER.x, BUYER.z],
   ],
   // STOPS listesinin PLACES içindeki ilk sırası ve oralara giden uzak teslimatlar
   FIRST_STOP = 9 + CREWS.length + 1,
@@ -3677,6 +3691,7 @@ var wall = (x, z) => {
 /** Harita değişince bina içinde kalan eski kayıt başlangıç yerine alınır, para ve araçlar durur. */
 function rescue(n) {
   if (!n || typeof n !== "object") return n;
+  cleanHeist(n);
   if (Number.isFinite(n.x) && Number.isFinite(n.z) && blocked(n.x, n.z, 0.3)) ((n.x = 2), (n.z = 6), (n.a = 0), (n.v = 0), (n.ride = !1));
   if (n.park && [n.park.x, n.park.z].every(Number.isFinite) && blocked(n.park.x, n.park.z, 0.3)) delete n.park;
   if (n.park) (delete n.park.v, delete n.park.d); // kayarken kaydedildiyse duruyor sayılır
@@ -4178,20 +4193,26 @@ function actStop(n, t, e) {
 var skyMode = 2, // Ayarlar'daki gökyüzü: 0 hep gündüz, 1 hep gece, 2 döner
   /** Oyundaki günün dakikası; gökyüzü sabitse öğle ya da yatsı vaktidir. */
   dayMinute = () => (dark || skyMode === 1 ? 1290 : skyMode === 0 ? 780 : worldTime % 1440);
-/** Büyük yapıya giriş. Camiye elde silahla, kavgayla ya da peşinde polisle girilmez. */
-function enterHall(n, h, e) {
+/** Büyük yapıya giriş: elde silahla, kavgayla ya da peşinde polisle girilmez. */
+function enterHall(n, i, e) {
   if (wanted(n)) return "Önce polisi atlat";
   if (inFight(n)) return "Önce kavgayı bitir";
+  let shut = i && turnedAway(n, i, e);
+  if (shut) return shut;
+  goIn(n, HALLS[i], e);
+  return i ? HALLS[i].name : "Ayakkabıların kapıda";
+}
+/** Kapının içindeki ilk boş yere geçirir. */
+function goIn(n, h, e) {
   (putAway(n), delete n.dance);
   n.door = [n.x, n.z, n.a];
   [n.x, n.z, n.a] = h.in;
   for (let p of [0, -0.82, 0.82, -1.65, 1.65])
-    if (!e.some((g) => Math.hypot(g.x - n.x, g.z - h.in[1] - p) < 0.7)) {
+    if (!hallBlocked(h, n.x, n.z + p, 0.42) && !e.some((g) => Math.hypot(g.x - n.x, g.z - h.in[1] - p) < 0.7)) {
       n.z += p;
       break;
     }
   stopVehicle(n);
-  return "Ayakkabıların kapıda";
 }
 /** Namaza başlar; kılıyorsa selam verip bitirir. */
 function pray(n, e) {
@@ -4204,7 +4225,9 @@ function actBase(n, t, e = []) {
   if (n.pr && t !== "namaz") return /^(gard|vur)0$/.test(t) ? "" : "Önce namazını bitir";
   if (/^(ride|home|kubra|fix|kit|(spawn|buy|color).*)$/.test(t) && taleHold(n)) return taleHold(n);
   if (t === "kubra") return kubraAct(n);
-  let i = playerMove(n, t, worldTime, e);
+  let i = heistMove(n, t, e);
+  if (i !== null) return i;
+  i = playerMove(n, t, worldTime, e);
   if (i !== null) return i;
   i = actStop(n, t, e);
   if (i !== null) return i;
@@ -4213,7 +4236,7 @@ function actBase(n, t, e = []) {
   if (t === "enter") {
     let l = nearDoor(n);
     if (l < 0) return "Giriş halkasına yaklaş";
-    if (l >= FIRST_HALL) return enterHall(n, HALLS[l - FIRST_HALL], e);
+    if (l >= FIRST_HALL) return enterHall(n, l - FIRST_HALL, e);
     let [c, h, u, , f] = KEEPERS[l];
     ((n.door = [n.x, n.z, n.a]), (n.x = c), (n.z = h));
     for (let p of [0, -0.82, 0.82, -1.65, 1.65])
@@ -4366,6 +4389,10 @@ function actBase(n, t, e = []) {
       ? ((n.food = 100), (n.ate = 1), n.life < 100 && (n.life = 100), "Afiyet olsun")
       : t === "deposit" && a(100)
         ? ((n.bank += 100), "Hesaba 100 ₺ yatırıldı")
+          : t === "depositHep" && n.cash >= 100
+            ? ((r = Math.floor(n.cash / 100) * 100), (n.cash -= r), (n.bank += r), "Hesaba " + r + " ₺ yatırıldı")
+            : t === "withdrawHep" && n.bank >= 100
+              ? ((r = n.bank), (n.bank = 0), (n.cash += r), r + " ₺ çekildi")
         : t === "withdraw" && n.bank >= 100
           ? ((n.bank -= 100), (n.cash += 100), "100 ₺ çekildi")
           : t === "home"
@@ -4448,10 +4475,11 @@ function step(n, t, e = [], i) {
   stepStreet(n, e, i, n.tag);
   stepRider(n, e);
   stepPark(n, e, i);
+  stepHeist(n, e, i);
   if (n.seat) return void ((n.v = n.side = n.forward = 0), n.recent > 0 && n.recent--, n.job && n.left > 0 && n.left--); // yerini carry taşır
   if (n.pr) return void (stepPrayer(n, e), n.recent > 0 && n.recent--, n.job && n.left > 0 && n.left--); // namazda çubuk işlemez
   e = e.filter((q) => !q.seat); // yolcuya çarpılmaz, bindiği araca çarpılır
-  let k = n.ride ? 1 : walkScale(n),
+  let k = n.ride ? 1 : walkScale(n) * heistPace(n, t[2]),
     v = n.v,
     foe = !n.ride && !n.pistol && !t[0] && !t[1] && k > 0 && rival(n);
   if (foe) {
@@ -4501,6 +4529,7 @@ setWorld({
   roads: ROADS,
   guns: GUNS,
   gunHold,
+  trapped,
   // duyular için: engeller boylarıyla, duran arabalar, gece ve lambalar
   walls: SOLIDS.flatMap((s) => (s[0] === 8 && s[1] === 8 ? [[8, 8, 46, 11.98], [8, 16.68, 46, 46], [13.6, 11.98, 46, 16.68]] : [s])), // Usta’nın garajının ağzı açıktır, içi görünür
   posts: [...[...posts.values()].flat(), ...CREWS.flatMap((c) => CREW_STUFF.map(([x, z, r], i) => [c.x + x, c.z + z, r, i ? 0.75 : 0.95])), [-27, 27, 3, 1], [-27, 27, 1.25]], // saat kulesi: basamaklı kaide ve gövde
@@ -4508,6 +4537,18 @@ setWorld({
   carSize: (i) => [bodyOf(i), CARS[i][3] === "dolmus" ? 2.2 : 1.42], // [yarı en, yarı boy], tavan yüksekliği
   dark: () => dark || nightNow > 0.6,
   lamps: LAMPS,
+});
+/** Oyundaki kaçıncı gün */
+var dayNow = () => Math.floor(worldTime / 1440);
+setHeist({
+  room: roomAt,
+  door: nearDoor,
+  gate: (slot) => (slot ? HALLS[slot].door : PLACES[1].slice(1)),
+  enter: (n, slot, e) => (slot ? goIn(n, HALLS[slot], e) : actBase(n, "enter", e)),
+  minute: dayMinute,
+  day: dayNow,
+  fixed: () => dark || skyMode < 2,
+  hold: taleHold,
 });
 setTale({ room: roomAt, blocked, post: hitAnyPost, alleyAt, crews: CREWS, crewPeople, crewBusy, kubra: KUBRA, kubraFor, speed: topSpeed, dark: () => dark, light: () => lightAt(worldTime), gift: VEHICLES[8].color, cars: () => CARS.map((_, i) => trafficAt(i, worldTime)) });
 function makeGun(n, t) {
@@ -4942,7 +4983,8 @@ function makeStreetLights(n, t, e, i) {
     low = new Color(0xffa566),
     lowFog = new Color(0xe2a27c),
     grey = new Color(0xc9d2dc),
-    lampHue = new Color(0xffd9a4);
+    lampHue = new Color(0xffd9a4),
+    alarmHue = new Color(0xff3a28);
   return (x, m, d) => {
     let at0 = roomAt(d.x, d.z),
       inside = at0 >= 0,
@@ -4966,6 +5008,17 @@ function makeStreetLights(n, t, e, i) {
       (e.color.set(0xfff0d8).lerp(lampHue, k), (e.intensity = 0.7 - 0.25 * k));
       (i.color.set(0xfff3e2).lerp(lampHue, k), (i.intensity = 1.75 - 0.4 * k));
       n.fog.density = 0.002;
+      if (HALLS[at0 - FIRST_HALL].villa != null) {
+        // uyuyan ev: ay ışığı ve el feneri; ev sahibi uyanınca lambalar yanar
+        let on = mood.lit;
+        (e.color.set(0x9fb4f0).lerp(lampHue, on), (e.intensity = 0.32 + 0.4 * on));
+        (i.color.set(0x8398d8).lerp(lampHue, on), (i.intensity = 0.55 + 0.95 * on));
+        h.intensity = 26 * (1 - on);
+        h.position.set(d.x + 0.3 * Math.cos(d.a) + 0.2 * Math.sin(d.a), 1.3, d.z + 0.3 * Math.sin(d.a) - 0.2 * Math.cos(d.a));
+        h.target.position.set(d.x + 4 * Math.sin(d.a), 0.5, d.z - 4 * Math.cos(d.a));
+        return M;
+      }
+      if (mood.red > 0.01) (i.color.lerp(alarmHue, mood.red * 0.7), e.color.lerp(alarmHue, mood.red * 0.6));
     }
     let y = Math.sin(d.a),
       _ = -Math.cos(d.a),
@@ -5013,8 +5066,10 @@ function makeShopRoom(n, t) {
     bake(s, !1));
   let o = new Map(),
     a = -1,
-    l = 0;
-  return (c, h, u, f) => {
+    l = 0,
+    hold = 0,
+    last = 0;
+  return (c, h, u, f, robbed) => {
     let p = roomAt(h, u);
     if (((e.visible = p >= 0 && p < FIRST_HALL), !e.visible)) {
       a = -1;
@@ -5102,9 +5157,12 @@ function makeShopRoom(n, t) {
       if (who === 1) return void (s.visible = !1);
       if (who === 2) M = next;
     }
+    // soygunda ellerini kaldırır
+    if (p === 1) hold += ((robbed ? 1 : 0) - hold) * Math.min(1, (c - last) * 5);
+    last = c;
     ((M.rotation.y = Math.PI + Math.atan2(h - g + 1.05, u - x + 2) * 0.65),
       M.userData.walk(0, 0, 0, 1, c),
-      M.userData.greet(c - l),
+      p === 1 && hold > 0.01 ? M.userData.act({ time: c, give: hold }) : M.userData.greet(c - l),
       M.userData.speak?.(Math.max(0, sound?.voices.mouth("s") ?? 0)),
       (s.visible = p !== 8 && !f),
       (s.position.z = -1.4 + 0.27 * Math.min(1, (c - l) * 0.9)));
@@ -5739,9 +5797,9 @@ function makeWorld(scene, n) {
     sawZ = 1e9,
     sawH = 0;
   /** H: kameranın yüksekliği. Yüksekten (köprüden) bakınca uzak adalar da ayrıntılı ve dört yanıyla görünür. */
-  let update = (F, O, it, st, $, N, H) => {
+  let update = (F, O, it, st, $, N, H, robbed) => {
     ((nightNow = gt($, F, N)),
-      mt(F, O, it, st),
+      mt(F, O, it, st, robbed),
       Z(F, O, it),
       dt(O, it),
       (B.visible = Math.hypot(O, it) < 67));
@@ -5841,6 +5899,7 @@ function makeRenderer(n, t) {
     coast = makeCoast(outdoors, { mergeGeometries }),
     woods = makeWoods(outdoors, { canvasTex, mergeGeometries, treeMap: tex("tree") }),
     mosque = makeMosque(i, { canvasTex, mergeGeometries, makePerson, castPlanar }),
+    rooms = makeRooms(i, { canvasTex, mergeGeometries, makePerson, castPlanar, mouth: () => mouthOf("s") }),
     alleys = makeAlleys(outdoors, {
       ALLEYS, ALLEY_PROPS, CREWS, makeVehicle, paintMat, mergeGeometries, canvasTex,
       blob: () => new IcosahedronGeometry(1, 1),
@@ -6115,6 +6174,7 @@ function makeRenderer(n, t) {
       (F.g.rotation.y += D.f?.down && !D.ride ? 0 : wrapAngle(-D.a - F.g.rotation.y) * (!D.ride && L === "self" ? 1 - Math.exp(-k * 17) : O)),
       slant(F, D, isCar(K), k),
       (F.phase += k * strideRate(D.v)),
+      rooms.dress(F.human, !inMenu && !!D.mask, D === me ? D.tools & 2 : D.bag, D.style || 0),
       D.ride || posePlayer(F, D, k),
       D.ride || L !== "self" || inMenu || !catOf()?.held || F.human.userData.arms.forEach((q, j) => q.rotation.set(1.02, 0, j ? -0.34 : 0.34)),
       F.exitTime !== void 0)
@@ -6140,7 +6200,8 @@ function makeRenderer(n, t) {
     }
   }
   let solidAt = (x, z) => blocked(x, z, 0.05),
-    ahead = new Vector3();
+    ahead = new Vector3(),
+    robs = []; // sürmekte olan soygunlar: bizimki ve arkadaşlarınki
   function posePlayer(F, D, dt) {
     let f = D.f,
       h = F.human.userData,
@@ -6188,7 +6249,8 @@ function makeRenderer(n, t) {
     } else if (!D.sh) F.shotN ??= 0;
     let duel = D === me && !inMenu ? armOf() : null;
     if (duel?.halay) return void ((F.fought = !0), h.act({ pose: "halay", time: t, tilt: duel.t / 66 }));
-    if (inMenu || (!f && !D.dance && !duel && F.blade < 0.02)) return void (F.fought && (h.act({}), (F.fought = !1)));
+    let hands = inMenu || !robs.length ? "" : handsOf(D, robs);
+    if (inMenu || (!f && !D.dance && !duel && !hands && F.blade < 0.02)) return void (F.fought && (h.act({}), (F.fought = !1)));
     F.fought = !0;
     f ||= { calm: 999, mt: 0, g: 0, down: 0, hit: 0 };
     F.stance = (F.stance || 0) + ((f.calm < 240 && !f.down ? 1 : 0) - (F.stance || 0)) * e;
@@ -6207,7 +6269,7 @@ function makeRenderer(n, t) {
       give: F.give,
       blade: f.down ? 0 : F.blade,
       time: t,
-      pose: duel ? "kol" : D.dance && !f.mt && !f.down ? "zeybek" : undefined,
+      pose: duel ? "kol" : D.dance && !f.mt && !f.down ? "zeybek" : hands || undefined,
       tilt: duel?.p,
     });
     if (F.gun > 0.01 && !f.down && !f.mt && !f.hit && F.give < 0.3) {
@@ -6412,6 +6474,7 @@ function makeRenderer(n, t) {
         ? { x: 3.45, z: 2, a: 0, v: F?.pace || 0, ride: !1, coat: L.coat, style: L.style, preview: !!F, ...F }
         : L;
       stepWeather(gt, K, st);
+      robs = k ? [] : [L, ...D].flatMap((q) => q.rob || []);
       (s(st, performance.now() / 1e3, k), m("self", st, K, k));
       for (let J of D) m(J.tag, J.tag === L.seat ? { ...J, x: L.x, z: L.z, a: L.a } : J, K);
       if (aloft?.tale) {
@@ -6431,7 +6494,7 @@ function makeRenderer(n, t) {
           (disposeTree(tt.g), tt.parking && disposeTree(tt.parking.anchor), a.delete(J));
       let up = r.position.y,
         indoor = roomAt(st.x, st.z) >= 0;
-      (o(gt, st.x, st.z, st.job, it, st, up) || k !== v) && ((e.shadowMap.needsUpdate = !0), (v = k));
+      (o(gt, st.x, st.z, st.job, it, st, up, robs.some((q) => q.s === 0 && q.st === 1)) || k !== v) && ((e.shadowMap.needsUpdate = !0), (v = k));
       city(gt, st.x, st.z, nightNow, look.rain.value, indoor, r);
       alleys(st.x, st.z, nightNow, indoor);
       bridge(gt, st.x, st.z, up, nightNow, indoor);
@@ -6444,6 +6507,13 @@ function makeRenderer(n, t) {
       {
         let door = HALLS[0].door;
         fresh.push(mosque.update(K, gt, st, roomAt(st.x, st.z) === FIRST_HALL, !k && Math.hypot(st.x - door[0], st.z - door[1]) < 30 && !cold.length, nightAmount(it, gt), k ? NONE : [L, ...D]));
+        let slot = k ? -1 : slotOf(roomAt(st.x, st.z)),
+          job = slot < 0 ? null : robs.find((q) => q.s === slot && q.st < 2),
+          host = k ? null : hostOf(L, D),
+          near = k || slot >= 0 ? -1 : HALLS.findIndex((h, j) => j > 0 && Math.hypot(st.x - h.door[0], st.z - h.door[1]) < 26);
+        // villanın içi yalnızca maymuncuğu olan ya da arkadaşı işte olan için önceden hazırlanır
+        if (near > 1 && !((L.tools & 5) === 5 || host)) near = -1;
+        fresh.push(...rooms.update(K, gt, st, { slot, near, rob: job, mine: !!job && host?.rob === job, scout: L.scout || 0, night: nightAmount(it, gt), idle: !k && !cold.length }));
       }
       for (let q of fresh) q && ((e.shadowMap.needsUpdate = !0), gather(q));
       raceView(k ? null : race, race && !race.tale && ghosts[race.i], V, K);
@@ -6616,11 +6686,11 @@ function makeRenderer(n, t) {
       let G = roomAt(st.x, st.z);
       return (
         (p.visible = !k && G < 0 && !race && !stage.on),
-        G >= 0 && G < FIRST_HALL && G !== 8 && !st.job && !stage.on
+        G >= 0 && G < FIRST_HALL && G !== 8 && !st.job && !stage.on && !robs.some((q) => q.s === 0 && q.st < 2)
           ? ((p.visible = !0), p.position.set(KEEPERS[G][0], 0.14, KEEPERS[G][1]), p.scale.setScalar(1.1 / RING_R))
           : p.scale.setScalar(1),
         (g.visible = G < 0 && !k && !L.job && mt !== 0),
-        gates.forEach((q) => (q.visible = G < 0 && !k && !race && !stage.on && Math.hypot(st.x - q.position.x, st.z - q.position.z) < 60)),
+        gates.forEach((q, j) => (q.visible = G < 0 && !k && !race && !stage.on && Math.hypot(st.x - q.position.x, st.z - q.position.z) < (j > 1 ? 24 : 60))),
         (f.visible = G < 0 && !k && !race && !stage.on && r.position.distanceToSquared(f.position) > 16),
         o.dome.position.copy(r.position),
         // köprüde ve tepede kameranın dibinde duvar olmaz: yakın sınır uzayınca uzaktakiler titremeden çizilir
@@ -6645,6 +6715,7 @@ function makeRenderer(n, t) {
         wide = Math.atan(Math.tan((r.fov * Math.PI) / 360) * r.aspect) + 0.25;
       return d < 5 || (d < 62 && Math.abs(wrapAngle(Math.atan2(dx, -dz) - Math.atan2(v.x, -v.z))) < wide);
     },
+    roomTalk: rooms.talk,
     talkers: () => street.talkers,
     voicesNear: (m, t) => street.voicesNear(m, t),
     street,
@@ -7257,6 +7328,10 @@ var GOALS = [
     ["Lunaparkta dönme dolaba bin", 100, (q) => q.wheel],
     ["Düğün salonunun önünde halaya katıl", 100, (q) => q.danced],
     ["Okul bahçesinde üç gol at", 150, (q) => q.golls > 2],
+    ["Marketi soyup izini kaybettir", 200, (q) => q.robs?.[0] > 0],
+    ["Zeytin Bank’ın kasasını soy", 600, (q) => q.robs?.[1] > 0],
+    ["Bir villayı kimseyi uyandırmadan soy", 400, (q) => q.robs?.[3] > 0],
+    ["Köstebek’e 3000 ₺’lik mal sat", 500, (q) => q.sold >= 3000],
   ],
   goalDue = 0,
   saidBy = new Map(),
@@ -7365,6 +7440,7 @@ function safePeer(q) {
   let u = w(d.park);
   u && (o.park = u);
   readStreet(o, d);
+  readHeist(o, d);
   return o;
 }
 /** Listedeki aracın ya da yaya grubunun bir turu (sn). */
@@ -7450,6 +7526,7 @@ function sendState(h) {
   ])
     me[k] != null && (s[k] = me[k]);
   packStreet(s, me);
+  packHeist(s, me);
   me.pr && (s.pr = packPrayer(me.pr));
   s.name = prefs.name;
   prefs.best?.some((v) => v) && (s.rb = prefs.best);
@@ -7527,6 +7604,11 @@ function gunShop() {
         a = n(o, () => doAct("gun" + i));
       ((a.disabled = s), t(i === 0 ? "6 atış · Yüksek hasar" : "12 atış · Hızlı seri atış"));
     }),
+    t("Malzeme · maske, çanta ve maymuncuk kalıcıdır, bir kez alınır"),
+    GEAR.forEach((g, i) => {
+      let own = !!(me.tools & (1 << i));
+      ((n(g.name + " · " + (own ? "Sende var" : g.price + " ₺"), () => doAct("gear" + i)).disabled = own), t(g.note));
+    }),
     me.arsenal & (1 << me.gun) &&
       n(
         "Arenaya gir",
@@ -7553,7 +7635,7 @@ function afterAct(n, t) {
     (wasRiding = me.ride)),
     me.job ? (goal = me.job) : t && (goal = taleGoal() ? -1 : ownRide(me) ? 0 : 3),
     n.endsWith("alındı") && goal >= 0 && (goal = 2),
-    roomAt(me.x, me.z) === 8 && GUNS.some((e) => n === e.name + " seçildi") ? gunShop() : n && toast(n));
+    roomAt(me.x, me.z) === 8 && (GUNS.some((e) => n === e.name + " seçildi") || GEAR.some((g) => n === g.name + " çantanda")) ? gunShop() : n && toast(n));
   const said = TALK.taksici[1].findIndex((_, i) => n.endsWith(taxiSays(i)));
   if (said >= 0) events.push({ k: "say", key: "taksi", voice: "t0", line: lineOf("taksici", said), near: true });
   persist();
@@ -7577,10 +7659,11 @@ function keeperGreets() {
   // hikâyede tezgâhta konuşulacak sahne varsa sözü o açar
   if (shopOwner(t) === 2 && taleAct(me)?.scene) return;
   greetedAt[t] = worldTime;
+  if (t === 1 && me.hot?.[0] > 0) return heistSays("Sevim", "s1", freshLine(linesOf("soygunMarket", [4, 5]), "s1"));
   keeperSays(t, t === 0 && me.job ? 1 : KEEPERS[t][4]);
 }
 function doAct(n) {
-  (n === "enter" && (doorYaw = camYaw), closeSheet());
+  ((n === "enter" || n === "maskeli") && (doorYaw = camYaw), closeSheet());
   if (helpless(me)) return;
   if (me.seat) return hopOff(); // yolcu önce iner
   let t = me.job,
@@ -7860,6 +7943,7 @@ function phoneSheet() {
         taleOf(me).m.length && n("Mesajlar" + (unread(me) ? " · " + unread(me) + " yeni" : ""), threadsSheet))
       : room || t("Kübra’nın hikâyesi erkek karakterle ve tek başına oynanır."),
     n("Görevler · " + GOALS.filter((g, i) => (me.goals >> i) & 1).length + "/" + GOALS.length, goalsSheet),
+    n("Soygun defteri" + (goodsLeft(me) ? " · elinde " + goodsLeft(me) + " mal" : ""), heistSheet),
     room && n("Hızlı mesaj", talkSheet),
     n("Motorlarım", () => motorsSheet()),
     t("Banka · " + me.bank + " ₺"));
@@ -7880,6 +7964,133 @@ function phoneSheet() {
       ((goal = 8), closeSheet(), toast("Çay Ocağı yanındaki sarı halkaya git"));
     }),
     n("Kurye merkezine dön", () => doAct("home")));
+}
+// --- Soygunun ekranları ---
+const HEIST_VOICES = { e1: 0, k3: 1, k9: 3, e4: 4 }; // bankada konuşanın yeri (halls.js, BANK_FOLK)
+/** İçerideki kişinin ya da Köstebek'in sözü: yazısı üstte, sesi kendisinden */
+function heistSays(who, voice, line) {
+  toast(who + " · " + lineText(line), 3300);
+  view.roomTalk(HEIST_VOICES[voice] ?? -1);
+  events.push({ k: "say", key: "s", voice, line, near: true });
+}
+const placeNamed = (name) => PLACES.findIndex((q) => q[0] === name),
+  headFor = (i, text) => () => ((goal = i), closeSheet(), toast(text, 2800));
+/** Telefon → Soygun defteri: malzeme, işlerin durumu, elindeki mal */
+function heistSheet() {
+  let { btn: n, p } = openSheet("Soygun defteri"),
+    state = (slot) => refusal(me, slot, peers) || "Hazır, girebilirsin",
+    villa = Array.from({ length: SLOTS - 2 }, (_, i) => i + 2).find((i) => !refusal(me, i, peers)) || 2;
+  p("Malzeme · " + GEAR.map((g, i) => (me.tools & (1 << i) ? "✓ " : "○ ") + g.name).join("   "));
+  (me.tools & 7) !== 7 && n("Malzeme Kartal Silah’ta · Yol göster", headFor(8, "Kartal Silah’a gir, malzeme listenin altında"));
+  p("1 · Çınar Market · kolay iş. Kapıda “Maskeli gir”e bas, kasanın önünde dur; para dolunca çık. Sevim düğmeye uzanmadan kaçarsan polis hiç gelmez.");
+  n(state(0) + " · Yol göster", headFor(1, "Kapıda “Maskeli gir”e bas"));
+  p("2 · Zeytin Bank · 08.00–18.00. Önce maskesiz gir ve parlayan üç yeri incele (" + [1, 2, 4].filter((b) => me.scout & b).length + "/3). Sonra maske ve çantayla dön, kasanın dört pimini oturt; 60 saniye dolunca alarm çalar. Arkada bir çıkış daha var.");
+  n(state(1) + " · Yol göster", headFor(placeNamed("Zeytin Bank"), "Banka köprünün öte yakasında"));
+  p("3 · Villalar · yalnız gece, 21.00–05.00. Maymuncukla kapıyı aç, koşmadan gez, parlayan eşyayı topla. Göz dolarsa ev sahibi uyanır.");
+  n(state(villa) + " · Yol göster", headFor(placeNamed("Villalar"), "Villaların kapısındaki halkada “Kilidi aç”a bas"));
+  let have = (me.goods || []).flatMap((c, i) => (c ? c + " " + GOODS[i][0] : []));
+  p(have.length ? "Elindeki mal · " + have.join(", ") + " · bugün " + stockWorth(me) + " ₺ eder" : "Villadan çıkan malı geceleri Köstebek alır; konteynerlerin arasında bekler.");
+  n("Köstebek · Yol göster", headFor(placeNamed("Köstebek"), "Karşı sanayideki konteynerlerin orada, yalnız gece"), have.length ? "primary" : "");
+  let [a, b, c, d] = me.robs || [0, 0, 0, 0];
+  p("Biten işler · market " + a + ", banka " + b + ", villa " + c + (d ? " (" + d + " sessiz)" : "") + (me.sold ? " · satış " + me.sold + " ₺" : ""));
+  p("Arkadaşların yakındaysa “Soyguna katıl”a basar: içerideki kasacı, kapıdaki gözcü, araçtaki şoför olur; para eşit bölünür. Yakalanırsan yalnız o işin parası gider.");
+}
+/** Bankanın gişesi */
+function tellerSheet() {
+  let { btn: n, p, row } = openSheet("Zeytin Bank · Gişe"),
+    act = (name) => () => (doAct(name), tellerSheet());
+  p("Hesabında " + me.bank + " ₺, cebinde " + me.cash + " ₺ var.");
+  let a = row(),
+    b = row();
+  n("100 ₺ yatır", act("deposit"), "", a).disabled = me.cash < 100;
+  n("Hepsini yatır", act("depositHep"), "", a).disabled = me.cash < 100;
+  n("100 ₺ çek", act("withdraw"), "", b).disabled = me.bank < 100;
+  n("Hepsini çek", act("withdrawHep"), "", b).disabled = me.bank < 100;
+  n("Kapat", closeSheet, "primary");
+}
+/** Gizli alıcı: malı satın alır, gecede bir kez pazarlık eder. */
+function buyerSheet(again) {
+  if (wanted(me)) return toast("Peşinde polis varken Köstebek ortaya çıkmaz", 2600);
+  again === true || greetBuyer(me);
+  if (!goodsLeft(me)) return again === true ? closeSheet() : undefined;
+  let { btn: n, p } = openSheet("Köstebek · " + me.cash + " ₺"),
+    act = (name) => () => {
+      let said = act2(name);
+      buyerSheet(true);
+      /₺$/.test(said) && sound?.play({ k: "coin" });
+    },
+    act2 = (name) => {
+      let said = heistMove(me, name, peers);
+      persist();
+      return said;
+    };
+  p("Fiyatlar her gün değişir" + (me.deal?.[0] === dayNow() ? " · bu gece pazarlık ettin" : ""));
+  GOODS.forEach(([name], i) => me.goods[i] && n(name + (me.goods[i] > 1 ? " × " + me.goods[i] : "") + " · " + priceOf(me, i) + " ₺", act("sat" + i)));
+  n("Hepsini sat · " + stockWorth(me) + " ₺", act("satHep"), "primary");
+  me.deal?.[0] !== dayNow() && n("Pazarlık et", act("pazarlik"));
+}
+/** Kilidin iğnesi yeşildeyken basılır; parmak değer değmez işler. */
+function pinTap() {
+  let e = act(me, "pim", peers);
+  e && toast(e, 1400);
+}
+let dialHeld = !1,
+  dialPins = -1,
+  heistBar = -1,
+  heistKind = "";
+const bells = new Map(); // alarmı çalan yer -> [çalmaya başladığı an, son vuruş]
+for (let id of ["dial", "interact"])
+  ui(id).addEventListener("pointerdown", (e) => {
+    if (ui("dial").hidden) return;
+    (e.preventDefault(), (dialHeld = !0), pinTap());
+  });
+ui("dial").onclick = () => (dialHeld = !1);
+const pinClick = () => (dialHeld ? (dialHeld = !1) : pinTap());
+/** Her karede: kilidin iğnesi ve çalan alarm zili */
+function heistTick(now) {
+  let own = me.rob || me.join,
+    lock = !inMenu && !range && ui("modal").hidden && own?.lock,
+    d = ui("dial");
+  if (d.hidden !== !lock) d.hidden = !lock;
+  if (lock) {
+    let [zone, needle] = [d.querySelector(".zone"), d.querySelector(".needle")];
+    zone.style.strokeDasharray = 2 * lock.w + " 1";
+    zone.style.strokeDashoffset = lock.w - lock.z;
+    needle.style.rotate = lock.a + "turn";
+    d.classList.toggle("bad", lock.bad > 0);
+    let key = own.pins + "/" + (me.rob?.s > 1 ? 2 : 4);
+    if (dialPins !== key) ((dialPins = key), (d.querySelector("b").textContent = key));
+  }
+  if (inMenu || range) return void bells.clear();
+  for (let q of [me, ...peers]) {
+    let r = q.rob;
+    if (!r?.alarm || r.s > 1) continue;
+    let b = bells.get(r.s);
+    if (!b) bells.set(r.s, (b = [now, 0]));
+    if (now - b[0] > 45e3 || now - b[1] < 560) continue;
+    b[1] = now;
+    let [x, z] = r.s ? HALLS[1].door : PLACES[1].slice(1);
+    Math.hypot(me.x - x, me.z - z) < 90 && prefs.sound && sound?.play({ k: "bell", x, z, in: slotOf(roomAt(me.x, me.z)) === r.s });
+  }
+  for (let s of bells.keys()) [me, ...peers].some((q) => q.rob?.s === s && q.rob.alarm) || bells.delete(s);
+}
+/** Soygunun olayları */
+function heistEvent(e) {
+  if (e.k === "talk") return e.me ? tell("me", e.line, holdFor(e.voice, e.line, 120)) : heistSays(e.who, e.voice, e.line);
+  if (e.k === "alarm") (view.shake(0.3), buzz(90));
+  else if (e.k === "vault") (view.shake(0.22), buzz(60));
+  else if (e.k === "pin") buzz(24);
+  else if (e.k === "miss") buzz(45);
+  else if (e.k === "unlock") ((camYaw = me.a), (camPitch = 0), (doorYaw = me.a), resetInput(), buzz(30), toast("İçeridesin · koşma, parlayan eşyayı topla", 2800));
+  else if (e.k === "heist") {
+    let got = [e.cash >= 10 && e.cash + " ₺", e.goods.length && e.goods.length + " parça mal"].filter(Boolean).join(" ve ");
+    if (e.win) {
+      toast((e.by ? "Payın geldi · " : e.quiet ? "Tereyağından kıl çeker gibi · " : "Soygun tamam · ") + (got || "eli boş") + (e.mates ? " · " + (e.mates + 1) + " kişiye bölündü" : "") + (e.goods.length ? " · Köstebek’e sat" : ""), 5200);
+      sound?.play({ k: "win" });
+      if (e.goods.length && goal >= 0 && !me.job) goal = placeNamed("Köstebek");
+    } else toast("Bu işin kazancı gitti · " + got, 4200);
+    persist();
+  }
 }
 /** Hikâyenin bölümleri, Kübra'nın güveni ve şu anki hedef. */
 function taleSheet() {
@@ -8009,6 +8220,8 @@ var hungry = !1,
   doorYaw,
   shownCash = -1;
 ui("interact").onclick = () => interactFn?.();
+var extraFn; // soygunun ikinci düğmesi
+ui("extra").onclick = () => extraFn?.();
 /** Yol tarifi: hedefe giden yolu izler, sıradaki dönüşü hedef kutusunun altına yazar. */
 var guide = makeGuide(),
   guided = { at: 0, way: "", since: 0, left: 0 },
@@ -8074,7 +8287,6 @@ function updateHud() {
   ui("rush").classList.toggle("on", rush > 0);
   if (rush > 0 || (!me.ride && me.v > 5)) me.food <= 0 && !hungry && ((hungry = !0), toast("Karnın aç, yavaş koşuyorsun. Çınar Market’te bir şeyler ye.", 4e3));
   if (me.food > 0) hungry = !1;
-  ui("nav").classList.toggle("tale", goal < 0 && !race);
   let fresh = tellable(me, room) ? unread(me) : 0;
   if (ui("phone").dataset.new !== (fresh ? String(fresh) : undefined)) fresh ? (ui("phone").dataset.new = fresh) : delete ui("phone").dataset.new;
   ui("hud").classList.toggle("aboard", !!me.seat);
@@ -8084,20 +8296,31 @@ function updateHud() {
   ui("hud").classList.toggle("aloft", !!aloft);
   let t = roomAt(me.x, me.z),
     e = nearDoor(me),
-    hall = HALLS[t - FIRST_HALL];
+    hall = HALLS[t - FIRST_HALL],
+    q = race || me.seat || aloft || helpless(me) ? null : heistHud(me, peers), // soygunun satırı ve düğmeleri
+    busy = t >= 0 && hostOf(me, peers)?.rob.st < 2;
+  heistBar = q?.bar ?? -1;
+  ui("nav").classList.toggle("tale", goal < 0 && !race && !q?.text);
+  ui("hud").classList.toggle("heist", !!q?.text);
+  heistKind = slotOf(t) === 1 ? "bell" : "";
   (ui("toast").classList.toggle("greeting", t >= 0),
     t >= 0 && (ui("nav").textContent = hall ? (me.pr && prayerNow(me.pr).text) || hall.name : PLACES[t][0] + (shopOwner(t) === 1 ? "" : " · " + KEEPER_NAME(t))),
+    q?.text && (ui("nav").textContent = q.text),
     (ui("mount").textContent =
       t >= 0 ? "Dışarı çık" : me.seat ? "İn" : needsMotorSheet() ? "Motorlarım" : n ? "İn" : isCar(me.b) ? "Araca bin" : "Motora bin"));
+  if (q?.leave === !1) ui("mount").hidden = !0;
   let i = "",
-    work = !race && !aloft && tellable(me, room) && taleAct(me);
+    work = !race && !aloft && !busy && tellable(me, room) && taleAct(me);
   let lift = seatNear();
   if (lift && e >= 0 && Math.hypot(lift.x - me.x, lift.z - me.z) > 1.8) lift = null; // kapının dibindeysen önce kapı
   if (race || me.seat);
+  else if (q?.main || busy) {
+    if (q?.main) ((i = q.main[0]), (interactFn = { pim: pinClick, gise: tellerSheet }[q.main[1]] || (() => doAct(q.main[1]))));
+  } else if (nearBuyer(me)) ((i = "Köstebek ile konuş"), (interactFn = buyerSheet));
   else if (lift) ((i = (isCar(lift.b) ? "Yanına bin · " : "Arkasına bin · ") + lift.name), (interactFn = () => takeSeat(lift)));
   else if (work) ((i = work.label), (interactFn = () => (work.scene ? startScene(work.scene) : (buzz(20), taleDo(me, work.act)))));
   else if (e >= 0) ((i = e >= FIRST_HALL ? HALLS[e - FIRST_HALL].label : "İçeri gir"), (interactFn = () => doAct("enter")));
-  else if (hall) ((i = !me.pr ? "Namaz kıl" : me.pr.s === 2 ? "" : "Namazı bitir"), (interactFn = () => doAct("namaz")));
+  else if (hall) hall.id === "cami" && ((i = !me.pr ? "Namaz kıl" : me.pr.s === 2 ? "" : "Namazı bitir"), (interactFn = () => doAct("namaz")));
   else if (t === 8) ((i = "Silahlar"), (interactFn = gunShop));
   else if (t !== 1 && t !== 3 && canTakeJob(me)) ((i = "Paket al"), (interactFn = () => doAct("job")));
   else if ((t === 1 || t === 3) && me.job !== t) ((i = PLACES[t][0]), (interactFn = () => shopSheet(t)));
@@ -8121,6 +8344,9 @@ function updateHud() {
   if (helpless(me)) i = "";
   if (aloft) ((i = "Dolaptan in"), (interactFn = () => stepDown("Bir tur daha ister misin?")));
   ((ui("interact").hidden = !i), (ui("interact").textContent = i));
+  let side = q?.side;
+  ui("extra").hidden = !side;
+  if (side) ((ui("extra").textContent = side[0]), (extraFn = () => doAct(side[1])));
 }
 var controls = makeControls({
   floating: () => !!prefs.floatPad,
@@ -8138,7 +8364,7 @@ var controls = makeControls({
   pad(button, down) {
     if (!down) return;
     if (stage.on) return void stage.key({ 0: stage.asking ? "Digit1" : "Space", 2: "Digit2", 3: "Digit3" }[button]);
-    let id = { 0: "interact", 2: "@vur", 3: "mount", 1: "@tekme", 4: "cam", 5: "@siyir", 8: "mapBtn", 9: "pause" }[button];
+    let id = { 0: "interact", 2: "@vur", 3: "mount", 1: "@tekme", 4: "cam", 5: "@siyir", 12: "extra", 8: "mapBtn", 9: "pause" }[button];
     if (!id) return;
     if (id === "pause" && !ui("modal").hidden) return closeSheet();
     if (!ui("modal").hidden || inMenu || range) return;
@@ -8238,7 +8464,7 @@ addEventListener("keydown", (n) => {
     return;
   }
   if (n.repeat) return;
-  let r = { KeyE: "interact", KeyF: "mount", KeyC: "cam", KeyM: "mapBtn", KeyT: "phone" }[t];
+  let r = { KeyE: "interact", KeyF: "mount", KeyC: "cam", KeyM: "mapBtn", KeyT: "phone", KeyV: "extra" }[t];
   if (r) {
     (n.preventDefault(), i(ui(r)));
     return;
@@ -8281,6 +8507,10 @@ function streetEvents() {
       sound?.voices.hush(e.key);
       continue;
     }
+    if (e.k === "talk") {
+      heistEvent(e);
+      continue;
+    }
     if (e.k === "say") {
       // hikâye konuşması sürerken sokağın öbür sesleri araya girmez
       prefs.sound && !prefs.mute && (!stage.on || ownVoice(e.line)) && (e.near || ui("modal").hidden) && sound?.voices.say(e);
@@ -8319,6 +8549,7 @@ function streetEvents() {
       if (e.dead) (sound?.play({ k: "bad" }), darkText("ÖLDÜN", "Hastaneye kaldırılıyorsun", "olum"));
     } else if (e.k === "thud" && e.me) (view.shake(0.5 * e.p), buzz(20));
     else if (e.k === "dodge") toast("Savuşturdun! Şimdi vur", 700);
+    else heistEvent(e);
   }
 }
 // --- Hikâye: sahneler, yolda konuşma, mesaj ve bölüm yazıları ---
@@ -8381,11 +8612,11 @@ function nightTick(dt) {
 /** Gece tayfaya sokulurken: ne kadar fark edildin, nöbetçi bakıyor mu? */
 function watchHud() {
   let w = ui("watch"),
-    sus = stage.on ? -1 : watchOf(me);
+    sus = stage.on ? -1 : heistBar >= 0 ? heistBar : tellable(me, room) ? watchOf(me) : -1;
   if (w.hidden !== sus < 0) w.hidden = sus < 0;
   if (sus < 0) return;
   w.style.setProperty("--sus", sus.toFixed(3));
-  w.className = (guardLooks() ? "eye" : "") + (sus > 0.6 ? " hot" : "");
+  w.className = (heistBar >= 0 ? heistKind : guardLooks() ? "eye" : "") + (sus > 0.6 ? " hot" : "");
 }
 /** Hikâyede Vites'le ya da Kübra'yla yarış: kendi aracınla girersin. */
 function startTaleRace(i) {
@@ -8398,12 +8629,14 @@ function startTaleRace(i) {
 }
 /** Her karede: hikâyenin olaylarını ekrana ve sese çevirir. */
 function taleTick(dt) {
-  if (!tellable(me, room)) return void ((dark = !1), (ui("watch").hidden = !0), stage.on && stage.abort());
+  if (!tellable(me, room)) return void ((dark = !1), watchHud(), stage.on && stage.abort());
   (nightTick(dt), watchHud());
   // Sahnenin ortasında dayak yersek ya da gözaltına alınırsak sahne kesilir; sonra baştan konuşulur.
   if (stage.on && (me.f?.hit || me.f?.down || me.law?.jail)) stage.abort();
   ui("modal").hidden && stage.tick(dt);
   stage.on && faceSpeaker(me, stage.speaker, stage.mine, dt);
+  // soygun sürerken hikâyenin yazıları bekler
+  if ((me.rob || me.join) && !stage.on) return;
   for (let e of taleEvents()) {
     if (e.k === "msg") {
       stage.message(e.id, openThread);
@@ -8680,6 +8913,7 @@ function helpSheet() {
     "Yarış · Telefon → Yarış. Her parkurda üç madalya; en iyi turun hayalet olarak yanında gider.",
     "Yeni yerler · Hastanede iyileş, benzinlikte aracını yıkat, pazardan meyve al, lunaparkta dönme dolaba bin, düğünde halaya katıl, okul bahçesinde top oyna, sahile in. Haritaya dokununca hepsini görürsün.",
     "Cami · Merkez Camii’nin kapısındaki halkadan içeri gir, Namaz kıl’a bas. Vakit oyundaki saate göredir; rekâtlar sırasıyla kılınır, bitince nafileyle sürer. Namazı bitir’e basınca selam verip kalkarsın. İçeride ayakkabı çıkar, silah ve kavga olmaz; peşinde polis varken girilmez.",
+    "Soygun · Telefon → Soygun defteri işleri sırayla anlatır. Maske, çanta ve maymuncuk Kartal Silah’ta. Alarm çalmadan çıkarsan polis gelmez; çalarsa tek ekip gelir, ara sokakta saklan ya da kimse görmeden maskeni çıkar. Kilitte iğne yeşile gelince bas. Yakalanırsan yalnız o işin parası gider, ceza yine 75 ₺.",
     "Taksi · Meydandaki duraktan ya da Telefon → Taksi çağır ile istediğin yere git.",
     "Kamera · Nereye çevirirsen orada kalır. Araçtayken ok tuşuyla tekrar öne bakarsın; Ayarlar’dan arkadan takibe de alabilirsin.",
     "Ara sokaklar · Beş adanın ortasından geçit geçer; her birinde başka bir tayfa oturur. Haritada turuncu ateşle görünürler.",
@@ -8687,7 +8921,7 @@ function helpSheet() {
   ])
     p(t);
   matchMedia("(any-pointer:fine)").matches &&
-    p("Klavye · WASD yürü, Shift koş, X sessiz yürü, Boşluk fren, F bin/in, E etkileşim, J vur, K tekme, L gard, I savuştur, B yumruk, bıçak ya da silah (silahta J ya da fareyle tık ateş eder), G selam, H korna, Q/R kamera, T telefon, M harita, Esc menü");
+    p("Klavye · WASD yürü, Shift koş, X sessiz yürü, Boşluk fren, F bin/in, E etkileşim, V soygun düğmesi, J vur, K tekme, L gard, I savuştur, B yumruk, bıçak ya da silah (silahta J ya da fareyle tık ateş eder), G selam, H korna, Q/R kamera, T telefon, M harita, Esc menü");
   n("Kapat", closeSheet, "primary");
 }
 /** Can, aranma seviyesi ve kavga düğmeleri. */
@@ -8829,7 +9063,7 @@ function frame(n) {
       // Kübra yanında sürerken çarpışılmaz; öbürlerine çarpılır
       let foes = tellable(me, room) ? taleRiders().filter((f) => !f.pal) : [];
       (step(me, i, foes.length ? [...peers, ...foes] : peers, ((Date.now() + clockSkew) % 864e5) / 1e3), raceTick(), (acc -= STEP));
-      tellable(me, room) && stepTale(me, stage.on || !!race || !!aloft);
+      tellable(me, room) && stepTale(me, stage.on || !!race || !!aloft || !!me.rob || !!me.join);
       if (!ui("modal").hidden) break;
     }
   else if (!inMenu && ui("modal").hidden && (!room || joined)) stepTraffic(me, ((Date.now() + clockSkew) % 864e5) / 1e3, peers);
@@ -8842,6 +9076,7 @@ function frame(n) {
   }
   if (!inMenu && !range) taleTick(t);
   streetEvents();
+  heistTick(n);
   darkTick();
   raceHud();
   soundscape(t);

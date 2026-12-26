@@ -298,6 +298,53 @@ export function makeSound(ctx) {
     click() {
       hiss(spot(), { f: 2400, q: 1.5, d: 0.018, v: 0.11 });
     },
+    /** Soygun alarmının zili: art arda iki tını; içerideyken yakından duyulur. */
+    bell(e) {
+      const s = e.in ? spot() : spot(e.x, e.z, 16),
+        v = e.in ? 0.075 : 0.12;
+      for (let i = 0; i < 4; i++) for (const [f, k] of [[1480, 1], [2210, 0.6], [3730, 0.3]]) tone(s, { f: f * (i % 2 ? 0.985 : 1), wave: "triangle", a: 0.002, d: 0.16, v: v * k, at: i * 0.07 });
+    },
+    /** Pim yerine oturur: küçük tık ve metal tını */
+    pin(e) {
+      const s = spot();
+      hiss(s, { f: 3600, q: 2, d: 0.02, v: 0.34 });
+      tone(s, { f: 1250 + 170 * (e.n || 1), wave: "triangle", d: 0.2, v: 0.17, at: 0.015 });
+      tone(s, { f: 190, f2: 120, d: 0.06, v: 0.3 });
+    },
+    miss() {
+      const s = spot();
+      hiss(s, { f: 1500, f2: 700, q: 1.4, d: 0.09, v: 0.34 });
+      tone(s, { f: 165, f2: 98, wave: "square", d: 0.14, v: 0.09 });
+    },
+    /** Kasa dairesinin kapısı: çark döner, sürgüler çekilir, ağır kapı açılır */
+    vault(e) {
+      const s = spot(e.x, e.z, 14);
+      for (let i = 0; i < 6; i++) hiss(s, { f: 2100 - 120 * i, q: 3, d: 0.03, v: 0.3, at: i * 0.075 });
+      tone(s, { f: 74, f2: 40, d: 0.5, v: 0.62, at: 0.5 });
+      hiss(s, { type: "lowpass", f: 900, f2: 160, a: 0.05, d: 1.1, v: 0.3, at: 0.55 });
+      tone(s, { f: 310, f2: 236, wave: "sawtooth", a: 0.2, d: 0.9, v: 0.03, at: 0.7 });
+    },
+    /** Banknot destesi çantaya girer */
+    cash(e) {
+      const s = spot(e.x, e.z);
+      for (let i = 0; i < 3; i++) hiss(s, { f: 3400 + random() * 1800, q: 0.9, a: 0.008, d: 0.045, v: 0.2, at: i * 0.055 });
+    },
+    creak(e) {
+      const s = spot(e.x, e.z);
+      for (let i = 0; i < 7; i++) tone(s, { f: 330 + 60 * sin(i * 1.7) + random() * 40, f2: 270, wave: "sawtooth", a: 0.008, d: 0.05, v: 0.075, at: i * 0.045 });
+      hiss(s, { f: 800, q: 4, a: 0.02, d: 0.3, v: 0.22 });
+    },
+    grab(e) {
+      const s = spot(e.x, e.z);
+      hiss(s, { f: 1500, f2: 3000, q: 0.8, a: 0.03, d: 0.1, v: 0.2 });
+      tone(s, { f: 660, f2: 880, wave: "triangle", d: 0.12, v: 0.09, at: 0.06 });
+    },
+    unlock(e) {
+      const s = spot();
+      for (const at of [0, 0.09]) hiss(s, { f: 2700, q: 2, d: 0.025, v: 0.34, at });
+      tone(s, { f: 140, f2: 82, d: 0.12, v: 0.4, at: 0.12 });
+      for (let i = 0; i < 5; i++) tone(s, { f: 420 + 30 * i, f2: 380, wave: "sawtooth", a: 0.01, d: 0.06, v: 0.028, at: 0.3 + i * 0.06 });
+    },
     thunder(e) {
       const s = spot();
       s.gain.value = e.p;
