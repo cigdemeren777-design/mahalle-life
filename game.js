@@ -6358,11 +6358,8 @@ function makeRenderer(n, t) {
     let { x: K, z: Z, loose } = aim(D);
     loose && ((K = L.x), (Z = L.z));
     // yol tarifi: sokaklardan giden en kısa yol
-    if (routeOn && guide.path) {
-      ((l.strokeStyle = "#ffce32"), (l.lineWidth = 5), (l.lineJoin = "round"), l.beginPath());
-      for (let [x, z] of guide.path) l.lineTo(x, z);
-      l.stroke();
-    }
+    let way = routeShown() && guide.path;
+    way && strokeRoute(l, way, 8);
     if (L.park) {
       let gt = L.park.x - L.x,
         F = L.park.z - L.z,
@@ -6381,7 +6378,7 @@ function makeRenderer(n, t) {
           l.restore());
       }
     }
-    if (routeOn) {
+    if (way) {
       let gt = K - L.x,
         F = Z - L.z,
         O = Math.hypot(gt, F),
@@ -6888,7 +6885,8 @@ var randomCode = (n) =>
   goal = 0, // PLACES sırası; −1 hikâye, −2 haritaya konan işaret, −3 bir arkadaş, −4 görev defteri, 9 + n tayfa köşesi
   pin = null, // haritaya konan işaret
   follow = "", // yol gösterilen arkadaş
-  routeOn = !1, // yol çizgisi yalnız sen açınca görünür
+  routeOn = !1, // yolu sen açtın: vardığında haber verilir
+  muted = "", // çizgisi istenmeyen hedef: kapattığın ya da vardığın yer; hedef değişince unutulur
   rideLook = 0,
   camYaw = 0,
   camPitch = 0,
@@ -7212,7 +7210,7 @@ function enterWorld() {
     (zoom = 1),
     toast(
       me.job
-        ? "Sarı işarete git"
+        ? "Haritadaki mavi yolu izle"
         : goal === -1
           ? "Hikâye · " + aim().name
         : canTakeJob(me)
@@ -7949,7 +7947,7 @@ function callSheet() {
 function missionsSheet() {
   let done = doneCount(me),
     { btn: n, p } = openSheet("Görevler · " + done + "/" + MISSIONS.length);
-  if (me.gv) (n("Görevi bırak · " + MISSIONS[me.gv.i].name, () => (toast(quitMission(me), 2600), (goal = me.job || (taleGoal() ? -1 : 0)), closeSheet())), n("Yolu göster", () => ((goal = -4), (routeOn = !0), closeSheet()), "primary"));
+  if (me.gv) (n("Görevi bırak · " + MISSIONS[me.gv.i].name, () => (toast(quitMission(me), 2600), (goal = me.job || (taleGoal() ? -1 : 0)), closeSheet())), n("Yolu göster", () => ((goal = -4), (routeOn = !0), (muted = ""), closeSheet()), "primary"));
   p(done === MISSIONS.length ? "Defterin tamam. İstediğini yeniden yapıp süreni geçebilirsin." : "Dokununca başlar. Bitince biter; istersen yeniden yaparsın.");
   MISSIONS.forEach((q, i) => {
     let best = me.gb?.[i];
@@ -8102,11 +8100,8 @@ function mapSheet() {
     g.restore();
     drawSouth(g, zm);
     let q = aim(goal);
-    if (routeOn && !q.loose && roomAt(me.x, me.z) < 0) {
-      ((g.strokeStyle = "#ffce32"), (g.lineWidth = 3.4), (g.lineJoin = "round"), g.beginPath());
-      for (let [x, z] of findRoute(me.x, me.z, q.x, q.z)) g.lineTo(x, zm(z));
-      g.stroke();
-    }
+    let way = routeShown() && !q.loose && roomAt(me.x, me.z) < 0;
+    way && strokeRoute(g, findRoute(me.x, me.z, q.x, q.z, me.a), 5.4, zm);
     let dot = (x, z, r, hue, t = "", line) => {
         ((g.fillStyle = hue), g.beginPath(), g.arc(x, zm(z), r, 0, 7), g.fill());
         line && ((g.strokeStyle = line), (g.lineWidth = 2), g.stroke());
@@ -8126,10 +8121,10 @@ function mapSheet() {
     for (let q of [...STOPS, ...FAR_STOPS, ...COUNTRY_STOPS, ...NEW_STOPS]) label(q.x, zm(q.z) + (q.name === "Karşı Çarşı" || q.name === "Pınarköy" ? -11 : 17), q.name);
     (dot(PLACES[POLICE][1], PLACES[POLICE][2], 6, "#1b3c8c", "★"), label(STATION.x + 3, STATION.z - 10, "Karakol"));
     dot(q.x, q.z, 6, "#ffcc32", "", "#4a3300");
-    if (goal === -2 && pin) {
-      let y = zm(pin.z);
-      ((g.fillStyle = "#e5352b"), (g.strokeStyle = "white"), (g.lineWidth = 1.6), g.beginPath(), g.moveTo(pin.x, y), g.arc(pin.x, y - 15, 7.5, 2.6, 0.54), g.closePath(), g.fill(), g.stroke());
-      ((g.fillStyle = "white"), g.beginPath(), g.arc(pin.x, y - 15, 2.8, 0, 7), g.fill());
+    if (way || (goal === -2 && pin)) {
+      let y = zm(q.z);
+      ((g.fillStyle = "#e5352b"), (g.strokeStyle = "white"), (g.lineWidth = 1.6), g.beginPath(), g.moveTo(q.x, y), g.arc(q.x, y - 15, 7.5, 2.6, 0.54), g.closePath(), g.fill(), g.stroke());
+      ((g.fillStyle = "white"), g.beginPath(), g.arc(q.x, y - 15, 2.8, 0, 7), g.fill());
     }
     for (let o of peers) (dot(o.x, o.z, 5.5, "#4bfff5", "", "#0b3b3a"), label(o.x, zm(o.z) - 10, o.name));
     (g.save(), g.translate(me.x, zm(me.z)), g.rotate(me.a), (g.fillStyle = "white"), (g.strokeStyle = "#12191c"), (g.lineWidth = 2), g.beginPath(), g.moveTo(0, -10), g.lineTo(7, 8), g.lineTo(0, 4), g.lineTo(-7, 8), g.closePath(), g.fill(), g.stroke(), g.restore());
@@ -8158,12 +8153,12 @@ function mapSheet() {
       let q = outside(x, z) > -1 || inWall(x, z, 0.5) ? kerbOf(x, z) : { x, z };
       ((goal = -2), (pin = { x: q.x, z: q.z }));
     }
-    routeOn = !0;
+    ((routeOn = !0), (muted = ""));
     let far = roadLength(me.x, me.z, aim().x, aim().z);
     (draw(), toast(aim().name + " · " + (far < 950 ? Math.round(far / 10) * 10 + " m" : (far / 1e3).toFixed(1).replace(".", ",") + " km") + " · yol gösteriliyor"));
     go.hidden = !1;
   };
-  go.hidden = !routeOn;
+  go.hidden = !routeShown();
   // harita, bulunduğun yer ortada açılır
   requestAnimationFrame(() => {
     let box = ui("sheet");
@@ -8175,13 +8170,14 @@ function mapSheet() {
 }
 /** Hedefi seçer, yol çizgisini açar. */
 function head(g, who = "") {
-  ((goal = g), (follow = who), (routeOn = !0), closeSheet());
+  ((goal = g), (follow = who), (routeOn = !0), (muted = ""), closeSheet());
   toast("Yol gösteriliyor · " + aim().name, 1800);
 }
 function navSheet() {
   let { btn: n, p } = openSheet("Navigasyon"),
     away = (o) => Math.round(Math.hypot(o.x - me.x, o.z - me.z)) + " m";
-  n(routeOn ? "Yol çizgisini kapat" : "Yol çizgisini aç · " + aim().name, () => ((routeOn = !routeOn), closeSheet()), "primary");
+  let shown = routeShown();
+  n(shown ? "Yol çizgisini kapat" : "Yol çizgisini aç · " + aim().name, () => ((routeOn = !shown), (muted = shown ? routeKey() : ""), closeSheet()), "primary");
   n("Haritadan seç", mapSheet);
   if (peers.length) p("Arkadaşların · basınca bulunduğu yere yol gösterir");
   for (let o of peers) n(o.name + " · " + away(o), () => head(-3, o.tag), goal === -3 && follow === o.tag ? "primary" : "");
@@ -8779,6 +8775,20 @@ var hungry = !1,
 ui("interact").onclick = () => interactFn?.();
 var extraFn; // soygunun ikinci düğmesi
 ui("extra").onclick = () => extraFn?.();
+/** Şu anki hedefin adı: hedef değişince mavi çizgi yeniden çıkar. */
+var routeKey = () => goal + "|" + (goal === -3 ? follow : aim().name);
+/** Mavi yol çizgisi: gidilecek belli bir yer varsa kendiliğinden görünür, yarışta görünmez. */
+function routeShown() {
+  if (race) return !1;
+  return routeOn || (!aim().loose && muted !== routeKey());
+}
+/** Yolu haritalardaki gibi çizer: beyaz kenarlı mavi çizgi. zm: haritanın kısalttığı yerler */
+function strokeRoute(g, path, w, zm = (z) => z) {
+  ((g.lineJoin = g.lineCap = "round"), g.beginPath());
+  for (let [x, z] of path) g.lineTo(x, zm(z));
+  ((g.strokeStyle = "white"), (g.lineWidth = w), g.stroke());
+  ((g.strokeStyle = "#1f7bff"), (g.lineWidth = w * 0.66), g.stroke(), (g.lineCap = "butt"));
+}
 /** Yol tarifi: hedefe giden yolu izler, sıradaki dönüşü hedef kutusunun altına yazar. */
 var guide = makeGuide(),
   guided = { at: 0, way: "", since: 0, left: 0 },
@@ -8792,10 +8802,11 @@ function updateGuide() {
     straight = Math.hypot(q.x - me.x, q.z - me.z);
   if (routeOn && !race && !me.taksi && !me.rk && straight < (goal === -2 ? 9 : 7) && goal !== -3 && goal !== -4) {
     // vardın: çizgi kendiliğinden kapanır
-    ((routeOn = !1), toast("Vardın · " + q.name));
+    (toast("Vardın · " + q.name), (routeOn = !1), (muted = goal >= 0 && goal !== me.job ? routeKey() : ""));
     if (goal === -2) ((goal = me.job || (taleGoal() ? -1 : 0)), (pin = null));
   }
-  if (!routeOn || q.loose || aloft || roomAt(me.x, me.z) >= 0) {
+  if (muted && muted !== routeKey()) muted = "";
+  if (!routeShown() || q.loose || aloft || roomAt(me.x, me.z) >= 0) {
     (guide.clear(), (guided.left = 0), (box.hidden = !0));
     return;
   }
@@ -9544,7 +9555,7 @@ function helpSheet() {
     "Sıradan motorlar · Ada 50 75, Serçe 110 100, CG 125 155, Dağcı 160, Kartal 170, Şimşek 180 km/sa yapar. Modifiyecide motor yaptırırsan biraz daha çıkarlar.",
     "Yarış motorları · Rüzgâr 600 (225 km/sa), Yıldırım (235), Karayel (240), Akrep 900 (240), Bora RR (245) ve Fırtına GP (250) dükkânda. Arabalardan Ejder GT 240, Zifir V6 250 yapar.",
     "Modifiye · Sanayi’den başka yerlerde de modifiyeciler var, haritada görünürler. Motor, fren, lastik, turbo, egzoz, renk, jant, alttan ışık ve nitro takılır. Nitro takılıysa sürerken düğmesi çıkar.",
-    "Navigasyon · Hedef kutusuna dokun: yer seç ya da haritadan istediğin noktayı işaretle. Yol çizgisi yalnız sen açınca görünür, sapınca hemen yeni yol çizer, varınca kapanır. Çevrim içinde arkadaşının adına basarsan bulunduğu yere götürür.",
+    "Navigasyon · Hedef kutusuna dokun: yer seç ya da haritadan istediğin noktayı işaretle. Paket, görev ve hikâye hedefinin yolu haritada mavi çizgiyle kendiliğinden görünür; başka yola saparsan yenilenir, istersen kapatırsın. Çevrim içinde arkadaşının adına basarsan bulunduğu yere götürür.",
     "Yeni yerler · Hastanede iyileş, benzinlikte aracını yıkat, pazardan meyve al, lunaparkta dönme dolaba bin, düğünde halaya katıl, okul bahçesinde top oyna, sahile in. Haritaya dokununca hepsini görürsün.",
     "Cami · Merkez Camii’nin kapısındaki halkadan içeri gir, Namaz kıl’a bas. Vakit oyundaki saate göredir; rekâtlar sırasıyla kılınır, bitince nafileyle sürer. Namazı bitir’e basınca selam verip kalkarsın. İçeride ayakkabı çıkar, silah ve kavga olmaz; peşinde polis varken girilmez.",
     "Soygun · Telefon → Soygun defteri işleri sırayla anlatır. Maske, çanta ve maymuncuk Kartal Silah’ta. Alarm çalmadan çıkarsan polis gelmez; çalarsa tek ekip gelir, ara sokakta saklan ya da kimse görmeden maskeni çıkar. Kilitte iğne yeşile gelince bas. Yakalanırsan yalnız o işin parası gider, ceza yine 75 ₺.",
