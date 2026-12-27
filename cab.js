@@ -5,7 +5,7 @@ import { BRIDGE, CITY, FAR_ROADS, MIDSEA, NEW_ROADS, NEW_XS, ROADS, onBridge } f
 import { busy, emit, go, inFight, putAway, unseen, wake, wanted, world } from "./street.js";
 import { clipOf, lineOf } from "./talk.js";
 import { kerbOf } from "./route.js";
-import { voiceOf } from "./cast.js";
+import { ownable, voiceOf } from "./cast.js";
 
 const { abs, ceil, floor, hypot, max, min, random, round, PI, sin, cos } = Math;
 /** Durağın arabası: VEHICLES içindeki sırası */
@@ -64,7 +64,7 @@ function giveBack(n) {
     ok = Number.isFinite;
   delete n.taksi;
   delete n.fare;
-  n.b = Number.isInteger(oz.b) && oz.b >= 0 && oz.b < CAB ? oz.b : 1;
+  n.b = ownable(oz.b) ? oz.b : 1;
   n.hp = ok(oz.hp) ? max(0, min(100, oz.hp)) : 100;
   n.ride = false;
   still(n);

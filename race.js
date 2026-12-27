@@ -1,6 +1,7 @@
 // Yarış: sokaklarda kapılardan geçerek süre tutma, madalya ve en iyi turun hayaleti.
 // Kurallar üstte (testte grafiksiz çalışır), çizim makeRaceView'da.
 import { SPRINT } from "./yeni.js";
+import { ownable } from "./cast.js";
 import { AdditiveBlending, DoubleSide, Group, Mesh, MeshBasicMaterial, PlaneGeometry, CylinderGeometry } from "./three.module.min.js";
 
 /** Köşe noktaları kavşaklardır; her iki kavşağın ortasında bir kapı durur. Süreler saniyenin yüzde biri: altın, gümüş, bronz. */
@@ -225,7 +226,7 @@ export function cleanGhosts(o) {
   for (let i = 0; i < RACES.length; i++) {
     const g = o?.[i];
     if (g && Number.isInteger(g.t) && g.t > 0 && Array.isArray(g.p) && g.p.length > 9 && g.p.length < 12000 && g.p.length % 3 === 0 && g.p.every(Number.isFinite))
-      out[i] = { t: g.t, p: g.p, b: Number.isInteger(g.b) && g.b >= 0 && g.b <= 11 ? g.b : 1 };
+      out[i] = { t: g.t, p: g.p, b: ownable(g.b) ? g.b : 1 };
   }
   return out;
 }

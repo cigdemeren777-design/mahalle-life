@@ -21,9 +21,11 @@ export const ENGINES = {
   litre: { fire: [0, 180, 360, 540], rough: 0.24, sharp: 1.15, pipe: [[210, 7, 1.1], [820, 6, 1.6], [2100, 6, 1.6], [4300, 5, 1.8]], dark: 1100, open: 7200, loud: 1.2, air: 0.13 },
   // 1000 V4 pist motoru: aralıklı ateşleme, sert ve gür
   vfour: { fire: [0, 90, 290, 380], rough: 0.2, sharp: 1.3, pipe: [[140, 8, 1.1], [560, 7, 1.6], [1700, 6, 1.6], [3800, 5, 1.8]], dark: 1100, open: 7600, loud: 1.25, air: 0.14 },
+  // 2.9 çift turbo V6 (Zifir): alçak, tok hırıltı; gazda sertleşip bağırır
+  v6: { fire: [0, 120, 240, 360, 480, 600], rough: 0.22, sharp: 1.0, pipe: [[95, 8, 1.1], [330, 7, 1.5], [1050, 5, 1.6], [2600, 4, 1.7]], dark: 700, open: 4200, loud: 1.2, air: 0.12 },
 };
-/** Araç numarası → motor. Burada olmayanlar (arabalar) eski sesini korur. */
-export const ENGINE_OF = { 0: "scooter", 1: "single", 3: "scooter", 4: "single", 5: "four", 6: "vtwin", 7: "four", 9: "four", 10: "cross", 11: "four", 13: "triple", 14: "litre", 15: "vfour" };
+/** Araç numarası → motor. Burada olmayanlar (öteki arabalar) eski sesini korur. */
+export const ENGINE_OF = { 0: "scooter", 1: "single", 3: "scooter", 4: "single", 5: "four", 6: "vtwin", 7: "four", 9: "four", 10: "cross", 11: "four", 13: "triple", 14: "litre", 15: "vfour", 16: "v6" };
 const LOOPS = [2600, 5200, 10400], // her motorun üç devirde hesaplanmış döngüsü
   CYCLES = 16;
 

@@ -68,6 +68,7 @@ import { MISSIONS, barred, cleanMissions, doneCount, missionAim, missionLine, pa
 import { DUELS, answerCab, answerRival, askRival, cabRequest, callAim, callCab, cleanRival, dropCab, packRival, priceTo, quitRival, readRival, rivalAim, rivalCall, rivalHolds, rivalLine, setRival, stepCalls, stepRival } from "./rakip.js";
 import { makeHighway } from "./yeniview.js";
 import { hasRaceBody, raceBody } from "./racebike.js";
+import { AXLE, NEON_RED, TRACK, TYRE, brakeShape, drawBadge, polish, suvBody, suvCaliper, suvWheel, tintMat } from "./suv.js";
 import { makeBikeSound } from "./enginesound.js";
 import { findRoute, kerbOf, makeGuide, roadLength } from "./route.js";
 import { fareLook, seated } from "./folk.js";
@@ -2074,6 +2075,13 @@ function makeVanBody(n, t, open) {
   (rbox(n, 0xf3f0e4, 0, 2.33, -1.35, 0.92, 0.2, 0.14), rod(n, DARK, [-0.6, 1.24, -2.25], [0.05, 1.3, -2.2], 0.012));
   for (let z of [-0.4, 0.8, 1.9]) rbox(n, 0xe3e4df, 0, 2.27, z, 1.1, 0.05, 0.6);
 }
+/** Kendi çizdiğimiz amblem (suv.js) */
+function badge(n, kind, w, h, x, y, z, ry, rx) {
+  let key = "amblem " + kind;
+  labelTex.has(key) || labelTex.set(key, canvasTex(128, 128, (c) => drawBadge(c, kind, 128)));
+  let m = new Mesh(new PlaneGeometry(w, h), new MeshLambertMaterial({ map: labelTex.get(key), transparent: !0, depthWrite: !1, emissive: 0x333333 }));
+  ((m.rotation.order = "YXZ"), m.rotation.set(rx, ry, 0), m.position.set(x, y, z), n.add(m));
+}
 var labelTex = new Map();
 /** Araç üstündeki yazı */
 function decal(n, text, color, w, h, x, y, z, ry, rx = 0, bg = "") {
@@ -2149,6 +2157,7 @@ var WHEEL = [
     [0.7, 0.328],
     [0.7, 0.33],
     [0.71, 0.332],
+    [AXLE, TYRE],
   ],
   // Yeni motorlar: [ad yazısı, ön dingil, -, lastik kalınlığı, çatal rengi, jant rengi, döküm kol sayısı]
   BIKES = {
@@ -2335,7 +2344,7 @@ function glowTex() {
 function nitroFlame(to, K) {
   let g = new ConeGeometry(0.1, 0.9, 8, 1, !0).rotateX(PI / 2).translate(0, 0, 0.45),
     m = new Mesh(g, new MeshBasicMaterial({ color: 0x4fa8ff, transparent: !0, opacity: 0.8, blending: AdditiveBlending, depthWrite: !1 }));
-  (m.position.set(isCar(K) ? 0.45 : K > 13 ? 0 : 0.18, isCar(K) ? 0.3 : K > 13 ? 0.93 : 0.42, isCar(K) ? 2.1 : 0.9), (m.visible = !1), to.add(m));
+  (K === SUV ? m.position.set(0.606, 0.236, 2.2) : m.position.set(isCar(K) ? 0.45 : K > 13 ? 0 : 0.18, isCar(K) ? 0.3 : K > 13 ? 0.93 : 0.42, isCar(K) ? 2.1 : 0.9), (m.visible = !1), to.add(m));
   return m;
 }
 /** Yeni motorun yan yazısı */
@@ -2357,7 +2366,9 @@ function ownCrew(D, K) {
   else if (mate) list.push([look(mate), x, 0]);
   return list;
 }
-var glassMat = new MeshPhongMaterial({ color: 0x16242e, transparent: !0, opacity: 0.3, shininess: 120, specular: 0xb8c8d8, depthWrite: !1, side: DoubleSide }),
+var SUV = 16, // Zifir V6 (suv.js)
+  suvMat = polish(paintMat),
+  glassMat = new MeshPhongMaterial({ color: 0x16242e, transparent: !0, opacity: 0.3, shininess: 120, specular: 0xb8c8d8, depthWrite: !1, side: DoubleSide }),
   folkMat = new MeshLambertMaterial({ vertexColors: !0 });
 /** people: aracın içindekiler. Verilirse camlar saydam olur ve içi görünür. */
 function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
@@ -2367,18 +2378,29 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
     l = [],
     van = t === "van",
     c = van || isCar(t),
+    suv = t === SUV,
+    kit = { o, part, rbox, rod, ball, box, block, seated, decal: badge },
+    fixed = [], // dönmeyen kaliperler
+    late = null,
     h = t === 0,
     look5 = c ? null : BIKES[t],
     [, , , thick = 0.043, forkHue = STEEL, rimHue = STEEL] = look5 || [],
-    u = van ? 0.34 : c ? 0.32 : WHEEL[t][1],
-    f = van ? 1.575 : c ? 1.24 : WHEEL[t][0],
+    u = van ? 0.34 : suv ? TYRE : c ? 0.32 : WHEEL[t][1],
+    f = van ? 1.575 : suv ? AXLE : c ? 1.24 : WHEEL[t][0],
     front = look5 ? look5[1] : f,
     rim = rimOf(mod) && new Color(rimOf(mod)).getHex();
   if (rim) rimHue = rim;
   if (pipeOf(mod)) i = !0;
   for (let x of [-1, 1])
-    for (let m of van ? [-0.84, 0.84] : c ? [-0.787, 0.787] : [0]) {
+    for (let m of van ? [-0.84, 0.84] : suv ? [-TRACK, TRACK] : c ? [-0.787, 0.787] : [0]) {
       let d = group(s, m, u, x < 0 ? -front : f);
+      if (suv) {
+        let k = group(s, m, u, x < 0 ? -front : f);
+        (suvWheel(kit, d, Math.sign(m), rim), suvCaliper(kit, k, Math.sign(m), -x));
+        for (let q of [d, k]) (bake(q), (q.children[0].material = suvMat));
+        (a.push(d), fixed.push(k));
+        continue;
+      }
       if (
         (a.push(d),
         (part(
@@ -2433,7 +2455,8 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
       (bake(d), (d.children[0].material = paintMat));
     }
   let open = c && people ? { people, glass: [], room: [], folk: [] } : null;
-  if (c) (t === 8 ? makeRacerBody(o, e, open) : van ? makeVanBody(o, e, open) : makeCarBody(o, e, open), typeof r === "string" && addLivery(o, r));
+  if (suv) late = suvBody(kit, e, open, neonOf(mod));
+  else if (c) (t === 8 ? makeRacerBody(o, e, open) : van ? makeVanBody(o, e, open) : makeCarBody(o, e, open), typeof r === "string" && addLivery(o, r));
   else {
     for (let x of [-1, 1]) {
       let m = group(s, 0, u, x < 0 ? -front : f);
@@ -2570,7 +2593,7 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
     box(o, 16770732, 0, 1.04, x + 0.186, 0.206, 0.095, 0.008);
     for (let m = 0; m < 3; m++) box(o, 12006680, 0, 1.015 + 0.024 * m, x + 0.193, 0.121 - m * 0.022, 0.009, 0.005);
   }
-  if ((bake(o), (o.children[0].material = paintMat), t === 1)) {
+  if ((bake(o), (o.children[0].material = suv ? suvMat : paintMat), t === 1)) {
     let x = document.createElement("canvas");
     ((x.width = 256), (x.height = 96));
     let m = x.getContext("2d");
@@ -2590,6 +2613,7 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
   }
   look5 && (o.userData.late ? o.userData.late() : bikeName(o, t));
   t === 8 && racerMarks(o);
+  late?.();
   if (r === "taksi") for (let q of [0, PI]) decal(o, "TAKSİ", "#15161a", 0.46, 0.14, 0, 1.49, 0.1 + (q ? -0.103 : 0.103), q);
   if (r === "polis") {
     for (let q of [-1, 1]) decal(o, "POLİS", "#ffffff", 1.05, 0.26, q * 0.858, 0.64, 0.02, (q * PI) / 2);
@@ -2601,7 +2625,7 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
   if (open) {
     let clean = (g) => (g.deleteAttribute("uv"), g.index ? g.toNonIndexed() : g),
       inside = new Mesh(mergeGeometries([...open.room, ...open.folk].map(clean)), folkMat),
-      pane = new Mesh(mergeGeometries(open.glass.map(clean)), glassMat);
+      pane = new Mesh(mergeGeometries(open.glass.map(clean)), suv ? tintMat : glassMat);
     pane.renderOrder = 3;
     inside.userData.noShadow = pane.userData.noShadow = !0;
     (o.add(inside, pane), (s.userData.inside = inside));
@@ -2613,8 +2637,9 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
     ((p.geometry = mergeGeometries([-1, 1].map((q) => new BoxGeometry(van ? 0.14 : 0.3, van ? 0.3 : 0.1, 0.018).translate(q * (van ? 0.86 : 0.59), 0, 0)))),
       p.position.set(0, van ? 1.0 : 0.665, van ? 2.738 : 2.117));
   }
+  if (suv) ((p.geometry = brakeShape()), p.position.set(0, 0, 0));
   let g = t === 1 || t === 4 || t === 5 || t === 7 || t > 9 ? makeChain(s) : null,
-    lamps = headlamps(van ? "van" : c ? "car" : h ? "scooter" : "moto");
+    lamps = headlamps(van ? "van" : suv ? "suv" : c ? "car" : h ? "scooter" : "moto");
   s.add(lamps);
   // Uzaktaki arabada dört teker tek, sade bir parçadır.
   let plain;
@@ -2624,7 +2649,8 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
       let list = [];
       for (let d of a) {
         let q = group(s, d.position.x, d.position.y, d.position.z);
-        (rod(q, DARK, [-0.095, 0, 0], [0.095, 0, 0], u), rod(q, STEEL, [-0.101, 0, 0], [0.101, 0, 0], u * 0.56), rod(q, 0x34343a, [-0.106, 0, 0], [0.106, 0, 0], u * 0.2));
+        if (suv) q.scale.x = 1.28;
+        (rod(q, DARK, [-0.095, 0, 0], [0.095, 0, 0], u), rod(q, STEEL, [-0.101, 0, 0], [0.101, 0, 0], u * (suv ? 0.8 : 0.56)), rod(q, 0x34343a, [-0.106, 0, 0], [0.106, 0, 0], u * 0.2));
         list.push(q);
       }
       plain = group(s);
@@ -2633,7 +2659,7 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
       plain.children[0].material = paintMat;
     }
     plain.visible = on;
-    for (let d of a) d.visible = !on;
+    for (let d of [...a, ...fixed]) d.visible = !on;
   };
   return (
     (s.userData.roll = (x, m, d = !1, M = 0) => {
@@ -2647,6 +2673,7 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
           (y.rotation.order = "YXZ"),
           (y.rotation.x -= x / u),
           y.position.z < 0 && (y.rotation.y = -m * (c ? 0.27 : 0.46)));
+      fixed.forEach((y, k) => ((y.position.y = a[k].position.y), (y.rotation.y = a[k].rotation.y)));
     }),
     s
   );
@@ -2744,6 +2771,8 @@ function addPost(n, t, e, h = 3) {
 }
 // Araba gövdesinin yarı eni ve yarı boyu
 var CAR_BODY = [0.86, 2.08],
+  SUV_BODY = [0.96, 2.18],
+  bodyOf = (b) => (b === 16 ? SUV_BODY : CAR_BODY),
   VAN_BODY = [0.94, 2.72];
 /** Dairenin döndürülmüş kutuya uzaklığı ve kutudan dışarı yönü: [uzaklık, x, z]. İçerideyse uzaklık eksidir. */
 function boxGap(x, z, bx, bz, a, [w, l]) {
@@ -3288,7 +3317,7 @@ function carBodies(n, P, t, r) {
   for (let k = 0; k < P.length; k++) {
     let p = P[k];
     lawBodies(p, n, r);
-    p.ride && isCar(p.b) && Math.abs(p.x - n.x) < r && Math.abs(p.z - n.z) < r && bodies.push([p.x, p.z, p.a, CAR_BODY]);
+    p.ride && isCar(p.b) && Math.abs(p.x - n.x) < r && Math.abs(p.z - n.z) < r && bodies.push([p.x, p.z, p.a, bodyOf(p.b)]);
   }
   return bodies;
 }
@@ -3392,6 +3421,7 @@ var HANDLING = [
   { wheelbase: 1.4, steer: 0.47, grip: 23, tight: 2.6, wheelie: 1.3, ratios: [17, 26, 35, 43, 50, 57], idle: 1500, red: 12500, wave: 4 },
   { wheelbase: 1.4, steer: 0.45, grip: 24.5, tight: 2.5, wheelie: 1.1, ratios: [18, 28, 37, 45.5, 53, 60.5], idle: 1600, red: 14500, wave: 4 },
   { wheelbase: 1.41, steer: 0.44, grip: 27, tight: 2.45, wheelie: 1.15, ratios: [19, 30, 40, 49, 57, 64], idle: 1900, red: 17000, wave: 4 },
+  { wheelbase: 2.82, steer: 0.54, grip: 13, tight: 1.95, wheelie: 0, ratios: [11, 18, 26, 34.5, 43, 52, 60.5, 69], idle: 800, red: 7300, wave: 2 },
 ];
 /** Modifiyenin sayıları: son hız çarpanı, çekiş, fren, yol tutuş. Eski kayıttaki performans kiti 1. kademe motor sayılır. */
 var tuned = (n) => tuneOf(n.b === CAB ? null : n.fleet?.[n.b], VEHICLES[n.b], n.nos > 0);
@@ -3514,7 +3544,8 @@ var RING_R = 1.64,
     // yarış motorları: otobanda 200’ü geçerler
     { name: "Akrep 900", max: 200 / 3.6, power: 14, brake: 15.5, price: 11e3, color: "#2a2c31", note: "Çıplak sokak canavarı, ön kaldırmayı sever" },
     { name: "Bora RR", max: 212 / 3.6, power: 15.5, brake: 16.5, price: 14500, color: "#1f8f4a", note: "Kanatlı pist motoru, sele altı çift egzoz" },
-    { name: "Fırtına GP", max: 225 / 3.6, power: 17, brake: 18, price: 19e3, color: "#c8202a", note: "En hızlısı: dört kanat, kaygan yarış lastiği" },
+    { name: "Fırtına GP", max: 225 / 3.6, power: 17, brake: 18, price: 19e3, color: "#c8202a", note: "En hızlı motor: dört kanat, kaygan yarış lastiği" },
+    { name: "Zifir V6", max: 240 / 3.6, power: 14.5, brake: 17, price: 28e3, color: "#0b0c0f", note: "510 beygir spor SUV: neonlu, dört egzozlu, mahallenin en pahalısı" },
   ],
   COATS = ["#196260", "#d38924", "#bc3837", "#414b83", "#e4dfce", "#1a1b21", ...NEW_COATS],
   clamp = (n, t, e) => Math.min(e, Math.max(t, n)),
@@ -3800,7 +3831,7 @@ function collides(n, t, e, i, r, s) {
   );
 }
 /** Aracın gövdesini saran daireler: yarıçap ve boyuna yerleri. */
-var SPOTS = (b) => (isCar(b) ? { r: 0.87, at: [-1.2, -0.4, 0.4, 1.2] } : { r: 0.44, at: [-0.55, 0, 0.55] });
+var SPOTS = (b) => (b === 16 ? { r: 0.96, at: [-1.25, -0.42, 0.42, 1.25] } : isCar(b) ? { r: 0.87, at: [-1.2, -0.4, 0.4, 1.2] } : { r: 0.44, at: [-0.55, 0, 0.55] });
 // Hem ileri hem geri kapalıysa araç iki eşyanın arasına sıkışmıştır; yavaşça sıyrılıp çıkar (duvardan geçemez).
 var wedges = new WeakMap(),
   slipping = !1;
@@ -3875,7 +3906,7 @@ function overlap(x, z, r, n, others, time) {
     p.ride ? list.push([p, p.b]) : ball(p.x, p.z, 0.3 + r);
     p.park && list.push([p.park, p.park.car ? 2 : 1]);
     for (let [q, b] of list)
-      if (isCar(b)) car(q.x, q.z, q.a, CAR_BODY);
+      if (isCar(b)) car(q.x, q.z, q.a, bodyOf(b));
       else for (let k of [-0.55, 0, 0.55]) ball(q.x + Math.sin(q.a) * k, q.z - Math.cos(q.a) * k, 0.22 + r - 0.06);
   }
   return best > 1e-6 ? [bx, bz] : null;
@@ -4371,7 +4402,7 @@ function actBase(n, t, e = []) {
     if (l !== null) return ((n.food = 100), (n.ate = 1), n.life < 100 && (n.life = 100), "Afiyet olsun" + l);
   }
   if (Math.abs(n.v) > 2 && (t !== "job" || n.ride)) return t === "ride" && n.ride && !n.racing ? bail(n, e) : "Önce dur";
-  if ((fullRules() ? /^spawn([0-9]|1[013-5])$/ : /^spawn[01]$/).test(t)) {
+  if ((fullRules() ? /^spawn([0-9]|1[013-6])$/ : /^spawn[01]$/).test(t)) {
     if (n.ride) return "Önce araçtan in";
     let l = Number(t.slice(5));
     if (l !== 1 && !n.fleet[l]) return "Önce Ada Motor’dan satın al";
@@ -4458,7 +4489,7 @@ function actBase(n, t, e = []) {
       (l ? "Ekip teslimatı" : "Teslim edildi") + " +" + c + " ₺"
     );
   }
-  if (/^buy([0-9]|1[03-5])$/.test(t) && s(3)) {
+  if (/^buy([0-9]|1[03-6])$/.test(t) && s(3)) {
     let l = +t.slice(3),
       c = VEHICLES[l],
       h = n.fleet[l] ? "" : payAt(n, 3, fair(n, 3, c.price));
@@ -4474,7 +4505,7 @@ function actBase(n, t, e = []) {
           c.name + " alındı" + h)
         : "Bakiye yetersiz";
   }
-  if (/^use([0-9]|1[013-5])$/.test(t) && n.fleet[t.slice(3)] && (s(2) || s(3)))
+  if (/^use([0-9]|1[013-6])$/.test(t) && n.fleet[t.slice(3)] && (s(2) || s(3)))
     return (
       n.b !== +t.slice(3) && delete n.park,
       (n.b = +t.slice(3)),
@@ -6170,9 +6201,9 @@ function makeRenderer(n, t) {
   }
   /** Neonun yere vuran ışığı; h: yerden yüksekliği */
   function underglow(to, K, mod) {
-    let hue = neonOf(mod);
+    let hue = neonOf(mod) || (K === SUV && NEON_RED); // Zifir fabrikadan neonlu gelir
     if (!hue) return null;
-    let m = new Mesh(new PlaneGeometry(isCar(K) ? 3.6 : 2, isCar(K) ? 6 : 3.4), new MeshBasicMaterial({ map: glowTex(), color: hue, transparent: !0, opacity: 0.85, blending: AdditiveBlending, depthWrite: !1 }));
+    let m = new Mesh(new PlaneGeometry(isCar(K) ? 3.6 : 2, isCar(K) ? 6 : 3.4), new MeshBasicMaterial({ map: glowTex(), color: hue, transparent: !0, opacity: neonOf(mod) ? 0.85 : 0.6, blending: AdditiveBlending, depthWrite: !1 }));
     ((m.rotation.x = -Math.PI / 2), (m.position.y = 0.11), (m.renderOrder = 2), to.add(m));
     return m;
   }
@@ -6636,6 +6667,7 @@ function makeRenderer(n, t) {
   let cold = [],
     warmer = new Group(),
     seen = new Set(),
+    suvReady = !1,
     brew = 0;
   /** Bu daldaki, daha önce çizilmemiş malzeme ve biçimleri ısıtma sırasına koyar. */
   function gather(root) {
@@ -6670,6 +6702,13 @@ function makeRenderer(n, t) {
     show: (L, D, k, V, K, Z, dt, mt, gt, F = null, O = 0, it = 0) => {
       if (!seen.size) gather(i);
       if (cold.length || warmer.children.length) warm(k);
+      if (k && !cold.length && !suvReady) {
+        // Zifir'in gövdesi ve boyaları menüdeyken hazırlanır, yolda ilk göründüğünde görüntü takılmaz
+        suvReady = !0;
+        let g = new Group();
+        makeVehicle(g, SUV, VEHICLES[SUV].color, !1, !1, [[{ style: "kisa", drive: 1 }, -0.36, 0]]);
+        gather(g);
+      }
       _ === 3 && K > 0 && !k && tune(K);
       // Mahalleli menüdeyken ve oyuncu dururken kurulur: koşarken yeni insan kurmak görüntüyü takar
       if (!cold.length && (k || stood > 1) && ++brew % (k ? 2 : 8) === 0) gather(street.stock(k ? st : L) || warmer);
@@ -7927,11 +7966,11 @@ function doAct(n) {
     e !== roomAt(me.x, me.z) &&
       (resetInput(), (camYaw = n === "leave" ? (doorYaw ?? me.a) : me.a), (camPitch = rideLook = 0), n === "enter" ? keeperGreets() : sound?.voices.hush("s")));
 }
-/** Aracın yandan fotoğrafı; hepsi tek dosyada, dört sütun dört satır (aracfoto.cjs çeker). */
+/** Aracın yandan fotoğrafı; hepsi tek dosyada, dört sütun beş satır (aracfoto.cjs çeker). */
 function ridePhoto(i) {
   let q = document.createElement("i");
   q.className = "ridephoto";
-  q.style.backgroundPosition = ((i % 4) * 100) / 3 + "% " + (Math.floor(i / 4) * 100) / 3 + "%";
+  q.style.backgroundPosition = ((i % 4) * 100) / 3 + "% " + (Math.floor(i / 4) * 100) / 4 + "%";
   return q;
 }
 function small(text) {

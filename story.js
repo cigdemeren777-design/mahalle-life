@@ -4,7 +4,7 @@
 // Hikâye yalnızca tek başına ve erkek karakterle oynanırken işler. Grafik ve ses burada yoktur;
 // dünya bilgisi setTale ile game.js'ten gelir, sözler script.js'tedir. Her adım 1/60 saniyedir.
 import { ACROSS, BEHIND, CAST, MESSAGES, inScene } from "./script.js";
-import { isCar } from "./cast.js";
+import { isCar, ownable } from "./cast.js";
 import { brawl, brawlEnd, callOut, dismiss, sendBack, raid } from "./street.js";
 import { finishOf, newRival, putRival, stepRival } from "./race.js";
 
@@ -848,7 +848,7 @@ export function returnCar(n) {
   run.guest = null;
   const ok = (v) => Number.isFinite(v),
     P = oz.park;
-  n.b = Number.isInteger(oz.b) && oz.b >= 0 && oz.b <= 10 ? oz.b : 1;
+  n.b = ownable(oz.b) ? oz.b : 1;
   n.hp = ok(oz.hp) ? max(0, min(100, oz.hp)) : 100;
   n.ride = false;
   still(n);

@@ -19,7 +19,9 @@ const HEROES = { 14: "bn", 15: "kb" };
 export const heroVoice = (style) => HEROES[style] || "e" + (style % 6);
 
 /** Araçlardan (VEHICLES) hangileri araba? 12 taksidir. */
-export const isCar = (b) => b === 2 || b === 8 || b === 12;
+export const isCar = (b) => b === 2 || b === 8 || b === 12 || b === 16;
+/** Oyuncunun kendisinin olabilen araç (taksi durağındır) */
+export const ownable = (b) => Number.isInteger(b) && b >= 0 && b <= 16 && b !== 12;
 
 // Darbede çıkan "ah"ın kalınlığı (Hz); sesi belirgin kalın ya da ince olanlar ayrı yazılır.
 const GROAN = { e1: 92, e2: 160, e4: 170, e5: 100, h1: 86, h2: 175, h5: 94, p0: 105, k7: 175, kb: 238, bn: 158 };
