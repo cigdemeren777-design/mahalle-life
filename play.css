@@ -230,3 +230,11 @@ body:has(#modal.fitting:not([hidden])) :is(#hud,#bubbles,#ping){visibility:hidde
 .rack i{grid-row:1/3;width:24px;height:24px;border-radius:50%;border:2px solid #fff9}
 .rack p{grid-column:1/3;margin:6px 0;color:#c4cdd1}
 #sheet .said{margin:0;min-height:1.25em;font-size:13.5px;line-height:1.25;color:#ffd3e6}
+
+/* Arkadaştan gelen istek: hedef kutusunun altında küçük kart */
+#deal:not([hidden]){position:absolute;left:max(16px,env(safe-area-inset-left));top:calc(var(--v) + clamp(84px,23vh,130px) + 46px);width:216px;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:9px;border-radius:12px;background:#172128ee;border:1px solid #ffca3999;z-index:4;font-size:13px;line-height:1.25;pointer-events:auto}
+#deal span{grid-column:1/3}
+#deal button{min-height:38px;padding:4px 8px;font-size:14px;border-radius:9px}
+@media(max-width:700px){#deal:not([hidden]){top:calc(var(--v) + 188px)}}
+@media(orientation:landscape) and (max-height:360px){#deal:not([hidden]){top:calc(var(--v) + 8px);left:118px}}
+.arranging #deal,.aloft #deal{display:none}

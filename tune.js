@@ -97,6 +97,9 @@ export const BRANCHES = [
   { name: "Karşı Motor Galerisi", x: 131.5, z: 744, a: Math.PI, of: 3 },
   { name: "Köy Tamircisi", x: -89, z: 1158, a: Math.PI / 2, of: 2 },
   { name: "Pist Modifiye", x: -137, z: 1331, a: Math.PI, of: 2 },
+  { name: "Otoban Modifiye", x: 5, z: 2728, a: -Math.PI / 2, of: 2 },
+  { name: "Yenişehir Modifiye", x: 92, z: 4085, a: Math.PI, of: 2 },
+  { name: "Süper Motor Galerisi", x: 81, z: 4229.5, a: 0, of: 3 },
 ];
 /** Çardağın ölçüsü: yarı en, yarı boy. Arka duvarı ve iki ön direği vardır, araçla içine girilir. */
 export const SHED = { w: 3.1, d: 2.3, h: 3.1 };

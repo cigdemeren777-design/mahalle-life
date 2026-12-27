@@ -17,7 +17,7 @@ import {
   Sphere,
   Vector3,
 } from "./three.module.min.js";
-import { BRIDGE, DECK_GLSL, MIDSEA } from "./map.js";
+import { BRIDGE, DECK_GLSL, MIDSEA, OPEN } from "./map.js";
 
 /** Bütün gölgelendiricilerin paylaştığı değerler; her karede setLook ile değişir. */
 export const look = {
@@ -78,7 +78,8 @@ float oneFire(vec3 L,vec3 n){float d2=dot(L,L);return (.25+.75*max(0.,dot(n,L)*i
 /* Lambalar: yol ortasından 5.5 m, sokak boyunca 27 metrede bir (13.5, 40.5 ...); iki yakada da aynı hizada.
    Köprüde yalnız iki kenardadır ve yolla yükselir; kordonda 25 metrede bir alçak lambalar vardır. */
 vec3 lampLight(vec3 p,vec3 n){
-  if(abs(p.x)>187.||p.z<-187.||p.z>835.)return vec3(0.);
+  bool city=p.z>4030.&&p.z<4290.&&abs(p.x)<125.;
+  if(!city&&(abs(p.x)>187.||p.z<-187.||p.z>835.))return vec3(0.);
   bool over=p.z>${MIDSEA}.;
   float zl=floor(p.z/27.)*27.+13.5,q=over?${2 * MIDSEA}.-p.z:p.z;
   if(q>187.){
@@ -86,10 +87,10 @@ vec3 lampLight(vec3 p,vec3 n){
     zl=clamp(zl,202.5,553.5);
     return vec3(1.,.69,.36)*oneLamp(vec3((p.x<${BRIDGE.x}.?${BRIDGE.x - 5.5}:${BRIDGE.x + 5.5})-p.x,5.8+deck(zl)-p.y,zl-p.z),n);
   }
-  zl=over?clamp(zl,607.5,796.5):clamp(zl,-148.5,148.5);
+  zl=city?clamp(zl,4063.5,4252.5):over?clamp(zl,607.5,796.5):clamp(zl,-148.5,148.5);
   vec2 c=p.xz-54.*floor(p.xz/54.+.5);
   vec3 A=vec3((abs(p.x)>162.?-5.5*sign(p.x):c.x<0.?-5.5:5.5)-c.x,5.8-p.y,zl-p.z);
-  vec3 B=vec3(clamp(floor(p.x/27.)*27.+13.5,-148.5,148.5)-p.x,5.8-p.y,(p.z<-162.?5.5:p.z>810.?5.5:c.y<0.?-5.5:5.5)-c.y);
+  vec3 B=vec3(clamp(floor(p.x/27.)*27.+13.5,-148.5,148.5)-p.x,5.8-p.y,(p.z<-162.?5.5:p.z>810.&&!city?5.5:c.y<0.?-5.5:5.5)-c.y);
   vec3 c2=vec3(1.,.69,.36)*(oneLamp(A,n)+oneLamp(B,n));
   if(q>150.)c2+=vec3(1.,.78,.5)*.6*oneLamp(vec3(clamp(25.*floor(p.x/25.+.5),-150.,150.)-p.x,3.9-p.y,(over?581.:175.)-p.z),n);
   /* meydandaki iki varil ateşi */
@@ -107,6 +108,7 @@ ShaderChunk.fog_fragment = `#ifdef USE_FOG
 /* boğazın üstünde hava açıktır, yüksekten bakınca da pus azalır (map.js, hazeBetween) */
 float farZ=cameraPosition.z+vToPoint.z,nearEnd=min(cameraPosition.z,farZ),farEnd=max(cameraPosition.z,farZ);
 float overSea=clamp((min(farEnd,${BRIDGE.z1}.)-max(nearEnd,${BRIDGE.z0}.))/max(farEnd-nearEnd,.01),0.,1.);
+overSea=min(1.,overSea+.9*max(0.,min(farEnd,${OPEN[1]}.)-max(nearEnd,${OPEN[0]}.))/max(farEnd-nearEnd,.01));
 float haziness=fogDensity*vFogDepth*mix(1.-.66*clamp((cameraPosition.y-5.)/8.,0.,1.),.25,overSea);
 float fogFactor=1.-exp(-haziness*haziness);
 #else
@@ -393,6 +395,7 @@ export function ledLook(material) {
 const HAZE = `
 float hazeTo(vec3 p){float a=min(cameraPosition.z,p.z),b=max(cameraPosition.z,p.z);
   float sea=clamp((min(b,${BRIDGE.z1}.)-max(a,${BRIDGE.z0}.))/max(b-a,.01),0.,1.);
+  sea=min(1.,sea+.9*max(0.,min(b,${OPEN[1]}.)-max(a,${OPEN[0]}.))/max(b-a,.01));
   return distance(p,cameraPosition)*.0075*mix(1.-.66*clamp((cameraPosition.y-5.)/8.,0.,1.),.25,sea);}`;
 export { HAZE, LED };
 

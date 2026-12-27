@@ -1256,23 +1256,27 @@ function stepOfficer(n, a, P, d, hidden, t) {
 const nearest = (list, v) => list.reduce((b, r) => (abs(r - v) < abs(b - v) ? r : b)),
   nearRoad = (v) => nearest(ROADS, v),
   crossNear = (z) => nearest(crossRoads(z), z),
-  farSide = (z) => z > MIDSEA,
+  farSide = (z) => (z > 3e3 ? 2 : z > MIDSEA ? 1 : 0),
+  /** Yakanın yol uçları: kuzey-güney yollarında z, doğu-batı yollarında x */
+  SHORES = [[-164, 164], [592, 812], [4048, 4268]],
+  WIDE = [164, 164, 110],
   zOf = (g) => (g.ax === "z" ? g.s : g.c);
 /** Yolun arabayla gidilebilen iki ucu */
-const spanOf = (ax, c, z) => (ax === "x" ? [-164, 164] : c === BRIDGE.x ? [-164, 812] : farSide(z) ? [592, 812] : [-164, 164]);
+const spanOf = (ax, c, z) => (ax === "x" ? [-WIDE[farSide(z)], WIDE[farSide(z)]] : c === BRIDGE.x && farSide(z) < 2 ? [-164, 812] : SHORES[farSide(z)]);
 function roadGoal(P) {
   if (onBridge(P.x, P.z)) return { ax: "z", c: BRIDGE.x, s: P.z };
-  const rx = nearRoad(P.x),
+  const zone = farSide(P.z),
+    rx = clamp(nearRoad(P.x), zone > 1 ? -108 : -162, zone > 1 ? 108 : 162),
     rz = crossNear(P.z);
   return abs(P.x - rx) <= abs(P.z - rz)
-    ? { ax: "z", c: rx, s: clamp(P.z, ...(farSide(P.z) ? [592, 812] : [-164, 164])) }
-    : { ax: "x", c: rz, s: clamp(P.x, -164, 164) };
+    ? { ax: "z", c: rx, s: clamp(P.z, ...SHORES[zone]) }
+    : { ax: "x", c: rz, s: clamp(P.x, -WIDE[zone], WIDE[zone]) };
 }
 let carId = 0;
 function callCar(n, P) {
   const g = roadGoal(P);
   const [lo, hi] = spanOf(g.ax, g.c, zOf(g)),
-    mid = g.ax === "z" && farSide(g.s) ? 702 : 0,
+    mid = g.ax === "z" ? [0, 702, 4158][farSide(g.s)] : 0,
     // köprüde uzağı görürsün: ekip daha uzaktan gelir
     way = onBridge(P.x, P.z) ? (g.s > MIDSEA ? 210 : -210) : 95 * (g.s > mid + 40 ? -1 : g.s < mid - 40 ? 1 : random() < 0.5 ? 1 : -1),
     s = clamp(g.s + way, lo, hi);
@@ -1302,7 +1306,7 @@ function stepCar(n, c, t, P) {
   // Araçla kaçanı gördüğü yere varıp bulamadıysa aynı yöne bir süre daha gider.
   if (c.st !== "go" && S.ride && beat - S.at > 60 && dist(c, S) < 16 && (S.on || 0) < 3 && abs(S.dx) + abs(S.dz) > 3) {
     const v = hypot(S.dx, S.dz);
-    const ends = onBridge(S.x, S.z) ? [-166, 812] : farSide(S.z) ? [590, 812] : [-166, 166];
+    const ends = onBridge(S.x, S.z) ? [-166, 812] : SHORES[farSide(S.z)];
     l.spot = S = { ...S, x: clamp(S.x + (S.dx / v) * 46, -166, 166), z: clamp(S.z + (S.dz / v) * 46, ...ends), on: (S.on || 0) + 1 };
   }
   let g = roadGoal(S),

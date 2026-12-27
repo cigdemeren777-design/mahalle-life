@@ -66,7 +66,7 @@ export function makeCountry(scene, { land, road, tree, grove, offRoad }) {
       const x = -188 + 376 * dice(i, 1, 78),
         z = 948 + 484 * dice(i, 2, 78),
         edge = abs(x) > 158 || z > 1398 || z < 1030;
-      if ((!edge && dice(i, 5, 78) < 0.72) || clear(x, z)) continue;
+      if ((z > 1380 && abs(x) < 30) || (!edge && dice(i, 5, 78) < 0.72) || clear(x, z)) continue;
       const key = Math.floor((z - 940) / 100) * 2 + (x > 0 ? 1 : 0);
       if (!chunks.has(key)) chunks.set(key, []);
       chunks.get(key).push(...tree(i, x, z, 4.6 + 3.8 * dice(i, 3, 78)));
@@ -100,7 +100,7 @@ function ranges() {
       r = Math.floor(i / 31),
       x = -540 + s * 36,
       z = 936 + r * 34,
-      out = max(abs(x) - 184, z - 1426);
+      out = max(abs(x) - 184, abs(x) < 170 ? -1 : z - 1426);
     p.setXYZ(i, x, out < 0 ? -12 : 9 + 26 * min(1, out / 200) * (0.45 + 0.55 * dice(s, r, 91)), z);
     tone.set(dice(r, s, 92) > 0.5 ? 0x63804a : 0x75894f);
     c.set([tone.r, tone.g, tone.b], i * 3);

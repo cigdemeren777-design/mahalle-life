@@ -861,7 +861,7 @@ export function makeStreetView(scene, kit) {
           d = hypot(x - eye.x, z - eye.z);
         let c = traffic[i];
         // köprü dümdüz ve havası açıktır: oradaki arabalar uzaktan da görünür
-        const range = abs(x - BRIDGE.x) < 9 && z > BRIDGE.z0 - 20 && z < BRIDGE.z1 + 20 && eye.z > 120 && eye.z < 640 ? 330 : 88;
+        const range = abs(x - BRIDGE.x) < 9 && z > BRIDGE.z0 - 20 && z < BRIDGE.z1 + 20 && eye.z > 120 && eye.z < 640 ? 330 : CARS[i][6] ? 420 : 88;
         if (!c) {
           if (!slot || d > range + 8) continue;
           c = traffic[i] = makeCar(CARS[i], i);
@@ -873,7 +873,7 @@ export function makeStreetView(scene, kit) {
         slope(c.g);
         c.g.userData.far(d > (c.g.userData.isFar ? 24 : 27) && (c.g.userData.isFar = true) || (c.g.userData.isFar = false));
         c.g.userData.inside.visible = d < 46;
-        const v = 7 * delays.cf[i],
+        const v = 7 * delays.cf[i] * (CARS[i][6] || 1),
           dtc = c.last == null ? 0 : clamp(clock - c.last, 0, 0.3);
         c.g.userData.roll(v * dtc, 0, v < c.v - 0.02 || v < 0.3);
         c.v = v;

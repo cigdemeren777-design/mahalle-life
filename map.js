@@ -27,10 +27,16 @@ export const FAR_ROADS = [594, 648, 702, 756, 810];
 export const WOODS = 815.08;
 /** Ormanın güney sırtı; ötesi köy, göl ve eski havaalanıdır. */
 export const RIDGE = 930;
-/** Haritanın güney sınırı. */
+/** Köy tarafının güney sınırı; ortasından otoban çıkar. */
 export const FAR_END = 1400;
+/** Yenişehir: yolları mahalleninkiyle aynı 54 metrelik ızgaradadır. half: doğu ve batı sınırı */
+export const NEW_XS = [-108, -54, 0, 54, 108],
+  NEW_ROADS = [4050, 4104, 4158, 4212, 4266],
+  CITY = { half: 118, paved: 113.08, z0: 4040, z1: 4276 };
+/** Haritanın en güneyi. */
+export const MAP_END = CITY.z1;
 /** Bu enlemdeki doğu-batı yolları. */
-export const crossRoads = (z) => (z > MIDSEA ? FAR_ROADS : ROADS);
+export const crossRoads = (z) => (z > 3e3 ? NEW_ROADS : z > MIDSEA ? FAR_ROADS : ROADS);
 
 /**
  * Köprü, x=108 caddesinin devamıdır. half: korkuluğun iç yüzü, wall: dış yüzü (yol ortasından), towers: ayakların yeri.
@@ -57,6 +63,55 @@ export const RAILS = [-1, 1].map((s) => {
   return [min(a, b), BRIDGE.z0 + 2, max(a, b), BRIDGE.z1 - 2, BRIDGE.rail];
 });
 
+// --- Otoban: havaalanından Yenişehir'e, her yönde üç şerit ---
+const ease = (a, b, v) => {
+  const t = min(1, max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+/** half: bariyerden bariyere yarı genişlik, median: ortadaki beton duvarın yarı eni, lanes: şerit ortaları, open: orta duvarın açık yerleri */
+export const WAY = { z0: 1400, z1: 4046, half: 14.6, median: 0.34, lanes: [3.05, 6.75, 10.45], open: [[1400, 1500], [2676, 2724], [3966, 4046]] };
+/** Otobanın ortası bu enlemde nerede? Geniş, yumuşak üç kıvrım; iki ucu dümdüz. */
+export const wayX = (z) => (z <= 1500 || z >= 3930 ? 0 : 62 * sin(((z - 1500) / 1600) * 2 * Math.PI) * ease(1500, 2300, z) * (1 - ease(3150, 3930, z)));
+/** Otobanın kuzeyle yaptığı açının tanjantı */
+export const wayBend = (z) => (wayX(z + 1) - wayX(z - 1)) / 2;
+/** Otobanın yüksekliği: vadiden Yenişehir'in düzlüğüne iner. */
+export const wayY = (z) => VALLEY * (1 - ease(1450, 1650, z));
+/** Dinlenme tesisi, otobanın doğu yanında */
+export const REST = { x0: -52, z0: 2652, x1: 14, z1: 2748 };
+const medianAt = (z) => z > WAY.z0 && z < WAY.z1 && !WAY.open.some(([a, b]) => z >= a && z <= b);
+/** Köyün güneyindeki parçalar: [sınırın dışına taşma, içeri doğru yön x, z] */
+const PARTS = [
+  (x, z) => (abs(x) - EDGE > z - FAR_END ? [abs(x) - EDGE, -Math.sign(x), 0] : [z - FAR_END, 0, -1]),
+  (x, z) => {
+    const d = x - wayX(z),
+      out = abs(d) - WAY.half;
+    return z < WAY.z0 - 20 ? [WAY.z0 - 20 - z, 0, 1] : z > WAY.z1 ? [z - WAY.z1, 0, -1] : [out, -Math.sign(d), 0];
+  },
+  (x, z) => boxPart(x, z, REST.x0, REST.z0, REST.x1, REST.z1),
+  (x, z) => boxPart(x, z, -CITY.half, CITY.z0, CITY.half, CITY.z1),
+];
+function boxPart(x, z, x0, z0, x1, z1) {
+  let b = [x0 - x, 1, 0];
+  if (x - x1 > b[0]) b = [x - x1, -1, 0];
+  if (z0 - z > b[0]) b = [z0 - z, 0, 1];
+  if (z - z1 > b[0]) b = [z - z1, 0, -1];
+  return b;
+}
+/** Güney sınırı: [dışına taşma (içerideyse eksi), içeri yön x, z]. Otobanın orta duvarı da sınırdandır. */
+export function southEdge(x, z) {
+  let best = null;
+  for (const f of PARTS) {
+    const q = f(x, z);
+    if (!best || q[0] < best[0]) best = q;
+  }
+  if (medianAt(z)) {
+    const d = x - wayX(z),
+      deep = WAY.median - abs(d);
+    if (deep > best[0]) return [deep, d < 0 ? -1 : 1, 0];
+  }
+  return best;
+}
+
 // --- Orman: üç metrede bir ölçülmüş tepeler ve aralarından geçen yol ---
 const smooth = (a, b, v) => {
   const t = min(1, max(0, (v - a) / (b - a)));
@@ -64,7 +119,7 @@ const smooth = (a, b, v) => {
 };
 const bump = (x, z, r, s) => exp(-((x / r) ** 2) - (z / s) ** 2);
 /** Köy, göl kampı, çiftlik ve havaalanı: düz yerler [x0, z0, x1, z1]. */
-const PADS = [[-142, 1084, -18, 1180], [40, 1180, 86, 1214], [-164, 1208, -110, 1262], [-168, 1306, 168, 1394]];
+const PADS = [[-142, 1084, -18, 1180], [40, 1180, 86, 1214], [-164, 1208, -110, 1262], [-168, 1306, 168, 1394], [-20, 1390, 20, 1450]];
 /** Vadinin ve göl kıyısının yüksekliği, gölün suyu */
 export const VALLEY = 3,
   LAKE_Y = 2.35;
@@ -79,7 +134,7 @@ function valley(x, z) {
   const lake = lakeDepth(x, z);
   flat = max(flat, smooth(-22, -9, lake));
   const wave = 0.9 * sin(x * 0.05 + 2) * sin(z * 0.041 + 1) + 9 * bump(x + 152, z - 1052, 30, 26) + 8 * bump(x - 128, z - 1262, 26, 20);
-  return VALLEY + wave * (1 - flat) - 2.1 * smooth(-7, 5, lake) + 14 * smooth(1394, 1424, z) + 11 * smooth(166, 190, abs(x));
+  return VALLEY + wave * (1 - flat) - 2.1 * smooth(-7, 5, lake) + 14 * smooth(1394, 1424, z) * smooth(20, 46, abs(x)) + 11 * smooth(166, 190, abs(x));
 }
 /** Yolsuz tepelerin yüksekliği. İki yanda sırt yükselir; güneydeki sırtı aşınca vadi başlar. */
 function wild(x, z) {
@@ -209,11 +264,13 @@ export function hillAt(x, z) {
 export function elevation(x, z) {
   if (z <= BRIDGE.z0) return 0;
   if (z < BRIDGE.z1) return abs(x - BRIDGE.x) < BRIDGE.wall ? deckAt(z) : 0;
-  return z > WOODS ? hillAt(x, z) : 0;
+  return z > 1430 ? wayY(z) : z > WOODS ? hillAt(x, z) : 0;
 }
 /** Bu yönde (dx, dz birim) yerin eğimi: metre başına yükselme. */
 export const slopeAt = (x, z, dx, dz, l = 0.9) => (z <= BRIDGE.z0 - 2 ? 0 : (elevation(x + dx * l, z + dz * l) - elevation(x - dx * l, z - dz * l)) / (2 * l));
 
+/** Otobanda hava açıktır: uzağı görürsün. */
+export const OPEN = [1440, 4300];
 /**
  * İki nokta arasındaki pus: 0 açık, 2 ve üstü görünmez. Boğazın üstünde hava açıktır, yüksekten bakınca da pus azalır.
  * look.js'teki sis aynı hesabı yapar. h: bakanın yüksekliği
@@ -221,7 +278,7 @@ export const slopeAt = (x, z, dx, dz, l = 0.9) => (z <= BRIDGE.z0 - 2 ? 0 : (ele
 export function hazeBetween(x, z, h, u, w) {
   const lo = min(z, w),
     hi = max(z, w),
-    sea = min(1, max(0, (min(hi, BRIDGE.z1) - max(lo, BRIDGE.z0)) / max(hi - lo, 0.01))),
+    sea = min(1, max(0, (min(hi, BRIDGE.z1) - max(lo, BRIDGE.z0)) / max(hi - lo, 0.01)) + (0.9 * max(0, min(hi, OPEN[1]) - max(lo, OPEN[0]))) / max(hi - lo, 0.01)),
     high = min(1, max(0, (h - 5) / 8));
   return hypot(u - x, w - z) * 0.0075 * ((1 - 0.66 * high) * (1 - sea) + 0.25 * sea);
 }
@@ -231,21 +288,23 @@ export const KERB = 6;
 /** Haritanın dışına taşma miktarı; içerideyse eksi. */
 export function outside(x, z) {
   const side = abs(x) - EDGE,
-    land = z < MIDSEA ? max(side, -EDGE - z, z - SHORE) : max(side, 2 * MIDSEA - SHORE - z, z - FAR_END, z > RIDGE ? lakeDepth(x, z) : -1e9);
+    land = z < MIDSEA ? max(side, -EDGE - z, z - SHORE) : z > 1300 ? southEdge(x, z)[0] : max(side, 2 * MIDSEA - SHORE - z, z > RIDGE ? lakeDepth(x, z) : -1e9);
   return z > BRIDGE.z0 && z < BRIDGE.z1 ? min(land, abs(x - BRIDGE.x) - BRIDGE.half) : land;
 }
 
+/** En yakın yol çizgisine uzaklık */
+const grid = (v) => abs(((((v + 27) % 54) + 54) % 54) - 27);
 /** Yol, kaldırım, meydan, kordon, kumsal, köprü ve orman: zeminin yüksekliği. */
 export function groundAt(x, z) {
   if (z > BRIDGE.z0 - 2.92) {
     const off = abs(x - BRIDGE.x);
     if (off < BRIDGE.wall && z < BRIDGE.z1 + 2.92) return deckAt(z) + (off < 5.08 ? 0 : 0.122);
+    if (z > 1430) return z > CITY.z0 + 4.92 && z < CITY.z1 - 4.92 && abs(x) < CITY.paved && min(grid(x), grid(z)) >= KERB ? 0.122 : wayY(z);
     if (z > WOODS) return hillAt(x, z);
     z = mirror(z);
   } else if (x > -48 && x < -6 && z > 6 && z < 48) return 0.066;
   if (z > PAVED) return z < QUAY ? 0.122 : 0.05 + (z - QUAY) * SLOPE;
-  const q = (v) => abs(((((v + 27) % 54) + 54) % 54) - 27);
-  return min(q(x), q(z)) < KERB || max(abs(x), -z) > PAVED ? 0 : 0.122;
+  return min(grid(x), grid(z)) < KERB || max(abs(x), -z) > PAVED ? 0 : 0.122;
 }
 const f = (v) => v.toFixed(5);
 /** Köprü yolunun yüksekliği, gölgelendiricide. */
@@ -264,6 +323,11 @@ export const GROUND_GLSL = `${DECK_GLSL}
       if(p.y>${f(BRIDGE.z0 - 2.92)}){
         float off=abs(p.x-${f(BRIDGE.x)});
         if(off<${f(BRIDGE.wall)}&&p.y<${f(BRIDGE.z1 + 2.92)})return deck(p.y)+(off<5.08?.03:.137);
+        if(p.y>1430.){
+          vec2 q=abs(mod(p+27.,54.)-27.);
+          if(p.y>${f(CITY.z0 + 4.92)}&&p.y<${f(CITY.z1 - 4.92)}&&abs(p.x)<${f(CITY.paved)}&&min(q.x,q.y)>=${f(KERB)})return .137;
+          return .06+${f(VALLEY)}*(1.-smoothstep(1450.,1650.,p.y));
+        }
         if(p.y>${f(WOODS)}){
           vec2 g=clamp((p-vec2(${f(HILLS.x0)},${f(HILLS.z0)}))/${f(HILLS.step)},vec2(0.),vec2(${f(HILLS.nx - 1.001)},${f(HILLS.nz - 1.001)})),q=fract(g);
           ivec2 i=ivec2(g);

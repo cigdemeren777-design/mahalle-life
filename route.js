@@ -1,5 +1,5 @@
 // Yol tarifi: iki yakanın sokakları, köprü ve orman yolu üzerinden en kısa yol; küçük haritadaki çizgi ve "110 m sonra sağa".
-import { BRIDGE, COUNTRY, FAR_ROADS, ROADS, TRAIL } from "./map.js";
+import { BRIDGE, CITY, COUNTRY, FAR_ROADS, NEW_ROADS, NEW_XS, REST, ROADS, TRAIL, wayX } from "./map.js";
 
 const { abs, hypot, atan2, min, max, PI } = Math;
 const TURN = 18, // her dönüş bu kadar metre uzunmuş gibi sayılır: eşit yollardan düz olanı seçilir
@@ -35,6 +35,14 @@ join([[BRIDGE.x, ROADS.at(-1)], [BRIDGE.x, FAR_ROADS[0]]]);
     part = (a, b) => TRAIL.slice(a, b).filter(([, z], i) => z > s + 1 && i % 2 === 0).map(([x, z]) => [x, z]);
   join([[TRAIL[0][0], s], ...part(0, fork), [fx, fz]]);
   join([[fx, fz], ...part(fork + 2), [TRAIL.at(-1)[0], s]]);
+  // otoban: pistten Yenişehir'in ilk kavşağına; dinlenme tesisine yolun ortasından sapılır
+  const mid = (REST.z0 + REST.z1) / 2,
+    stretch = (a, b) => Array.from({ length: Math.round((b - a) / 25) + 1 }, (_, i) => a + i * 25).filter((z) => z <= b).map((z) => [wayX(z), z]);
+  join([COUNTRY.at(-1).at(-1).slice(0, 2), ...stretch(1400, mid)]);
+  join([[wayX(mid), mid], ...stretch(mid + 25, CITY.z0 - 15), [0, NEW_ROADS[0]]]);
+  join([[wayX(mid), mid], [-34, mid], [-24, mid - 12]]);
+  for (const x of NEW_XS) for (let i = 1; i < NEW_ROADS.length; i++) join([[x, NEW_ROADS[i - 1]], [x, NEW_ROADS[i]]]);
+  for (const z of NEW_ROADS) for (let i = 1; i < NEW_XS.length; i++) join([[NEW_XS[i - 1], z], [NEW_XS[i], z]]);
   for (const way of COUNTRY) join(way.filter((_, i) => i % 2 === 0 || i === way.length - 1).map(([x, z]) => [x, z]));
 }
 
@@ -151,7 +159,7 @@ export function nextTurn(path) {
     run += hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
     // yola çıkarken atılan ilk adım ve kapının önündeki son adım söylenmez
     if ((i === 1 && run < 13) || total - run < 13) continue;
-    if (path[i][1] > FAR_ROADS.at(-1) + 6) continue;
+    if (path[i][1] > FAR_ROADS.at(-1) + 6 && path[i][1] < CITY.z0) continue;
     const bend = wrap(headingOf(path[i], along(path, min(total, run + 9))) - headingOf(along(path, max(0, run - 9)), path[i]));
     if (abs(bend) > 0.7) return { d: run, turn: bend > 0 ? "sağ" : "sol" };
   }

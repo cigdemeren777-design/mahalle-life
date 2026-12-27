@@ -1,6 +1,6 @@
 // Arkadaşlarla oynarken sokak durumunun kısa biçimi. Gelen her şey başka bir oyuncunun
 // tarayıcısından gelir; bu yüzden okurken tür, sınır ve sayı denetlenir.
-import { FAR_END } from "./map.js";
+import { MAP_END } from "./map.js";
 import { MOVES } from "./street.js";
 import { LINE_COUNT } from "./talk.js";
 import { marks } from "./tactics.js";
@@ -84,7 +84,7 @@ export function readStreet(o, d) {
         k,
         i,
         x: num(a[2], 220),
-        z: num(a[3], FAR_END + 30),
+        z: num(a[3], MAP_END + 30),
         a: num(a[4], 4),
         st: STATE[int(a[5], STATE.length - 1)],
         mv,
@@ -110,7 +110,7 @@ export function readStreet(o, d) {
     o.law.res = d.law[0] === 1 ? 1 : 0;
     for (const c of d.law[1].slice(0, 2))
       if (Array.isArray(c) && c.length === 6)
-        o.law.cars.push({ x: num(c[0], 220), z: num(c[1], FAR_END + 30), a: num(c[2], 4), v: num(c[3], 40), st: c[4] === 1 ? "go" : "come", turn: num(c[5], 1) });
+        o.law.cars.push({ x: num(c[0], 220), z: num(c[1], MAP_END + 30), a: num(c[2], 4), v: num(c[3], 40), st: c[4] === 1 ? "go" : "come", turn: num(c[5], 1) });
   }
   const k = d.atk;
   if (k && typeof k === "object" && typeof k.to === "string" && Number.isInteger(k.n) && MOVES[k.m]?.at && k.m !== "jop") o.atk = { to: k.to.slice(0, 80), n: k.n, m: k.m };

@@ -154,8 +154,8 @@ export function makeCity(scene, kit) {
     mesh.setMatrixAt(i, o.matrix);
   };
   // iki yaka ve köprü ayrı ayrı çizilir: uzaktakinin yükü binmez
-  const shoreOf = (z) => (z > BRIDGE.z1 ? 2 : z > BRIDGE.z0 ? 1 : 0);
-  const rows = [0, 1, 2].map((side) => {
+  const shoreOf = (z) => (z > 3e3 ? 3 : z > BRIDGE.z1 ? 2 : z > BRIDGE.z0 ? 1 : 0);
+  const rows = [0, 1, 2, 3].map((side) => {
     const all = LAMPS.filter((l) => shoreOf(l[1]) === side),
       posts = all.filter((l) => !l[4]),
       hung = all.filter((l) => l[4]),
@@ -431,13 +431,13 @@ export function makeCity(scene, kit) {
       front.material.emissiveIntensity = 0.9 * lit;
     }
     rows.forEach((r, side) => {
-      const gap = side === 0 ? z - BRIDGE.z0 : side === 2 ? BRIDGE.z1 - z : max(BRIDGE.z0 - z, z - BRIDGE.z1), // o yakaya uzaklık
+      const gap = side === 0 ? z - BRIDGE.z0 : side === 3 ? 4040 - z : side === 2 ? max(BRIDGE.z1 - z, z - 1100) : max(BRIDGE.z0 - z, z - BRIDGE.z1), // o yakaya uzaklık
         on = !inside && gap < 240;
       for (const m of r.meshes) m.visible = on;
       r.halo.visible = !inside && lit > 0.01 && gap < 620;
     });
     crossings.forEach((c, far) => {
-      const gap = far ? BRIDGE.z1 - z : z - BRIDGE.z0,
+      const gap = far ? max(BRIDGE.z1 - z, z - 1100) : z - BRIDGE.z0,
         on = !inside && gap < 150;
       for (const m of c.meshes) m.visible = on;
       c.glow.visible = !inside && gap < 420;

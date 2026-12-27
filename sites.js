@@ -30,6 +30,7 @@ import { farShore, farSites, makeSkyline } from "./farview.js";
 import { BRIDGE, EDGE, MIDSEA, QUAY, PAVED, SEA_LEVEL, SHORE, WATERLINE, groundAt, hazeBetween } from "./map.js";
 import { BEACH, SITES, TAXI } from "./places.js";
 import { BRANCHES, SHED } from "./tune.js";
+import { newSites } from "./yeniview.js";
 
 const { PI, sin, cos, hypot, max, min, abs } = Math;
 const G = 0.122; // kaldırım yüksekliği
@@ -690,6 +691,7 @@ export function makeSites(scene, kit) {
   swatch.position.y = -300;
   swatch.add(...farSites({ site, sign, bench, bush, dome, cone, drum, ball, arch, flat, canvasTex, mergeGeometries, kit, G }));
   swatch.add(...countrySites({ site, sign, dome, cone, drum, ball, arch, flat, kit }));
+  newSites({ site, sign, bench, bush, dome, drum, ball, flat });
   scene.add(swatch);
   const W = 2 * EDGE + 70,
     grain = canvasTex(256, 256, (c) => {

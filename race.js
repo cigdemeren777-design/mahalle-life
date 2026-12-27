@@ -1,5 +1,6 @@
 // Yarış: sokaklarda kapılardan geçerek süre tutma, madalya ve en iyi turun hayaleti.
 // Kurallar üstte (testte grafiksiz çalışır), çizim makeRaceView'da.
+import { SPRINT } from "./yeni.js";
 import { AdditiveBlending, DoubleSide, Group, Mesh, MeshBasicMaterial, PlaneGeometry, CylinderGeometry } from "./three.module.min.js";
 
 /** Köşe noktaları kavşaklardır; her iki kavşağın ortasında bir kapı durur. Süreler saniyenin yüzde biri: altın, gümüş, bronz. */
@@ -29,6 +30,13 @@ export const RACES = [
     tale: true,
     nodes: [[54, 54], [108, 54], [108, 0], [108, -54], [54, -54], [54, -108], [0, -108], [0, -54], [0, 0], [0, 54], [0, 108], [54, 108], [54, 54]],
     medals: [4000, 5000, 7000],
+  },
+  {
+    // 2,4 kilometre dümdüz gaz; altını yarış motoru ister
+    name: "Otoban Sprinti",
+    laps: 1,
+    nodes: SPRINT,
+    medals: [6000, 7800, 10500],
   },
 ];
 export const PRIZES = [200, 100, 50];

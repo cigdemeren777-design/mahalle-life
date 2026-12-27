@@ -1,7 +1,7 @@
 // Taksicilik: duraktan sarı arabayı al, el kaldıran müşteriyi adresine götür. Burada yalnızca kurallar vardır, her adım 1/60 saniyedir.
 // Müşteri, sokaktaki yayalardan biridir (cast.js): kendi sesiyle konuşur, inince kendi yoluna yürür.
 // Sözler talk.js'teki takside (müşteri) ve taksiDurak (şoför) gruplarıdır.
-import { BRIDGE, FAR_ROADS, MIDSEA, ROADS, onBridge } from "./map.js";
+import { BRIDGE, CITY, FAR_ROADS, MIDSEA, NEW_ROADS, NEW_XS, ROADS, onBridge } from "./map.js";
 import { busy, emit, go, inFight, putAway, unseen, wake, wanted, world } from "./street.js";
 import { clipOf, lineOf } from "./talk.js";
 import { kerbOf } from "./route.js";
@@ -15,15 +15,15 @@ const MOOD = { e0: 0, k1: 0, e5: 1, e3: 2, k4: 2 };
 let W;
 /** places, dests: gidilebilecek adresler (PLACES sırası), stands: durakların yeri, fits(x, z, a, b, n, peers, t), hold(n): hikâyenin engeli, leave(n, peers): araçtan iner */
 export const setCab = (w) => void (W = w);
-const far = (z) => z > MIDSEA,
+const far = (z) => (z > 3e3 ? 2 : z > MIDSEA ? 1 : 0),
   dist = (a, b) => hypot(a.x - b.x, a.z - b.z);
 /** Sokaklardan giderek iki nokta arası; karşı yakaya köprüden geçilir. */
-export const wayLength = (a, b) => (far(a.z) === far(b.z) ? abs(a.x - b.x) + abs(a.z - b.z) : abs(a.x - BRIDGE.x) + abs(a.z - b.z) + abs(b.x - BRIDGE.x));
+export const wayLength = (a, b) => (far(a.z) + far(b.z) > 2 || far(a.z) === far(b.z) ? abs(a.x - b.x) + abs(a.z - b.z) : abs(a.x - BRIDGE.x) + abs(a.z - b.z) + abs(b.x - BRIDGE.x));
 /** Müşterinin ineceği yer: adresin önündeki yol kenarı */
 const drops = [],
   placeAt = (k) => (drops[k] ??= { name: W.places[k][0], ...kerbOf(W.places[k][1], W.places[k][2]) });
 /** Taksimetre: yolun uzunluğuna göre */
-export const fareFor = (len) => 60 + round((len * 0.8) / 5) * 5;
+export const fareFor = (len) => 60 + round((min(len, 500) * 0.8 + max(0, len - 500) * 0.12) / 5) * 5;
 
 // --- vardiya ---
 /** Vardiyayı başlatmanın önündeki engel; yoksa boş yazı */
@@ -76,7 +76,7 @@ export function endCab(n, peers = [], forced = false) {
   const T = n.taksi;
   if (!T) return "Vardiyada değilsin";
   if (!forced) {
-    if (n.fare) return "Önce müşteriyi indir";
+    if (n.fare || n.cd?.st === 1) return "Önce müşteriyi indir";
     if (n.ride && abs(n.v) > 0.6) return "Önce dur";
     if (n.ride && W.leave(n, peers) === false) return "İnmek için biraz boşluk bırak";
   }
@@ -99,6 +99,11 @@ function release(n) {
   const a = n.taksi?.who >= 0 && !n.fare && fareMan(n);
   if (a && a.st === "actor") Object.assign(a, { st: "back", t: 0, pose: "" });
 }
+/** Arkadaşına giden taksi, el kaldıran müşteriyi bırakır. */
+export function freeCab(n) {
+  release(n);
+  Object.assign(n.taksi, { st: 0, t: 0, who: -1 });
+}
 /** Yol kenarında, taksinin yanaşabileceği bir yer: [x, z, yola bakan yön] ya da null */
 export function kerb(n, t, peers = []) {
   const w = world(),
@@ -109,17 +114,19 @@ export function kerb(n, t, peers = []) {
       x = n.x + d * sin(a),
       z = n.z - d * cos(a);
     if (far(z) !== side || onBridge(x, z)) continue;
-    const rows = side ? FAR_ROADS : ROADS,
+    const city = side === 2,
+      cols = city ? NEW_XS : ROADS,
+      rows = city ? NEW_ROADS : side ? FAR_ROADS : ROADS,
       near = (list, v) => list.reduce((b, c) => (abs(c - v) < abs(b - v) ? c : b)),
-      cx = near(ROADS, x),
+      cx = near(cols, x),
       cz = near(rows, z),
       up = abs(cx - x) < abs(cz - z), // yakın olan yol kuzey-güney mi
       c = up ? cx : cz,
-      edge = up ? 162 : side ? rows.at(-1) : 162,
-      s = c >= edge ? -1 : c <= (up || !side ? -162 : rows[0]) ? 1 : random() < 0.5 ? 1 : -1,
+      edge = up ? cols.at(-1) : rows.at(-1),
+      s = c >= edge ? -1 : c <= (up ? cols[0] : rows[0]) ? 1 : random() < 0.5 ? 1 : -1,
       along = up ? z : x;
     // kavşağın dibinde ve haritanın ucunda durmaz
-    if ((up ? rows : ROADS).some((r) => abs(r - along) < 13) || abs(x) > 158 || (!side && abs(z) > 158) || (side && (z < rows[0] - 4 || z > rows.at(-1) + 4))) continue;
+    if ((up ? rows : cols).some((r) => abs(r - along) < 13) || abs(x) > cols.at(-1) - 4 || (city && z < CITY.z0) || (!side && abs(z) > 158) || (side && (z < rows[0] - 4 || z > rows.at(-1) + 4))) continue;
     const at = up ? [c + s * 5.9, z] : [x, c + s * 5.9],
       lane = up ? [c + s * 2.4, z, s > 0 ? 0 : PI] : [x, c + s * 2.4, s > 0 ? PI / 2 : -PI / 2];
     if (w.blocked(...at, 0.5) || w.post(...at, 0.5) || !unseen(...at) || w.crews.some((q) => hypot(q.x - at[0], q.z - at[1]) < 15)) continue;
@@ -234,6 +241,7 @@ export function stepCab(n, t, peers = []) {
   if (n.law?.jail || n.dead) return void ((n.dead ? n.dead.t > 160 : n.law.jail.t > 60) && endCab(n, peers, true));
   if (n.b !== CAB || n.racing) return void endCab(n, peers, true);
   if (T.next && --T.next[1] <= 0) (speak(n, T.next[0]), (T.next = null));
+  if (n.cd?.st === 1) return; // arkadaşını taşıyor
   if (T.st === 0) T.t > 80 && T.t % 20 === 0 && n.ride && !wanted(n) && t != null && call(n, t, peers);
   else if (T.st < 3) meet(n, t, peers);
   else if (T.st === 3) carryFare(n);
