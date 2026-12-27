@@ -3412,16 +3412,16 @@ var HANDLING = [
   { wheelbase: 1.4, steer: 0.54, grip: 16.5, tight: 2.8, wheelie: 1.2, ratios: [8, 14, 21, 28, 35, 41.5], idle: 1700, red: 10500, wave: 3 },
   { wheelbase: 1.4, steer: 0.48, grip: 18.5, tight: 2.65, wheelie: 1, ratios: [10, 16, 22.5, 29, 35.5, 41.5], idle: 1300, red: 10500, wave: 4 },
   { wheelbase: 1.62, steer: 0.46, grip: 13, tight: 2.15, wheelie: 0, ratios: [11, 19, 27, 34.5, 42], idle: 800, red: 5600, wave: 5 },
-  { wheelbase: 1.38, steer: 0.45, grip: 20.5, tight: 2.55, wheelie: 0.9, ratios: [13, 19.5, 25.5, 31, 36.5, 41.5], idle: 1500, red: 13500, wave: 4 },
-  { wheelbase: 2.48, steer: 0.54, grip: 12.5, tight: 2, wheelie: 0, ratios: [13, 21, 30, 39, 50], idle: 1100, red: 8800, wave: 2 },
-  { wheelbase: 1.38, steer: 0.45, grip: 22, tight: 2.55, wheelie: 1.1, ratios: [15, 21.5, 27.5, 32.5, 37, 41.5], idle: 1600, red: 14500, wave: 4 },
-  { wheelbase: 1.4, steer: 0.45, grip: 22.5, tight: 2.5, wheelie: 1.05, ratios: [15.5, 22, 28, 33, 37.5, 41.5], idle: 1400, red: 13800, wave: 4 },
+  { wheelbase: 1.38, steer: 0.45, grip: 20.5, tight: 2.55, wheelie: 0.9, ratios: [16.5, 25.5, 35, 44.5, 54.5, 64.5], idle: 1500, red: 13500, wave: 4 },
+  { wheelbase: 2.48, steer: 0.54, grip: 12.5, tight: 2, wheelie: 0, ratios: [15, 25.5, 38.5, 52, 69], idle: 1100, red: 8800, wave: 2 },
+  { wheelbase: 1.38, steer: 0.45, grip: 22, tight: 2.55, wheelie: 1.1, ratios: [19, 29, 39, 48.5, 57.5, 67.5], idle: 1600, red: 14500, wave: 4 },
+  { wheelbase: 1.4, steer: 0.45, grip: 22.5, tight: 2.5, wheelie: 1.05, ratios: [20, 30, 40.5, 50, 59.5, 69], idle: 1400, red: 13800, wave: 4 },
   { wheelbase: 1.4, steer: 0.48, grip: 20, tight: 2.6, wheelie: 1.15, ratios: [12, 18.5, 25, 31, 36.5, 41.5], idle: 1300, red: 11500, wave: 4 },
   { wheelbase: 2.48, steer: 0.54, grip: 9, tight: 1.9, wheelie: 0, ratios: [9, 15, 22, 28, 35], idle: 900, red: 6400, wave: 2 },
-  { wheelbase: 1.4, steer: 0.47, grip: 23, tight: 2.6, wheelie: 1.3, ratios: [17, 26, 35, 43, 50, 57], idle: 1500, red: 12500, wave: 4 },
-  { wheelbase: 1.4, steer: 0.45, grip: 24.5, tight: 2.5, wheelie: 1.1, ratios: [18, 28, 37, 45.5, 53, 60.5], idle: 1600, red: 14500, wave: 4 },
-  { wheelbase: 1.41, steer: 0.44, grip: 27, tight: 2.45, wheelie: 1.15, ratios: [19, 30, 40, 49, 57, 64], idle: 1900, red: 17000, wave: 4 },
-  { wheelbase: 2.82, steer: 0.54, grip: 13, tight: 1.95, wheelie: 0, ratios: [11, 18, 26, 34.5, 43, 52, 60.5, 69], idle: 800, red: 7300, wave: 2 },
+  { wheelbase: 1.4, steer: 0.47, grip: 23, tight: 2.6, wheelie: 1.3, ratios: [18.5, 29, 40, 50, 59.5, 69], idle: 1500, red: 12500, wave: 4 },
+  { wheelbase: 1.4, steer: 0.45, grip: 24.5, tight: 2.5, wheelie: 1.1, ratios: [19.5, 30.5, 41, 51.5, 60.5, 70.5], idle: 1600, red: 14500, wave: 4 },
+  { wheelbase: 1.41, steer: 0.44, grip: 27, tight: 2.45, wheelie: 1.15, ratios: [20, 32, 43.5, 53.5, 63, 72], idle: 1900, red: 17000, wave: 4 },
+  { wheelbase: 2.82, steer: 0.54, grip: 13, tight: 1.95, wheelie: 0, ratios: [11, 18.5, 26.5, 35.5, 44.5, 54, 63, 72], idle: 800, red: 7300, wave: 2 },
 ];
 /** Modifiyenin sayıları: son hız çarpanı, çekiş, fren, yol tutuş. Eski kayıttaki performans kiti 1. kademe motor sayılır. */
 var tuned = (n) => tuneOf(n.b === CAB ? null : n.fleet?.[n.b], VEHICLES[n.b], n.nos > 0);
@@ -3533,19 +3533,19 @@ var RING_R = 1.64,
     { name: "Dağcı 250", max: 140 / 3.6, power: 8.5, brake: 10.5, price: 1800, color: "#f0ac27", note: "Arazi motoru, ön kaldırmada en iyisi" },
     { name: "Şimşek 400", max: 140 / 3.6, power: 9.5, brake: 11.5, price: 2800, color: "#188492", note: "Hızlı ve dengeli" },
     { name: "Kartal 700", max: 140 / 3.6, power: 8.2, brake: 9, price: 3400, color: "#343542", note: "Ağır, geniş döner, sesi gür" },
-    { name: "Rüzgâr 600", max: 140 / 3.6, power: 11, brake: 13, price: 4800, color: "#b32028", note: "Yarış motoru, çok çevik" },
-    { name: "Ejder GT", max: 46, power: 9.5, brake: 14, price: 6500, color: "#c8202a", note: "Yarış arabası, yere yapışır" },
-    { name: "Yıldırım 1000", max: 140 / 3.6, power: 12.5, brake: 14.5, price: 7e3, color: "#1d4fc4", note: "Pist motoru, çift egzozlu" },
-    { name: "Karayel 1100", max: 140 / 3.6, power: 13, brake: 15, price: 8200, color: "#5c6d8d", note: "Geniş arka lastik, sivri kuyruk; 140’a en çabuk çıkan" },
+    { name: "Rüzgâr 600", max: 225 / 3.6, power: 11, brake: 13, price: 4800, color: "#b32028", note: "Yarış motoru, çok çevik" },
+    { name: "Ejder GT", max: 240 / 3.6, power: 9.5, brake: 14, price: 6500, color: "#c8202a", note: "Yarış arabası, yere yapışır" },
+    { name: "Yıldırım 1000", max: 235 / 3.6, power: 12.5, brake: 14.5, price: 7e3, color: "#1d4fc4", note: "Pist motoru, çift egzozlu" },
+    { name: "Karayel 1100", max: 240 / 3.6, power: 13, brake: 15, price: 8200, color: "#5c6d8d", note: "Geniş arka lastik, sivri kuyruk, sert çıkış" },
     // satılmaz: hikâyenin sonunda Kübra verir
     { name: "Kızıl 07", max: 140 / 3.6, power: 11.5, brake: 13, price: 0, color: "#c21f2b", note: "Kübra’nın motoruydu, parayla alınmaz" },
     // satılmaz: vardiyada duraktan alınır (cab.js)
     { name: "Taksi", max: 34, power: 6, brake: 9.5, price: 0, color: "#f5b81c" },
     // yarış motorları: otobanda 200’ü geçerler
-    { name: "Akrep 900", max: 200 / 3.6, power: 14, brake: 15.5, price: 11e3, color: "#2a2c31", note: "Çıplak sokak canavarı, ön kaldırmayı sever" },
-    { name: "Bora RR", max: 212 / 3.6, power: 15.5, brake: 16.5, price: 14500, color: "#1f8f4a", note: "Kanatlı pist motoru, sele altı çift egzoz" },
-    { name: "Fırtına GP", max: 225 / 3.6, power: 17, brake: 18, price: 19e3, color: "#c8202a", note: "En hızlı motor: dört kanat, kaygan yarış lastiği" },
-    { name: "Zifir V6", max: 240 / 3.6, power: 14.5, brake: 17, price: 28e3, color: "#0b0c0f", note: "510 beygir spor SUV: neonlu, dört egzozlu, mahallenin en pahalısı" },
+    { name: "Akrep 900", max: 240 / 3.6, power: 14, brake: 15.5, price: 11e3, color: "#2a2c31", note: "Çıplak sokak canavarı, ön kaldırmayı sever" },
+    { name: "Bora RR", max: 245 / 3.6, power: 15.5, brake: 16.5, price: 14500, color: "#1f8f4a", note: "Kanatlı pist motoru, sele altı çift egzoz" },
+    { name: "Fırtına GP", max: 250 / 3.6, power: 17, brake: 18, price: 19e3, color: "#c8202a", note: "En hızlı motor: dört kanat, kaygan yarış lastiği" },
+    { name: "Zifir V6", max: 250 / 3.6, power: 14.5, brake: 17, price: 28e3, color: "#0b0c0f", note: "510 beygir spor SUV: neonlu, dört egzozlu, mahallenin en pahalısı" },
   ],
   COATS = ["#196260", "#d38924", "#bc3837", "#414b83", "#e4dfce", "#1a1b21", ...NEW_COATS],
   clamp = (n, t, e) => Math.min(e, Math.max(t, n)),
@@ -6710,13 +6710,13 @@ function makeRenderer(n, t) {
         gather(g);
       }
       _ === 3 && K > 0 && !k && tune(K);
-      // Mahalleli menüdeyken ve oyuncu dururken kurulur: koşarken yeni insan kurmak görüntüyü takar
-      if (!cold.length && (k || stood > 1) && ++brew % (k ? 2 : 8) === 0) gather(street.stock(k ? st : L) || warmer);
       let st = k
         ? { x: 3.45, z: 2, a: 0, v: F?.pace || 0, ride: !1, coat: L.coat, style: L.style, wear: L.wear, preview: !!F, ...F }
         : F
           ? { ...L, a: 0, v: F.pace || 0, ride: !1, preview: !0, ...F } // butikte deneme kabini
           : L;
+      // Mahalleli menüdeyken ve oyuncu dururken kurulur: koşarken yeni insan kurmak görüntüyü takar
+      if (!cold.length && (k || stood > 1) && ++brew % (k ? 2 : 8) === 0) gather(street.stock(k ? st : L) || warmer);
       stepWeather(gt, K, st);
       robs = k ? [] : [L, ...D].flatMap((q) => q.rob || []);
       (s(st, performance.now() / 1e3, k), m("self", st, K, k));
@@ -7155,13 +7155,26 @@ function resetInput() {
   steer = 0;
   controls?.reset();
 }
-var preview = null;
+var preview = null,
+  /** Yalnızca telefon başka uygulamaya geçince: dönünce açılan menü kapanana kadar oyun bekler. */
+  frozen = !1,
+  /** Pencere açıkken araç kendi gider: { v: korunacak hız } */
+  cruise = null;
+/** Pencere açıkken sürüş: dümdüz, aynı hızla gider; fren yapmaz, çarparsa hız sıfırlanır ve araç durur. */
+function autoDrive() {
+  if (me.v < 0.5) cruise.v = 0;
+  return [0, me.v < cruise.v - 0.3 ? 1 : 0, 0];
+}
 function closeSheet() {
+  frozen = !1;
+  cruise = null;
   (preview && ((preview = null), ui("modal").classList.remove("fitting"), (ui("menu").style.visibility = "")),
     (ui("modal").hidden = !0),
     resetInput());
 }
 function openSheet(n) {
+  frozen = !1;
+  if (ui("modal").hidden) cruise = !inMenu && me?.ride && me.v > 1.5 ? { v: me.v } : null;
   (resetInput(), (ui("modal").hidden = !1));
   let t = ui("sheet");
   t.replaceChildren();
@@ -7769,7 +7782,7 @@ function syncRoom(n, t) {
     if (h && (h.peer < mine || delays.gap)) adoptTraffic(h.presence.d, first || delays.gap);
     else if (!h) delays.gap = !1;
   }
-  if (!ui("modal").hidden || range)
+  if (frozen || range)
     stepTraffic(me, ((Date.now() + clockSkew) % 864e5) / 1e3, peers);
   n - lastSendAt > 85 && ((lastSendAt = n), sendState(!1));
 }
@@ -8298,6 +8311,13 @@ function mapSheet() {
     (g.save(), g.translate(me.x, zm(me.z)), g.rotate(me.a), (g.fillStyle = "white"), (g.strokeStyle = "#12191c"), (g.lineWidth = 2), g.beginPath(), g.moveTo(0, -10), g.lineTo(7, 8), g.lineTo(0, 4), g.lineTo(-7, 8), g.closePath(), g.fill(), g.stroke(), g.restore());
   }
   draw();
+  // oyun arkada sürerken haritadaki yerin de ilerler
+  let was = "",
+    live = setInterval(() => {
+      if (!c.isConnected || ui("modal").hidden) return clearInterval(live);
+      let at = [me, ...peers].map((q) => Math.round(q.x) + "," + Math.round(q.z) + "," + q.a.toFixed(1)).join();
+      if (at !== was) ((was = at), draw());
+    }, 400);
   c.onclick = (e) => {
     let r = c.getBoundingClientRect(),
       x = ((e.clientX - r.left) / r.width) * W - ox,
@@ -9110,7 +9130,7 @@ document.onvisibilitychange = () => {
   (resetInput(),
     persist(),
     document.hidden
-      ? (audio?.suspend(), !inMenu && !range && !room && !stage.on && ui("modal").hidden && pauseSheet())
+      ? (audio?.suspend(), !inMenu && !range && !room && !stage.on && ui("modal").hidden && (pauseSheet(), (frozen = !0)))
       : prefs.sound && audio?.resume());
 };
 window.onresize = () => {
@@ -9256,7 +9276,7 @@ function streetEvents() {
     }
     if (e.k === "say") {
       // hikâye konuşması sürerken sokağın öbür sesleri araya girmez
-      prefs.sound && !prefs.mute && (!stage.on || ownVoice(e.line) || e.key === stage.chatting?.key) && (e.near || ui("modal").hidden) && sound?.voices.say(e);
+      prefs.sound && !prefs.mute && (!stage.on || ownVoice(e.line) || e.key === stage.chatting?.key) && (e.near || !frozen) && sound?.voices.say(e);
       continue;
     }
     prefs.sound && sound?.play(e);
@@ -9467,8 +9487,7 @@ var voicesAt = 0;
 function soundscape(dt) {
   if (!sound) return;
   if (inMenu || range || !prefs.sound || document.hidden) return sound.silence();
-  // Pencere açılınca sokak susar ama karşındaki dükkân sahibi sözünü bitirir.
-  if (!ui("modal").hidden) return sound.silence(true);
+  if (frozen) return sound.silence(true);
   const room = roomAt(me.x, me.z);
   let near = (list) => list.reduce((b, c) => (c.d = Math.hypot(c.x - me.x, c.z - me.z)) < (b?.d ?? 60) ? c : b, null),
     cars = CARS.map((c, i) => {
@@ -9698,7 +9717,7 @@ function helpSheet() {
     "Trafik · Arabalar ışığa ve yayaya uyar. Önünü kesersen korna çalar. Hızla çarptığın kişi ölebilir. Direk ve ağaçların içinden geçersin.",
     "Yarış · Telefon → Yarış. Her parkurda üç madalya; en iyi turun hayalet olarak yanında gider.",
     "Oturmak · Sandalye, bank ve taburelerin yanında “Otur”a bas; can yavaşça dolar. Yürüyünce ya da “Kalk”a basınca kalkarsın.",
-    "Yarış motorları · Akrep 900 (200 km/sa), Bora RR (212) ve Fırtına GP (225) dükkânda.",
+    "Yarış motorları · Rüzgâr 600 (225 km/sa), Yıldırım (235), Karayel (240), Akrep 900 (240), Bora RR (245) ve Fırtına GP (250) dükkânda. Arabalardan Ejder GT 240, Zifir V6 250 yapar.",
     "Modifiye · Sanayi’den başka yerlerde de modifiyeciler var, haritada görünürler. Motor, fren, lastik, turbo, egzoz, renk, jant, alttan ışık ve nitro takılır. Nitro takılıysa sürerken düğmesi çıkar.",
     "Navigasyon · Hedef kutusuna dokun: yer seç ya da haritadan istediğin noktayı işaretle. Yol çizgisi yalnız sen açınca görünür, sapınca hemen yeni yol çizer, varınca kapanır. Çevrim içinde arkadaşının adına basarsan bulunduğu yere götürür.",
     "Yeni yerler · Hastanede iyileş, benzinlikte aracını yıkat, pazardan meyve al, lunaparkta dönme dolaba bin, düğünde halaya katıl, okul bahçesinde top oyna, sahile in. Haritaya dokununca hepsini görürsün.",
@@ -9829,7 +9848,7 @@ function frame(n) {
   let t = Math.min(0.18, (n - lastFrame) / 1e3);
   if (!inMenu && !room) {
     let e = (n - lastFrame) / 1e3;
-    holdTraffic(range || !ui("modal").hidden ? e : e - t);
+    holdTraffic(range || frozen ? e : e - t);
   }
   keys.size && !me.ride && !me.seat && !inMenu && (camYaw += t * 2.2 * (keys.has("KeyR") - keys.has("KeyQ")));
   for (let p of peers) agePeer(p, t);
@@ -9845,13 +9864,13 @@ function frame(n) {
   inMenu || facePrayer(t);
   if (aloft?.tale && stage.on && clockNow() > aloft.end) aloft.end += WHEEL_AT.turn; // konuşma bitmeden inilmez
   if (aloft && (clockNow() > aloft.end || clockNow() < aloft.end - 200 || me.ride || me.f?.hit || wanted(me) || helpless(me))) stepDown("Tur bitti");
-  if (!inMenu && ui("modal").hidden && !range) kickAbout(t);
+  if (!inMenu && !frozen && !range) kickAbout(t);
   if (((lastFrame = n), syncRoom(n, t), range)) {
     range(t);
     return;
   }
   // Yumruk oturunca görüntü bir an donar.
-  if (!inMenu && ui("modal").hidden && (!room || joined) && n >= freezeUntil)
+  if (!inMenu && !frozen && (!room || joined) && n >= freezeUntil)
     for (
       settleLook(t), acc += t;
       acc >= STEP;
@@ -9862,15 +9881,15 @@ function frame(n) {
         let r = isCar(me.b) ? 0 : Math.max(0, 1 - Math.abs(me.v) / 17.5),
           lift = HANDLING[me.b].wheelie && c.lift && !c.brake ? 1 : 0;
         steer += (c.x - steer) * (c.x ? 0.115 + 0.105 * r : 0.24 + 0.07 * r) * prefs.sensitivity;
-        i = race?.count || rivalHolds(me) ? [0, 0, 0] : [Math.round(steer * 100) / 100, Math.round((lift || c.gas - c.brake) * 100) / 100, lift];
+        i = race?.count || rivalHolds(me) ? [0, 0, 0] : cruise && !ui("modal").hidden ? autoDrive() : [Math.round(steer * 100) / 100, Math.round((lift || c.gas - c.brake) * 100) / 100, lift];
       } else i = aloft || stage.on || me.seat ? [0, 0, 0, 0] : walkInput(c.x, c.y, c.run, camYaw);
       // Kübra yanında sürerken çarpışılmaz; öbürlerine çarpılır
       let foes = tellable(me, room) ? taleRiders().filter((f) => !f.pal) : [];
       (step(me, i, foes.length ? [...peers, ...foes] : peers, ((Date.now() + clockSkew) % 864e5) / 1e3), raceTick(), (acc -= STEP));
       tellable(me, room) && stepTale(me, stage.on || !!race || !!aloft || !!me.rob || !!me.join || !!me.taksi || !!me.savas);
-      if (!ui("modal").hidden) break;
+      if (frozen || inMenu) break;
     }
-  else if (!inMenu && ui("modal").hidden && (!room || joined)) stepTraffic(me, ((Date.now() + clockSkew) % 864e5) / 1e3, peers);
+  else if (!inMenu && !frozen && (!room || joined)) stepTraffic(me, ((Date.now() + clockSkew) % 864e5) / 1e3, peers);
   if (
     (audio && engineTick(motorOf(), engineState(motorOf()).rpm, !inMenu && prefs.sound && (me.ride || !!me.seat) && !document.hidden),
     !inMenu && n - lastHud > 90)
@@ -9884,7 +9903,7 @@ function frame(n) {
   darkTick();
   raceHud();
   soundscape(t);
-  if (!ui("modal").hidden && !preview?.pace && n - lastDraw < 420) return;
+  if (frozen && n - lastDraw < 420) return;
   lastDraw = n;
   let others = !inMenu && tellable(me, room) ? taleRiders() : [];
   let e = view.show(

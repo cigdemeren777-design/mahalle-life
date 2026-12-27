@@ -673,7 +673,7 @@ export function makeSites(scene, kit) {
       for (const e of [-1, 1]) (add(tube(0.07, h, e * (w - 0.1), h / 2, 0.1 - d, IRON, 8)), add(block(0.08, 0.05, 2 * d - 0.6, e * (w - 0.5), 0.07, 0, 0xf1b91e)));
       (add(block(2 * w + 0.5, 0.16, 2 * d + 0.5, 0, h + 0.08, 0, 0x3a3f45)), add(block(2 * w + 0.5, 0.75, 0.12, 0, h + 0.3, -d - 0.2, hue)));
       board([s.of === 3 ? "MOTOR GALERİSİ" : "MODİFİYE"], h + 0.3, -d - 0.27, PI, 4.6, 0.62);
-      board(s.of === 3 ? ["Yarış motorları", "200 · 212 · 225"] : ["Motor · Turbo · Nitro", "Jant · Neon · Egzoz"], 1.75, d - 0.13, PI, 3.4, 1.1);
+      board(s.of === 3 ? ["Yarış motorları", "240 · 245 · 250"] : ["Motor · Turbo · Nitro", "Jant · Neon · Egzoz"], 1.75, d - 0.13, PI, 3.4, 1.1);
       // lastik kulesi, takım dolabı, bidon
       if (s.of === 2) {
         for (let k = 0; k < 5; k++) add(tint(new TorusGeometry(0.27, 0.1, 6, 16).rotateX(PI / 2).translate(-w + 0.55, 0.12 + k * 0.19, d - 0.6), k % 2 ? 0x1b1c1f : 0x2a2b30));
