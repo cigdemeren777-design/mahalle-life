@@ -68,6 +68,7 @@ import { MISSIONS, barred, cleanMissions, doneCount, missionAim, missionLine, pa
 import { DUELS, answerCab, answerRival, askRival, cabRequest, callAim, callCab, cleanRival, dropCab, packRival, priceTo, quitRival, readRival, rivalAim, rivalCall, rivalHolds, rivalLine, setRival, stepCalls, stepRival } from "./rakip.js";
 import { makeHighway } from "./yeniview.js";
 import { hasRaceBody, raceBody } from "./racebike.js";
+import { MONO, classicBody, classicHub, isClassic } from "./klasik.js";
 import { AXLE, NEON_RED, TRACK, TYRE, brakeShape, drawBadge, polish, suvBody, suvCaliper, suvWheel, tintMat } from "./suv.js";
 import { makeBikeSound } from "./enginesound.js";
 import { findRoute, kerbOf, makeGuide, roadLength } from "./route.js";
@@ -2217,88 +2218,16 @@ function makeBikeBody(o, t, e, kit, front, rear, u) {
       rod(o, dark, [m * 0.05, 0.76, 0.8], [m * 0.17, 0.731, 0.87], 0.012),
       rod(o, dark, [m * 0.05, 0.78, 0.74], [m * 0.05, 0.56, 0.955], 0.013));
   rbox(o, 16051679, 0, 0.545, 0.968, 0.235, 0.145, 0.018);
-  if (t === 3) {
-    // Serçe: ince gövde, bacak siperi, yatık küçük motor
-    engine(0.2, 0.38);
-    rod(o, STEEL, [0, 0.4, -0.06], [0, 0.42, -0.34], 0.075);
-    for (let m = 0; m < 6; m++) rod(o, GREY, [0, 0.402 + m * 0.002, -0.14 - m * 0.034], [0, 0.402 + m * 0.002, -0.152 - m * 0.034], 0.092);
-    (tilt(rbox(o, e, 0, 0.63, -0.17, 0.15, 0.16, 0.62), -0.36), rbox(o, e, 0, 0.65, 0.36, 0.25, 0.2, 0.62), rbox(o, dark, 0, 0.795, 0.34, 0.3, 0.115, 0.86));
-    (rbox(o, 0x8c4a35, 0, 0.86, 0.34, 0.288, 0.018, 0.8), tilt(rbox(o, e, 0, 0.88, -0.47, 0.21, 0.27, 0.11), -0.2), rbox(o, e, 0, 1.07, -0.5, 0.3, 0.11, 0.13));
-    for (let m of [-1, 1]) (tilt(rbox(o, pale, m * 0.175, 0.62, -0.36, 0.13, 0.5, 0.035), -0.22, m * 0.3), rbox(o, pale, m * 0.129, 0.63, 0.36, 0.012, 0.1, 0.42));
-    (rbox(o, 0xc3c8ce, -0.115, 0.33, 0.34, 0.035, 0.1, 0.62), fender(e, -front, -0.95, 0.85, 0.12), fender(e, rear, -0.7, 0.95, 0.13));
-    muffler([0.13, 0.3, 0.02], [0.16, 0.33, 0.8], 0.043);
-    for (let m of [-1, 1]) rod(o, STEEL, [m * 0.12, 0.85, 0.62], [m * 0.13, 0.86, 0.95], 0.011);
-    for (let m = 0; m < 4; m++) rod(o, STEEL, [-0.125, 0.858, 0.72 + m * 0.07], [0.125, 0.858, 0.72 + m * 0.07], 0.008);
-    lamp(0.088);
-  } else if (t === 4) {
-    // Dağcı: yüksek çamurluk, ince uzun sele, dişli lastik
-    (engine(0.21), fins(0, 0.17));
-    tilt(rbox(o, dark, 0, 0.815, 0.27, 0.2, 0.09, 1.02), -0.03);
-    tank([[-0.2, 0.02, 0.03], [-0.14, 0.1, 0.09], [0, 0.125, 0.115], [0.14, 0.1, 0.09], [0.22, 0.03, 0.04]], 0.8, -0.27);
-    for (let m of [-1, 1])
-      (tilt(ball(o, e, m * 0.135, 0.7, -0.32, 0.035, 0.155, 0.19), 0.35),
-        box(o, pale, m * 0.17, 0.71, -0.3, 0.006, 0.09, 0.15),
-        rbox(o, pale, m * 0.105, 0.7, 0.42, 0.025, 0.17, 0.4),
-        rod(o, 0xb32028, [m * 0.09, 0.36, 0.12], [m * 0.1, 0.78, -0.02], 0.022),
-        rod(o, 0xb32028, [m * 0.08, 0.34, -0.2], [m * 0.09, 0.9, -0.44], 0.022),
-        rod(o, dark, [m * 0.091, 0.52, -0.66], [m * 0.091, 0.72, -0.58], 0.042),
-        tilt(ball(o, pale, m * 0.36, 1.125, -0.6, 0.085, 0.05, 0.025), 0, m * 0.2));
-    (tilt(rbox(o, e, 0, 0.82, -0.83, 0.15, 0.022, 0.62), 0.09), tilt(rbox(o, e, 0, 0.875, 0.86, 0.16, 0.025, 0.46), -0.22));
-    (tilt(rbox(o, pale, 0, 1.0, -0.63, 0.25, 0.25, 0.04), -0.2), rod(o, GREY, [0, 0.95, -0.62], [0, 0.95, -0.7], 0.07), rod(o, 16772546, [0, 0.95, -0.7], [0, 0.95, -0.708], 0.062));
-    rod(o, STEEL, [0.09, 0.62, -0.32], [0.16, 0.5, -0.1], 0.024);
-    rod(o, STEEL, [0.16, 0.5, -0.1], [0.165, 0.66, 0.3], 0.024);
-    muffler([0.165, 0.66, 0.28], [0.17, 0.79, 0.86], 0.055);
-  } else if (t === 5 || t === 11) {
-    // Şimşek: çıplak spor, dört silindir, kalın lastik
-    engine(0.34);
-    fins(0, 0.32);
-    for (let m = -1.5; m <= 1.5; m++) (rod(o, 0xb9a88c, [m * 0.075, 0.68, -0.32], [m * 0.07, 0.4, -0.4], 0.019), rod(o, 0xb9a88c, [m * 0.07, 0.4, -0.4], [m * 0.045, 0.27, -0.16], 0.019));
-    tank([[-0.29, 0.02, 0.03], [-0.24, 0.13, 0.1], [-0.12, 0.205, 0.165], [0.02, 0.215, 0.17], [0.13, 0.17, 0.14], [0.22, 0.11, 0.1], [0.27, 0.02, 0.03]], 0.82, -0.26);
-    (rbox(o, black, 0, 0.8, 0.2, 0.3, 0.1, 0.46), tilt(rbox(o, black, 0, 0.875, 0.55, 0.22, 0.07, 0.32), -0.12), tilt(rbox(o, e, 0, 0.82, 0.62, 0.21, 0.1, 0.5), -0.2), box(o, 0xe0281e, 0, 0.87, 0.875, 0.17, 0.035, 0.03));
-    (rbox(o, black, 0, 0.55, -0.42, 0.3, 0.24, 0.04), rbox(o, dark, 0, 0.945, -0.6, 0.27, 0.21, 0.17), tilt(rbox(o, e, 0, 1.06, -0.6, 0.23, 0.05, 0.2), 0.25));
-    for (let m of [-1, 1])
-      (rbox(o, 16772546, m * 0.065, 0.95, -0.69, 0.1, 0.095, 0.015),
-        rod(o, 0xc4282c, [m * 0.14, 0.44, 0.24], [m * 0.13, 0.74, -0.02], 0.028),
-        rod(o, 0xc4282c, [m * 0.13, 0.74, -0.02], [m * 0.09, 0.88, -0.42], 0.028),
-        rod(o, 0xc4282c, [m * 0.13, 0.72, 0.0], [m * 0.09, 0.82, 0.62], 0.02),
-        rbox(o, e, m * 0.17, 0.63, -0.36, 0.03, 0.17, 0.2));
-    (fender(dark, -front, -0.7, 0.55, 0.13), fender(dark, rear, -0.25, 0.6, 0.15));
-    muffler([0.1, 0.25, -0.1], [0.19, 0.4, 0.52], 0.062);
-  } else if (t === 6) {
-    // Kartal: uzun çatal, damla depo, V motor, çanta
-    engine(0.26, 0.4);
-    for (let [a, z] of [[-0.42, -0.1], [0.42, 0.12]])
-      for (let m = 0; m < 8; m++) {
-        let q = 0.1 + m * 0.03;
-        tilt(box(o, m % 2 ? GREY : STEEL, 0, 0.45 + Math.cos(a) * q, z * 0.4 + Math.sin(a) * q, 0.17, 0.013, 0.17), a);
-      }
-    (rod(o, STEEL, [0.08, 0.6, 0.01], [0.2, 0.6, 0.01], 0.078), rod(o, 0xe3b23c, [0.2, 0.6, 0.01], [0.206, 0.6, 0.01], 0.05));
-    tank([[-0.33, 0.02, 0.03], [-0.28, 0.13, 0.1], [-0.15, 0.2, 0.15], [0, 0.215, 0.155], [0.14, 0.17, 0.125], [0.26, 0.09, 0.075], [0.34, 0.02, 0.02]], 0.83, -0.24, e, 0.17);
-    (rod(o, STEEL, [0, 0.965, -0.27], [0, 0.985, -0.27], 0.06), rbox(o, 0x4a2b1b, 0, 0.8, 0.22, 0.36, 0.1, 0.44), tilt(rbox(o, 0x4a2b1b, 0, 0.86, 0.58, 0.25, 0.08, 0.32), 0.05));
-    for (let m of [-1, 1])
-      (rod(o, STEEL, [m * 0.13, 0.7, 0.72], [m * 0.13, 1.17, 0.86], 0.012),
-        rbox(o, 0x3d2417, m * 0.225, 0.62, 0.74, 0.13, 0.27, 0.42),
-        rbox(o, 0x54331f, m * 0.23, 0.745, 0.74, 0.145, 0.05, 0.44),
-        rod(o, 0xe3b23c, [m * 0.296, 0.68, 0.62], [m * 0.302, 0.68, 0.62], 0.02),
-        rod(o, 0xe3b23c, [m * 0.296, 0.68, 0.86], [m * 0.302, 0.68, 0.86], 0.02),
-        rod(o, STEEL, [m * 0.09, 0.32, 0.26], [m * 0.09, 0.3, -0.34], 0.022),
-        rod(o, STEEL, [m * 0.09, 0.3, -0.34], [m * 0.06, 0.86, -0.46], 0.022),
-        rod(o, 16772546, [m * 0.2, 0.87, -0.6], [m * 0.2, 0.87, -0.65], 0.048));
-    (rod(o, STEEL, [-0.13, 1.17, 0.86], [0.13, 1.17, 0.86], 0.012), rbox(o, 0x4a2b1b, 0, 1.06, 0.82, 0.22, 0.17, 0.04));
-    (fender(e, -front, -0.7, 0.75, 0.15), fender(e, rear, -0.85, 1.15, 0.2), box(o, 0xe0281e, 0, 0.62, 1.02, 0.15, 0.06, 0.05));
-    muffler([0.17, 0.34, -0.12], [0.175, 0.31, 1.0], 0.043);
-    muffler([0.17, 0.44, 0.02], [0.18, 0.42, 1.04], 0.043);
-    lamp(0.135);
-  } else raceBody({ o, t, e, front, rear, dark, black, tilt, engine, muffler, part, rod, rbox, puff, decal, wheel: u });
+  raceBody({ o, t, e, front, rear, dark, black, tilt, engine, muffler, part, rod, rbox, puff, decal, wheel: u });
 }
 /** Yandan görünüşü verilen dolgun parça: list [z, y] noktaları, w en geniş yerindeki yarı eni, thin önde ve arkada ne kadar daraldığı. */
-function puff(list, w, thin = [1, 1], power = 3) {
+function puff(list, w, thin = [1, 1], power = 3, [cut, R] = [4, 7]) {
   let n = list.length,
     edge = [],
     at = (i) => list[(i + n) % n];
   for (let i = 0; i < n; i++)
-    for (let k = 0; k < 4; k++) {
-      let t = k / 4,
+    for (let k = 0; k < cut; k++) {
+      let t = k / cut,
         [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)],
         f = (q) => b[q] + 0.4 * (c[q] - a[q]) * t + (3 * (c[q] - b[q]) - 0.8 * (c[q] - a[q]) - 0.4 * (d[q] - b[q])) * t * t + (2 * (b[q] - c[q]) + 0.4 * (c[q] - a[q]) + 0.4 * (d[q] - b[q])) * t * t * t;
       edge.push(k ? [f(0), f(1)] : b);
@@ -2309,7 +2238,6 @@ function puff(list, w, thin = [1, 1], power = 3) {
     cz = list.reduce((s, p) => s + p[0], 0) / n,
     cy = list.reduce((s, p) => s + p[1], 0) / n,
     m = edge.length,
-    R = 7,
     pos = [],
     idx = [];
   for (let side of [1, -1])
@@ -2448,7 +2376,8 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
           h || c ? 0.021 : hasRaceBody(t) ? 0.02 : cast ? 0.017 : 0.0038,
         );
       }
-      if ((x === 1 && !c && !h && addModel(d, "rear"), i && !c))
+      if (!c && isClassic(t)) classicHub(d, t, x, kit);
+      if ((x === 1 && !c && t > 3 && addModel(d, "rear"), i && !c))
         for (let y of [-1, 1])
           part(d, new TorusGeometry(u - (h ? 0.062 : 0.071), 0.006, 5, 32), 16756277, y * 0.019, 0, 0).rotation.y =
             PI / 2;
@@ -2470,7 +2399,7 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
             rod(m, STEEL, [M, 0.214, 0.214 * y], [M, 0.23, 0.23 * y], 0.041));
         } else {
           rod(m, GREY, [M, 0, 0], [M, 0.412 - u, -f], 0.032);
-          if (hasRaceBody(t)) continue; // tek amortisörü gövdenin içinde
+          if (hasRaceBody(t) || MONO[t]) continue; // tek amortisörü gövdenin içinde
           (rod(m, STEEL, [M, 0, 0], [M, 0.704 - u, 0.51 - f], 0.021));
           let y = [];
           for (let _ = 0; _ <= 84; _++) {
@@ -2492,97 +2421,8 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
         ball(o, DARK, x * 0.343, 1.297, -0.558, 0.081, 0.056, 0.029));
       for (let m of hasRaceBody(t) ? [] : [-0.6, 0.87]) ball(o, 15365144, x * 0.185, m < 0 ? 0.889 : 0.731, m, 0.044, 0.042, 0.048);
     }
-    if (look5) makeBikeBody(o, t, e, i, front, f, u);
-    else {
-    (rbox(o, BLUE4, 0, 0.79, 0.367, 0.338, 0.133, 0.925),
-      rbox(o, e, 0, 0.635, 0.208, 0.306, 0.198, 0.412),
-      rbox(o, GREY, 0, 0.695, 0.58, 0.269, 0.053, 0.449),
-      rod(o, STEEL, [0, 0.956, -0.657], [0, 0.956, -0.7], 0.137),
-      part(o, new TorusGeometry(0.112, 0.008, 6, 28), STEEL, 0, 0.956, -0.709));
-    for (let x of [-1, 1]) {
-      (rod(o, DARK, [x * 0.099, 0.899, -0.445], [x * 0.1, 1.045, -0.395], 0.054),
-        rod(o, STEEL, [x * 0.094, 1.045, -0.395], [x * 0.094, 1.056, -0.391], 0.055),
-        rod(o, STEEL, [x * 0.16, 0.752, 0.051], [x * 0.16, 0.752, 0.773], 0.008),
-        rod(o, DARK, [x * 0.072, 0.349, -0.018], [x * 0.11, 0.712, 0.338], 0.024));
-      for (let m = 0; m < 6; m++)
-        rod(o, STEEL, [x * 0.115, 0.53 + 0.027 * m, -0.345], [x * 0.115, 0.53 + 0.027 * m, -0.119], 0.01);
-    }
-    if (
-      (rbox(o, DARK, 0, 0.59, 0.833, 0.24, 0.15, 0.246),
-      box(o, 16724003, 0, 0.714, 0.874, 0.178, 0.098, 0.105),
-      box(o, 16051679, 0, 0.542, 0.965, 0.202, 0.118, 0.022),
-      i)
-    ) {
-      rod(o, 2500139, [0.184, 0.339, 0.26], [0.2, 0.414, 0.92], 0.078);
-      for (let x of [0.34, 0.82])
-        rod(o, 14790493, [0.187, 0.348 + (x - 0.34) * 0.114, x], [0.19, 0.351 + (x - 0.34) * 0.114, x + 0.027], 0.081);
-    }
-    (rod(o, STEEL, [0.171, 0.31, 0.013], [0.193, 0.406, 0.924], 0.058),
-      rod(o, GREY, [0.178, 0.335, 0.205], [0.184, 0.352, 0.348], 0.063),
-      rod(o, GREY, [0.192, 0.402, 0.867], [0.193, 0.406, 0.923], 0.064),
-      h && rod(o, GREY, [-0.088, 0.339, -0.021], [-0.088, 0.335, 0.673], 0.04),
-      rod(o, DARK, [-0.186, 0.304, 0.036], [-0.16, 0.711, 0.432], 0.022),
-      rod(o, DARK, [0.193, 0.406, 0.91], [0.193, 0.406, 0.934], 0.042),
-      rod(o, GREY, [0, 0.956, -0.482], [0, 0.956, -0.689], 0.126),
-      rod(o, 16772546, [0, 0.956, -0.697], [0, 0.956, -0.711], 0.104));
-    for (let x = -5; x <= 5; x++) {
-      let m = x * 0.139;
-      box(
-        o,
-        h ? e : STEEL,
-        0,
-        u + Math.cos(m) * (u + 0.046),
-        -f + Math.sin(m) * (u + 0.046),
-        0.146,
-        0.031,
-        0.072,
-      ).rotation.x = m;
-    }
-    if (h) {
-      for (let x of [-1, 1]) {
-        ball(o, e, x * 0.173, 0.552, 0.438, 0.097, 0.184, 0.371);
-        for (let m = 0; m < 4; m++) rbox(o, 3683127, x * 0.264, 0.494 + m * 0.028, 0.445, 0.013, 0.012, 0.163);
-        (rod(o, STEEL, [x * 0.211, 0.365, -0.385], [x * 0.211, 0.956, -0.503], 0.012),
-          rod(o, STEEL, [x * 0.172, 0.796, 0.55], [x * 0.19, 0.851, 0.808], 0.016));
-        for (let m = 0; m < 3; m++) box(o, DARK, x * (0.062 + m * 0.042), 0.383, -0.138, 0.024, 0.012, 0.38);
-      }
-      (rod(o, STEEL, [-0.19, 0.851, 0.808], [0.19, 0.851, 0.808], 0.016),
-        rbox(o, e, 0, 1.071, -0.51, 0.483, 0.116, 0.142),
-        rbox(o, e, 0, 0.532, 0.413, 0.463, 0.423, 0.806),
-        (rbox(o, e, 0, 0.646, -0.433, 0.43, 0.691, 0.182).rotation.x = -0.198),
-        box(o, e, 0, 0.325, -0.167, 0.406, 0.105, 0.597));
-    } else {
-      for (let m = 0; m < 5; m++)
-        rod(o, STEEL, [-0.145, 0.855, 0.59 + m * 0.067], [0.145, 0.855, 0.59 + m * 0.067], 0.009);
-      addModel(o, "case");
-      let x = loft(
-        [
-          [-0.291, 0.014, 0.028],
-          [-0.26, 0.114, 0.107],
-          [-0.16, 0.189, 0.163],
-          [-0.036, 0.194, 0.159],
-          [0.075, 0.178, 0.147],
-          [0.19, 0.147, 0.121],
-          [0.267, 0.088, 0.083],
-          [0.28, 0.012, 0.016],
-        ],
-        "tank",
-        24,
-      );
-      ((part(o, x, e, 0, 0.811, -0.273).rotation.x = PI / 2 + 0.108),
-        rod(o, STEEL, [0, 0.955, -0.365], [0, 0.985, -0.365], 0.052));
-      for (let m = 0; m < 9; m++) box(o, 1512986, 0, 0.852, 0.12 + m * 0.079, 0.316, 0.008, 0.013);
-      for (let m of [-1, 1])
-        (rod(o, DARK, [m * 0.095, 0.35, 0.02], [m * 0.239, 0.35, 0.02], 0.025),
-          rod(o, GREY, [m * 0.121, 0.292, 0.91], [m * 0.125, 0.764, 0.51], 0.014),
-          rod(o, STEEL, [m * 0.144, 0.432, -0.26], [m * 0.095, 0.83, -0.508], 0.025));
-      for (let m of [-1, 1])
-        ((box(o, 16764297, m * 0.195, 0.798, -0.26, 0.008, 0.02, 0.336).rotation.x = 0.12),
-          rod(o, STEEL, [m * 0.146, 0.843, 0.44], [m * 0.146, 0.856, 0.9], 0.016));
-      (rod(o, STEEL, [0.136, 0.54, -0.324], [0.176, 0.303, 0.084], 0.031),
-        rod(o, STEEL, [-0.146, 0.856, 0.9], [0.146, 0.856, 0.9], 0.016));
-    }
-    }
+    if (isClassic(t)) classicBody({ o, t, e, kit: i, front, rear: f, u, part, rod, rbox, box, ball, puff, tilt: (m, x, y = 0) => ((m.rotation.x = x), (m.rotation.y = y), m), decal, model: (q) => addModel(o, q) });
+    else makeBikeBody(o, t, e, i, front, f, u);
   }
   if (r && !c) {
     let x = h ? 0.68 : 0.747;
@@ -2593,25 +2433,9 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
     box(o, 16770732, 0, 1.04, x + 0.186, 0.206, 0.095, 0.008);
     for (let m = 0; m < 3; m++) box(o, 12006680, 0, 1.015 + 0.024 * m, x + 0.193, 0.121 - m * 0.022, 0.009, 0.005);
   }
-  if ((bake(o), (o.children[0].material = suv ? suvMat : paintMat), t === 1)) {
-    let x = document.createElement("canvas");
-    ((x.width = 256), (x.height = 96));
-    let m = x.getContext("2d");
-    ((m.fillStyle = "#fff0c6"),
-      (m.textAlign = "center"),
-      (m.font = "italic bold 58px sans-serif"),
-      m.fillText("CG 125", 128, 66));
-    let d = new CanvasTexture(x);
-    d.colorSpace = SRGBColorSpace;
-    for (let M of [-1, 1]) {
-      let y = new Mesh(
-        new PlaneGeometry(0.229, 0.085),
-        new MeshBasicMaterial({ map: d, transparent: !0, depthWrite: !1 }),
-      );
-      (y.position.set(M * 0.155, 0.626, 0.2), (y.rotation.y = M * PI * 0.5), o.add(y));
-    }
-  }
-  look5 && (o.userData.late ? o.userData.late() : bikeName(o, t));
+  bake(o);
+  o.children[0].material = suv ? suvMat : paintMat;
+  c || (o.userData.late ? o.userData.late() : bikeName(o, t));
   t === 8 && racerMarks(o);
   late?.();
   if (r === "taksi") for (let q of [0, PI]) decal(o, "TAKSİ", "#15161a", 0.46, 0.14, 0, 1.49, 0.1 + (q ? -0.103 : 0.103), q);
@@ -2638,7 +2462,7 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
       p.position.set(0, van ? 1.0 : 0.665, van ? 2.738 : 2.117));
   }
   if (suv) ((p.geometry = brakeShape()), p.position.set(0, 0, 0));
-  let g = t === 1 || t === 4 || t === 5 || t === 7 || t > 9 ? makeChain(s) : null,
+  let g = t === 4 || t === 5 || t === 7 || t > 9 ? makeChain(s) : null,
     lamps = headlamps(van ? "van" : suv ? "suv" : c ? "car" : h ? "scooter" : "moto");
   s.add(lamps);
   // Uzaktaki arabada dört teker tek, sade bir parçadır.
@@ -3406,17 +3230,17 @@ function hitCrew(n, t, e, i) {
 // tight: düşük hızda dönüş üst sınırı (rad/sn), wheelie: ön kaldırma gücü (0 kaldıramaz)
 var HANDLING = [
   { wheelbase: 1.2, steer: 0.52, grip: 15, tight: 2.6, wheelie: 0, ratios: [], idle: 1700, red: 8200, wave: 0 },
-  { wheelbase: 1.36, steer: 0.5, grip: 17, tight: 2.65, wheelie: 1, ratios: [8, 15, 23, 32, 41.5], idle: 1400, red: 9e3, wave: 1 },
+  { wheelbase: 1.36, steer: 0.5, grip: 17, tight: 2.65, wheelie: 1, ratios: [9, 17, 25.5, 35.5, 46], idle: 1400, red: 9e3, wave: 1 },
   { wheelbase: 2.48, steer: 0.54, grip: 7.6, tight: 1.8, wheelie: 0, ratios: [9, 15, 22, 28, 35], idle: 900, red: 6400, wave: 2 },
-  { wheelbase: 1.24, steer: 0.54, grip: 17.5, tight: 2.95, wheelie: 0, ratios: [7, 12, 17, 23], idle: 1500, red: 8400, wave: 0 },
-  { wheelbase: 1.4, steer: 0.54, grip: 16.5, tight: 2.8, wheelie: 1.2, ratios: [8, 14, 21, 28, 35, 41.5], idle: 1700, red: 10500, wave: 3 },
-  { wheelbase: 1.4, steer: 0.48, grip: 18.5, tight: 2.65, wheelie: 1, ratios: [10, 16, 22.5, 29, 35.5, 41.5], idle: 1300, red: 10500, wave: 4 },
-  { wheelbase: 1.62, steer: 0.46, grip: 13, tight: 2.15, wheelie: 0, ratios: [11, 19, 27, 34.5, 42], idle: 800, red: 5600, wave: 5 },
+  { wheelbase: 1.24, steer: 0.54, grip: 17.5, tight: 2.95, wheelie: 0, ratios: [9, 15.5, 22, 30], idle: 1500, red: 8400, wave: 0 },
+  { wheelbase: 1.4, steer: 0.54, grip: 16.5, tight: 2.8, wheelie: 1.2, ratios: [9, 16, 24, 32, 40, 47.5], idle: 1700, red: 10500, wave: 3 },
+  { wheelbase: 1.4, steer: 0.48, grip: 18.5, tight: 2.65, wheelie: 1, ratios: [12, 20, 28.5, 37, 45.5, 53.5], idle: 1300, red: 10500, wave: 4 },
+  { wheelbase: 1.62, steer: 0.46, grip: 13, tight: 2.15, wheelie: 0, ratios: [13, 22.5, 32.5, 41.5, 50.5], idle: 800, red: 5600, wave: 5 },
   { wheelbase: 1.38, steer: 0.45, grip: 20.5, tight: 2.55, wheelie: 0.9, ratios: [16.5, 25.5, 35, 44.5, 54.5, 64.5], idle: 1500, red: 13500, wave: 4 },
   { wheelbase: 2.48, steer: 0.54, grip: 12.5, tight: 2, wheelie: 0, ratios: [15, 25.5, 38.5, 52, 69], idle: 1100, red: 8800, wave: 2 },
   { wheelbase: 1.38, steer: 0.45, grip: 22, tight: 2.55, wheelie: 1.1, ratios: [19, 29, 39, 48.5, 57.5, 67.5], idle: 1600, red: 14500, wave: 4 },
   { wheelbase: 1.4, steer: 0.45, grip: 22.5, tight: 2.5, wheelie: 1.05, ratios: [20, 30, 40.5, 50, 59.5, 69], idle: 1400, red: 13800, wave: 4 },
-  { wheelbase: 1.4, steer: 0.48, grip: 20, tight: 2.6, wheelie: 1.15, ratios: [12, 18.5, 25, 31, 36.5, 41.5], idle: 1300, red: 11500, wave: 4 },
+  { wheelbase: 1.4, steer: 0.48, grip: 20, tight: 2.6, wheelie: 1.15, ratios: [15, 23.5, 32, 40, 47.5, 55], idle: 1300, red: 11500, wave: 4 },
   { wheelbase: 2.48, steer: 0.54, grip: 9, tight: 1.9, wheelie: 0, ratios: [9, 15, 22, 28, 35], idle: 900, red: 6400, wave: 2 },
   { wheelbase: 1.4, steer: 0.47, grip: 23, tight: 2.6, wheelie: 1.3, ratios: [18.5, 29, 40, 50, 59.5, 69], idle: 1500, red: 12500, wave: 4 },
   { wheelbase: 1.4, steer: 0.45, grip: 24.5, tight: 2.5, wheelie: 1.1, ratios: [19.5, 30.5, 41, 51.5, 60.5, 70.5], idle: 1600, red: 14500, wave: 4 },
@@ -3431,7 +3255,7 @@ function engineState(n) {
     i = Math.min(t.ratios.length, n.gear || 1),
     r = i
       ? e / (t.ratios[i - 1] * tuned(n).top)
-      : Math.min(0.9, e / 21 + Math.max(0, n.throttle || 0) * 0.42);
+      : Math.min(0.9, e / 27 + Math.max(0, n.throttle || 0) * 0.42);
   return {
     rpm: Math.round(t.idle + (t.red - t.idle) * Math.min(1, r)),
     red: t.red,
@@ -3526,19 +3350,19 @@ var RING_R = 1.64,
   // otobanın öte ucu: otuz teslimattan sonra, on altı paketten biri
   NEW_JOBS = [3, 0, 4].map((k) => FIRST_NEW + k),
   VEHICLES = [
-    { name: "Ada 50", max: 16, power: 4, brake: 8, price: 650, color: "#ffdeb0" },
-    { name: "Yaman CG 125", max: 140 / 3.6, power: 7.5, brake: 10, price: 1e3, color: "#17181c" },
+    { name: "Ada 50", max: 75 / 3.6, power: 4.6, brake: 8, price: 650, color: "#ffdeb0" },
+    { name: "Yaman CG 125", max: 155 / 3.6, power: 8, brake: 10, price: 1e3, color: "#17181c" },
     { name: "Efe 1.6", max: 32, power: 5, brake: 9, price: 2600, color: "#2b9194" },
-    { name: "Serçe 110", max: 21, power: 5, brake: 9, price: 900, color: "#2f6fb0", note: "Ucuz, dar sokakta en kıvrak olanı" },
-    { name: "Dağcı 250", max: 140 / 3.6, power: 8.5, brake: 10.5, price: 1800, color: "#f0ac27", note: "Arazi motoru, ön kaldırmada en iyisi" },
-    { name: "Şimşek 400", max: 140 / 3.6, power: 9.5, brake: 11.5, price: 2800, color: "#188492", note: "Hızlı ve dengeli" },
-    { name: "Kartal 700", max: 140 / 3.6, power: 8.2, brake: 9, price: 3400, color: "#343542", note: "Ağır, geniş döner, sesi gür" },
+    { name: "Serçe 110", max: 100 / 3.6, power: 5.6, brake: 9, price: 900, color: "#2f6fb0", note: "Ucuz, dar sokakta en kıvrak olanı" },
+    { name: "Dağcı 250", max: 160 / 3.6, power: 9, brake: 10.5, price: 1800, color: "#f0ac27", note: "Arazi motoru, ön kaldırmada en iyisi" },
+    { name: "Şimşek 400", max: 180 / 3.6, power: 10.3, brake: 11.5, price: 2800, color: "#188492", note: "Hızlı ve dengeli" },
+    { name: "Kartal 700", max: 170 / 3.6, power: 8.8, brake: 9, price: 3400, color: "#343542", note: "Ağır, geniş döner, sesi gür" },
     { name: "Rüzgâr 600", max: 225 / 3.6, power: 11, brake: 13, price: 4800, color: "#b32028", note: "Yarış motoru, çok çevik" },
     { name: "Ejder GT", max: 240 / 3.6, power: 9.5, brake: 14, price: 6500, color: "#c8202a", note: "Yarış arabası, yere yapışır" },
     { name: "Yıldırım 1000", max: 235 / 3.6, power: 12.5, brake: 14.5, price: 7e3, color: "#1d4fc4", note: "Pist motoru, çift egzozlu" },
     { name: "Karayel 1100", max: 240 / 3.6, power: 13, brake: 15, price: 8200, color: "#5c6d8d", note: "Geniş arka lastik, sivri kuyruk, sert çıkış" },
     // satılmaz: hikâyenin sonunda Kübra verir
-    { name: "Kızıl 07", max: 140 / 3.6, power: 11.5, brake: 13, price: 0, color: "#c21f2b", note: "Kübra’nın motoruydu, parayla alınmaz" },
+    { name: "Kızıl 07", max: 185 / 3.6, power: 12, brake: 13, price: 0, color: "#c21f2b", note: "Kübra’nın motoruydu, parayla alınmaz" },
     // satılmaz: vardiyada duraktan alınır (cab.js)
     { name: "Taksi", max: 34, power: 6, brake: 9.5, price: 0, color: "#f5b81c" },
     // yarış motorları: otobanda 200’ü geçerler
@@ -9717,6 +9541,7 @@ function helpSheet() {
     "Trafik · Arabalar ışığa ve yayaya uyar. Önünü kesersen korna çalar. Hızla çarptığın kişi ölebilir. Direk ve ağaçların içinden geçersin.",
     "Yarış · Telefon → Yarış. Her parkurda üç madalya; en iyi turun hayalet olarak yanında gider.",
     "Oturmak · Sandalye, bank ve taburelerin yanında “Otur”a bas; can yavaşça dolar. Yürüyünce ya da “Kalk”a basınca kalkarsın.",
+    "Sıradan motorlar · Ada 50 75, Serçe 110 100, CG 125 155, Dağcı 160, Kartal 170, Şimşek 180 km/sa yapar. Modifiyecide motor yaptırırsan biraz daha çıkarlar.",
     "Yarış motorları · Rüzgâr 600 (225 km/sa), Yıldırım (235), Karayel (240), Akrep 900 (240), Bora RR (245) ve Fırtına GP (250) dükkânda. Arabalardan Ejder GT 240, Zifir V6 250 yapar.",
     "Modifiye · Sanayi’den başka yerlerde de modifiyeciler var, haritada görünürler. Motor, fren, lastik, turbo, egzoz, renk, jant, alttan ışık ve nitro takılır. Nitro takılıysa sürerken düğmesi çıkar.",
     "Navigasyon · Hedef kutusuna dokun: yer seç ya da haritadan istediğin noktayı işaretle. Yol çizgisi yalnız sen açınca görünür, sapınca hemen yeni yol çizer, varınca kapanır. Çevrim içinde arkadaşının adına basarsan bulunduğu yere götürür.",

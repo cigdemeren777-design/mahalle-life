@@ -22,13 +22,12 @@ const level = (o, k) => Math.max(+o?.[k] || 0, k === "mo" && o?.kit ? 1 : 0);
 export const partOf = level;
 /** Nitro: bu kadar adım yanar, bu kadar adımda dolar */
 export const NITRO = { burn: 180, fill: 60 * 18 };
-const GEARED = 140 / 3.6;
 /** o aracın kaydı, car VEHICLES'taki satırı. top son hız, pull çekiş, stop fren, hold tutunma çarpanı. */
 export function tuneOf(o, car, nitro = false) {
   const mo = level(o, "mo"),
     tu = level(o, "tu"),
-    race = car.max > 50, // yarış motorları zaten sınırda
-    top = race ? [1, 1.01, 1.02, 1.03][mo] : car.max === GEARED ? [1, 1, 1.05, 1.1][mo] : [1, 1.15, 1.2, 1.25][mo],
+    race = car.max > 56, // yarış motorları zaten sınırda
+    top = race ? [1, 1.01, 1.02, 1.03][mo] : car.max > 38 ? [1, 1, 1.05, 1.1][mo] : [1, 1.15, 1.2, 1.25][mo],
     pull = race ? [1, 1.12, 1.2, 1.3][mo] : [1, 1.3, 1.42, 1.55][mo];
   return {
     top: top * (tu ? 1.02 : 1) * (nitro ? 1.1 : 1),
