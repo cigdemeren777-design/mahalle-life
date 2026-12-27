@@ -30,7 +30,7 @@ import { TALK, pickLine, freshLine, lineOf, linesOf, lineText, holdFor, ownVoice
 import { isCar, voiceOf, heroVoice } from "./cast.js";
 import { CAST, CHAPTERS, MESSAGES, voicesIn, wordOf } from "./script.js";
 import { setTale, faceSpeaker, tellable, taleOf, taleAim, taleAct, taleDo, taleEvents, stepTale, sceneDone, standFor, replay, resetTale, catOf, placeOf, openTo, marksOf, taleVoices, trustName, unread, SPOT } from "./story.js";
-import { LAST, TALE_RACE, armOf, armTap, bookThere, canReplay, castAt, chapterDone, guardLooks, raceGap, raceOff, raceOver, raceReady, rivalOf, stepRace07, taleNight, watchOf } from "./story.js";
+import { LAST, TALE_RACE, armOf, armTap, bookThere, canReplay, castAt, chapterDone, chapterNo, guardLooks, raceGap, raceOff, raceOver, raceReady, rivalOf, stepRace07, taleNight, watchOf } from "./story.js";
 import { gunHold, guestIn, kubraLeft, lentColor, offWheel, onWheel, redBike, returnCar, shopKeeper, taleCars, taleFolk, taleHit, taleHold, taleRiders } from "./story.js";
 import { makeStage } from "./scene.js";
 import { makeStreetView, moveProgress } from "./streetview.js";
@@ -2377,7 +2377,7 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
         );
       }
       if (!c && isClassic(t)) classicHub(d, t, x, kit);
-      if ((x === 1 && !c && t > 3 && addModel(d, "rear"), i && !c))
+      if ((x === 1 && !c && (t > 3 || t === 1) && addModel(d, "rear"), i && !c))
         for (let y of [-1, 1])
           part(d, new TorusGeometry(u - (h ? 0.062 : 0.071), 0.006, 5, 32), 16756277, y * 0.019, 0, 0).rotation.y =
             PI / 2;
@@ -2462,7 +2462,7 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
       p.position.set(0, van ? 1.0 : 0.665, van ? 2.738 : 2.117));
   }
   if (suv) ((p.geometry = brakeShape()), p.position.set(0, 0, 0));
-  let g = t === 4 || t === 5 || t === 7 || t > 9 ? makeChain(s) : null,
+  let g = t === 1 || t === 4 || t === 5 || t === 7 || t > 9 ? makeChain(s) : null,
     lamps = headlamps(van ? "van" : suv ? "suv" : c ? "car" : h ? "scooter" : "moto");
   s.add(lamps);
   // Uzaktaki arabada dört teker tek, sade bir parçadır.
@@ -6973,7 +6973,7 @@ function menuTale() {
     e = ui("taleLine");
   if ((e.hidden = !s || prefs.style === KUBRA_STYLE)) return;
   let q = taleOf(s);
-  e.textContent = "Hikâye · " + (q.c >= LAST ? "Kızıl 07 tamamlandı" : q.c + 1 + ". bölüm: " + CHAPTERS[q.c].name);
+  e.textContent = "Hikâye · " + (q.c >= LAST ? "Kızıl 07 tamamlandı" : chapterNo(q, q.c) + ". bölüm: " + CHAPTERS[q.c].name);
 }
 function resetInput() {
   steer = 0;
@@ -8662,7 +8662,7 @@ function taleSheet() {
     if (i === 10 && q.y.teklif < 2) return; // yalnızca Barış'ın arabasını alana açılır
     let done = i !== q.c && (i < q.c || chapterDone(q, i)),
       now = i === q.c && i < LAST;
-    p((done ? "✓ " : now ? "▶ " : "🔒 ") + (i + 1) + ". " + c.name + (done || now ? " · " + c.about : ""));
+    p((done ? "✓ " : now ? "▶ " : "🔒 ") + chapterNo(q, i) + ". " + c.name + (done || now ? " · " + c.about : ""));
   });
   if (q.c >= LAST) p("Hikâye bitti. Bölümleri baştan oynayıp başka cevaplar verebilirsin.");
   let to = taleAim(me);
@@ -8670,7 +8670,7 @@ function taleSheet() {
   CHAPTERS.forEach(
     (c, i) =>
       canReplay(q, i) &&
-      n((i + 1) + ". bölümü baştan oyna", () => {
+      n(chapterNo(q, i) + ". bölümü baştan oyna", () => {
         (closeSheet(), replay(me, i), persist());
       }),
   );
@@ -9255,12 +9255,12 @@ function taleTick(dt) {
       if (beforeRaid !== null && (me.hedef || me.savas)) beforeRaid = -1;
       else me.job || (goal = -1);
       persist();
-    } else if (e.k === "bölüm") stage.chapter(e.c);
+    } else if (e.k === "bölüm") stage.chapter(e.c, chapterNo(taleOf(me), e.c) + ". BÖLÜM");
     else if (e.k === "bitti") {
-      stage.chapter(e.c, e.c + 1 + ". BÖLÜM BİTTİ", e.pay ? "+" + e.pay + " ₺" : "");
+      stage.chapter(e.c, chapterNo(taleOf(me), e.c) + ". BÖLÜM BİTTİ", e.pay ? "+" + e.pay + " ₺" : "");
       sound?.play({ k: "win" });
       let now = session;
-      setTimeout(() => !inMenu && session === now && tellable(me, room) && taleOf(me).c === e.next && (e.next < LAST ? stage.chapter(e.next) : stage.ending("SON", "Kızıl 07", "Kübra artık sana “" + prefs.name + "” diyor")), 5200);
+      setTimeout(() => !inMenu && session === now && tellable(me, room) && taleOf(me).c === e.next && (e.next < LAST ? stage.chapter(e.next, chapterNo(taleOf(me), e.next) + ". BÖLÜM") : stage.ending("SON", "Kızıl 07", "Kübra artık sana “" + prefs.name + "” diyor")), 5200);
       persist();
     } else if (e.k === "söz") {
       if (stage.dancing) {

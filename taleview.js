@@ -159,6 +159,13 @@ export function makeTaleView(scene, kit) {
         name: "SERKAN",
         pose(p, t, talk) {
           const { arms, elbows, thighs, knees, head } = human.userData.rig;
+          if (!p.sit) {
+            // 12. bölümde ayakta: ağırlığı sağlam bacağında
+            arms.forEach((q, k) => q.rotation.set(0.05 + (talk && k ? 0.3 + 0.12 * sin(t * 2.3) : 0), 0, k ? 0.1 : -0.1));
+            elbows.forEach((q, k) => q.rotation.set(talk && k ? 0.8 + 0.1 * sin(t * 1.9) : 0.16, 0, 0));
+            head.rotation.set(0.04 * sin(t * 0.8), 0.08 * sin(t * 0.33), 0);
+            return;
+          }
           thighs[1].rotation.x = 1.34; // uzatılmış bacak
           knees[1].rotation.x = -0.42;
           arms.forEach((q, k) => q.rotation.set(0.5 + (talk && k ? 0.12 * sin(t * 2.3) : 0), 0, k ? 0.06 : -0.06));

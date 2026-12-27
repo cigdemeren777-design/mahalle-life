@@ -2,7 +2,7 @@
 // Çok oyunculuda sözün kendisi değil sırası gönderilir; bu yüzden yeni sözleri grupların sonuna ekle.
 
 import { CLIPS } from "./voicelist.js";
-import { CAST, STORY_TALK, STORY_TALK_4 } from "./script.js";
+import { CAST, STORY_TALK, STORY_TALK_4, STORY_TALK_5 } from "./script.js";
 
 export const TALK = {
   // [ton, sözler]  ton: sakin | kizgin | korku | polis | alay
@@ -840,6 +840,7 @@ export const TALK = {
   ],
   // Taksi durağındaki şoför: 0–1 arabayı verirken, 2 geri alırken, 3 araba hasarlıysa
   taksiDurak: ["sakin", ["Al anahtarı. Müşteriyi üzme, arabayı çizme.", "Bugün iş çok, hadi rastgele.", "Arabayı getirdin mi? Eline sağlık.", "Bu ne hâl? Arabayı pert etmişsin!"]],
+  ...STORY_TALK_5,
 };
 
 const flat = [];
@@ -852,7 +853,7 @@ export const LINE_COUNT = flat.length;
 export const lineText = (i) => flat[i]?.[0] ?? "";
 export const lineTone = (i) => flat[i]?.[1] ?? "sakin";
 export const lineOf = (group, i) => start[group] + i;
-const storyVoice = Object.fromEntries(Object.keys({ ...STORY_TALK, ...STORY_TALK_4 }).map((g) => [g, CAST[g[2]].voice + "-" + g[1]]));
+const storyVoice = Object.fromEntries(Object.keys({ ...STORY_TALK, ...STORY_TALK_4, ...STORY_TALK_5 }).map((g) => [g, CAST[g[2]].voice + "-" + g[1]]));
 /** Hikâye sözüyse onu söyleyen sesin kaydı, değilse undefined. */
 export const ownVoice = (i) => storyVoice[flat[i]?.[2]];
 const said = new Map(); // sözün metni -> en son kaçıncı söz olarak duyulduğu

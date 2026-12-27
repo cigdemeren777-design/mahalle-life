@@ -28,7 +28,7 @@ export const wordOf = (who, i) => {
   return { group: "h" + part + who, i: i % 100, voice: CAST[who].voice + "-" + part };
 };
 /** Sahnede karşımızdaki kişi; yazılmayanlarda Kübra. */
-export const ACROSS = { dukkan: "m", duvar: "p", pamuk: "p", boncuk: "p", demir: "d", yine: "d", ors: "d", vites: "v", kazandin: "v", pazar: "t", serkan: "s", nuri: "n", foya: "n", baris: "a", sucustu: "z", tuzak: "z", rakip: "z", yalniz: "z", sofra: "s", soguk: "s", tezgah: "r", orgu: "d" };
+export const ACROSS = { dukkan: "m", duvar: "p", pamuk: "p", boncuk: "p", demir: "d", yine: "d", ors: "d", vites: "v", kazandin: "v", pazar: "t", serkan: "s", nuri: "n", foya: "n", baris: "a", sucustu: "z", tuzak: "z", rakip: "z", yalniz: "z", sofra: "s", soguk: "s", tezgah: "r", orgu: "d", soz: "r", abi: "s" };
 
 /** talk.js bu grupları listesinin sonuna ekler. */
 export const STORY_TALK = {
@@ -1061,6 +1061,35 @@ export const SCENES = {
     ["b", 336],
     ["r", 305],
   ],
+  // --- 12. bölüm: Seyir Tepesi ---
+  soz: [
+    ["r", 400],
+    ["r", 401],
+    ["r", 402],
+    ["r", 403],
+    ["r", 404],
+    { ask: [[400, 1, [["r", 406]]], [401, 1, [["r", 405]]]] },
+    ["b", 402],
+  ],
+  tepe: [
+    ["k", 404],
+    { ask: [[403, 0, [["k", 405], ["k", 406]]], [404, 1, [["k", 406]]], [405, 2, [["k", 407]]]] },
+    ["k", 408],
+    ["k", 409],
+    ["b", 406],
+  ],
+  abi: [
+    ["s", 400],
+    ["k", 410],
+    ["s", 401],
+    ["k", 411],
+    ["b", 407],
+    ["k", 412],
+    ["s", 402],
+    ["k", 413],
+    ["s", 403],
+    ["k", 414],
+  ],
   orgu: [
     ["d", 303],
     ["b", 337],
@@ -1112,8 +1141,8 @@ export const MESSAGES = {
       ["Eldiven getireyim mi?", "Sen kendini getir, yeter."],
     ],
   },
-  murat3: { from: "Murat", text: "Koçum, sabah iki Demirci geldi, gözleri mor. Motorunun bakımını bedavaya yaptılar. Ne yaptın sen bunlara?" },
-  murat4: { from: "Murat", text: "Koçum, sabah Örs uğradı, bileğini ovuşturuyordu. Motorunun bakımını bedavaya yaptı. Ne yaptın sen ona?" },
+  murat3: { from: "Murat", text: "Koçum, sabah iki Demirci geldi, gözleri mor. Ellerinde baklava, “kuryeye ver” dediler. Ne yaptın sen bunlara?" },
+  murat4: { from: "Murat", text: "Koçum, sabah Örs uğradı, bileğini ovuşturuyordu. Bir tepsi baklava bıraktı, sana. Ne yaptın sen ona?" },
   vites1: { from: "Vites", text: "Motorum soğuktu, ondan geçtin. Benim parkuru sana açtım: Telefon → Yarış → Sanayi Turu. Çalış da gel." },
   kubra4: {
     from: "Kübra",
@@ -1190,6 +1219,26 @@ export const MESSAGES = {
   murat6: { from: "Murat", text: "Koçum, Ada Motor el değiştiriyormuş. Bu akşam paket yok, dükkânı erken kapatıyorum. Sen de düğün salonuna git." },
   nuri1: { from: "Nuri", text: "Evlat, bu akşam düğün salonunda toplanıyoruz. Sen de gel, gözüm yolda kalmasın. (Bu mesajı bakkala yazdırdım.)" },
   serkan3: { from: "Serkan", text: "Kübra seni sormuyor. Sormadığını da her gün söylüyor. Dükkâna uğra, konuşalım." },
+  serkan4: { from: "Serkan", text: "Kurye, dükkâna bir uğra. Senden bir şey isteyeceğim. Kübra duymasın." },
+  kubra14: {
+    from: "Kübra",
+    text: "Abim bu sabah da yürümüş. Tepeye değil, fırına. Bana simit almış, sana almamış.",
+    ask: [
+      ["Ben ikinize de alırım.", "Benimki bol susamlı olsun."],
+      ["Yarın yine tepeye çıkalım mı?", "Olur. Ama bu sefer ben kurayım yolu."],
+    ],
+  },
+  vites2: { from: "Vites", text: "Yarış motoru almışsın, sesi Sanayi’den duyuldu. Bir gün benim parkurda deneyelim de boyunun ölçüsünü al." },
+  murat8: { from: "Murat", text: "Koçum, tapuyu almışsın, hayırlı olsun. Eve çıkan kuryem ilk defa oluyor. Yine de geç kalma." },
+  kubra15: {
+    from: "Kübra",
+    text: "Ev almışsın. Balkonu var mı? Çekirdek yenecek balkon lazım.",
+    ask: [
+      ["Var. Gel, bak.", "Çekirdek senden."],
+      ["Balkon yok, çatı var.", "Çatı daha iyi. Kaskla geleyim."],
+    ],
+  },
+  ors1: { from: "Örs", text: "Kurye, bütün köşeler sizin olmuş, duydum. Köşe almak kolay, tutmak zor. Çayın bizden." },
   kubra13: {
     from: "Kübra",
     text: "{ad}, motorun sesi ta parka geliyor. Rölantisi düşük, getir de bakayım.",
@@ -1214,7 +1263,66 @@ export const CHAPTERS = [
   { name: "Dış Cadde", about: "Barış’ın yarışı bu gece. Hesap çizgide görülecek." },
   { name: "Halay", about: "Bütün tayfalar ilk defa aynı sofrada." },
   { name: "Gönül", about: "Kübra’nın gönlünü almak, arabayı almaktan zor." },
+  { name: "Seyir Tepesi", about: "İki yıl önce verilmiş bir söz, köprünün karşısında bekliyor." },
 ];
+
+/** 12. bölümün sözleri; talk.js bunları listesinin en sonuna ekler. */
+export const STORY_TALK_5 = {
+  h5r: [
+    "sakin",
+    [
+      "Gel kurye. Bastonu arama, göremezsin. Duvara astım.",
+      "Köprünün karşısında bir tepe var, Seyir Tepesi. Bütün şehir ayağının altında.",
+      "O yarışın ertesi sabahı Kübra’yı oraya götürecektim. Söz vermiştim.",
+      "Ertesi sabah hastanedeydim. O sözü iki yıldır hiç ağzına almadı.",
+      "Onu tepeye sen götür. Ama benim yolladığımı söyleme.",
+      "Bizim ailede kimse bir şeyi kendi söylemez, bilmiyor musun?",
+      "Benim başka işim var. Sen yola çık, gerisini sorma.",
+    ],
+  ],
+  h5k: [
+    "sakin",
+    [
+      "Nereye gidiyoruz? Ağzını sıkı tutuyorsun bugün.",
+      "Köprü mü? İki yıldır bu köprüden geçmedim.",
+      "Yol boş, hava güzel. Göster bakalım neyin varmış!",
+      "İşte bu! Tam abim gibi sürüyorsun!",
+      "Burayı sana kim söyledi?",
+      "Yalan söyleyince kulağın kızarıyor senin.",
+      "Abimdir. Bir sözü bana da vardı.",
+      "Sende de laf durmuyor. İyi ki durmuyor.",
+      "O sabah kaskımı takıp kapıda bekledim. Kazayı biliyordum, yine de bekledim.",
+      "Manzara iki yıl beklemiş. Hiç de eskimemiş.",
+      "Abi? Bastonun nerede senin?",
+      "Ağlamıyorum. Burada rüzgâr var.",
+      "Var dedim!",
+      "Geldin ya abi. Gerisi yol.",
+      "Tamam, bu kadar laf yeter. Susun da manzaraya bakalım.",
+    ],
+  ],
+  h5b: [
+    "sakin",
+    [
+      "Sen niye götürmüyorsun?",
+      "Bunu da mı söylemeyeceğim?",
+      "Merak etme, götürürüm.",
+      "Kimse söylemedi, yolu kaybettim.",
+      "Söyleyemem, söz verdim.",
+      "Abin söyledi. Söyleme dedi, söylüyorum.",
+      "Kübra, arkana bak.",
+      "Rüzgâr yok ki.",
+    ],
+  ],
+  h5s: [
+    "sakin",
+    [
+      "Bu yokuşu hiç sevmedim. Ama yürüdüm.",
+      "Dükkânda, duvarda asılı. Yeri artık orası.",
+      "Geç kaldım Kübra. İki yıl geç kaldım.",
+      "Kurye, ben sana emanet ettim sanıyordum. Meğer sen ona emanetmişsin.",
+    ],
+  ],
+};
 
 /** Sahnede konuşanlar: hangi dala gidilirse gidilsin ağzını açan herkes. */
 const speakersOf = (steps, out = new Set()) => {
@@ -1233,6 +1341,8 @@ export const inScene = (id, who) => !!SPEAKERS[id]?.has(who);
 // sen de en son konuşana. Değer "x" ise sahnedeki karşımızdaki kişiye (ACROSS) söylenir.
 const TO = {};
 const say = (who, to, ...list) => list.forEach((i) => (TO[who + i] = to));
+say("k", "s", 410, 411, 412, 413);
+say("s", "k", 400, 401, 402);
 say("k", "x", 103, 104, 105, 113, 114, 117, 121, 149, 219, 220, 222, 223, 224, 310, 311, 320, 321, 322);
 say("d", "k", 101, 104, 110, 112);
 say("v", "k", 101, 113);

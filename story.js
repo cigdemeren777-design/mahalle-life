@@ -7,6 +7,7 @@ import { ACROSS, BEHIND, CAST, MESSAGES, inScene } from "./script.js";
 import { isCar, ownable } from "./cast.js";
 import { brawl, brawlEnd, callOut, dismiss, sendBack, raid } from "./street.js";
 import { finishOf, newRival, putRival, stepRival } from "./race.js";
+import { BRIDGE, LOOKOUT, onBridge } from "./map.js";
 
 let W;
 /** @param w { room, blocked, post, alleyAt, alleys, crewPeople, crews, crewBusy, kubra, kubraFor, speed, dark, light, gift, cars } */
@@ -111,11 +112,14 @@ const STEPS = [
   ["bulus", "cizgi", "pusu", "kovala", "tuzak", "teke", "yalniz"],
   ["davet", "halay", "kapida", "sur"], // Halay; arabayı alan yalnızca "davet"i görür
   ["tezgah", "orgu", "ozur"], // Gönül: yalnızca arabayı alana
+  ["soz", "kopru", "abi"], // Seyir Tepesi: Serkan'ın iki yıl önce verdiği söz
   ["son"], // hikâye bitti; "son"da kalan eski kayıt yeni parça gelince kendiliğinden devam eder
 ];
 /** Oynanabilen bölüm sayısı. */
 export const LAST = STEPS.length - 1;
-const PAY = [200, 300, 400, 300, 500, 300, 400, 500, 600, 700, 600];
+const PAY = [200, 300, 400, 300, 500, 300, 400, 500, 600, 700, 600, 500];
+/** Bölümün ekranda yazan sırası: arabayı almayan "Gönül"ü hiç görmez, numara onun için atlamaz. */
+export const chapterNo = (q, c) => c + (c > 10 && q.y.teklif < 2 ? 0 : 1);
 /** Bölümün ilk adımı; 9. bölüm, Barış'a ne dediğine ve Kübra'nın güvenine göre başka yerden başlar. */
 function startOf(n, c) {
   const q = taleOf(n);
@@ -125,7 +129,7 @@ function startOf(n, c) {
   return q.y.teklif > 1 || q.f.yalniz ? "cizgi" : "bulus";
 }
 /** Kübra'nın yanında yürüdüğü adımlar. */
-const WALK = new Set(["demir", "bilek", "dov", "ors", "sanayi", "kazandin", "kac", "kiyi", "dolap", "nuri", "bul", "sur"]);
+const WALK = new Set(["demir", "bilek", "dov", "ors", "sanayi", "kazandin", "kac", "kiyi", "dolap", "nuri", "bul", "sur", "kopru"]);
 
 /** Hikâye şu an işliyor mu? */
 export const tellable = (n, room) => !room && n.style !== 15;
@@ -160,7 +164,7 @@ export function resetTale(n) {
   const q = taleOf(n);
   run.live = true;
   returnCar(n);
-  if (n.ride && ["atlat", "sahil", "kiyi", "sur"].includes(q.s)) n.kp = { on: true };
+  if (n.ride && ["atlat", "sahil", "kiyi", "sur", "kopru"].includes(q.s)) n.kp = { on: true };
   // yarıda kalan kavga, yarış ve kaçış
   if (q.s === "dov" || q.s === "bilek") ((q.s = "demir"), (q.f.yine = 1));
   else if (q.s === "yaris") ((q.s = "sanayi"), (q.f.hazir = 1));
@@ -169,6 +173,7 @@ export function resetTale(n) {
   else if (q.s === "pusu" || q.s === "kovala" || q.s === "tuzak") ((q.s = q.f.yalniz ? "cizgi" : "bulus"), (q.f.yine = 1));
   else if (q.s === "teke" || q.s === "yalniz") ((q.s = "cizgi"), (q.f.hazir = 1));
   else if (q.s === "halay") ((q.s = "davet"), (q.f.yine = 1));
+  else if (q.s === "abi" && !q.f.son) q.s = "kopru"; // tepede yarım kalan söz
   // bölümün son sözü söylenmiş, perde açılmadan çıkılmış
   if (q.f.son) endChapter(n);
   setThings(n);
@@ -275,7 +280,7 @@ export function placeOf(who, n) {
   if (who === "z") return run.baris || CUT;
   if (who === "r") return { ...SPOT.baris, low: 0.06 };
   if (who === "n") return run.nuri || { ...SPOT.nuri, low: 0.4 };
-  if (who === "s") return { ...(run.serkan || SPOT.serkan), low: 0.4 };
+  if (who === "s") return { ...(run.serkan || SPOT.serkan), low: run.serkan && !run.serkan.sit ? 0 : 0.4 };
   if (who === "k") return W.kubraFor(n) || W.kubra;
   const p = manAt(n, who);
   return { x: p.x, z: p.z, low: p.st !== "actor" && manOf(who).j < 2 ? 0.34 : 0 };
@@ -365,6 +370,9 @@ export function taleAim(n) {
   if (q.s === "halay") return at("Halayda sıra sende", SPOT.halay);
   if (q.s === "kapida") return at("Kübra salonun kapısında", n.kp?.wait ? n.kp : GATE.kubra);
   if (q.s === "sur") return !n.ride || !n.kp?.on ? (!n.ride && n.park ? at(n.b === RED ? "Kızıl motora bin" : "Motoruna bin", n.park) : fetch()) : at("Kübra’yla sahile sür", SPOT.sahil);
+  if (q.s === "soz") return at("Serkan’a uğra, Ada Motor’da", W.room(n.x, n.z) === 3 ? SPOT.baris : SPOT.motorcu);
+  if (q.s === "kopru") return !n.kp?.on && dist(n, LOOKOUT) < 30 && withK(n) ? at("Kübra’yla konuş", n.kp) : !n.ride || !n.kp?.on ? fetch() : at("Kübra’yı köprüden Seyir Tepesi’ne götür", LOOKOUT);
+  if (q.s === "abi") return at("Serkan geldi", run.serkan || LOOKOUT);
   if (q.s === "tezgah") return at("Serkan’a uğra, Ada Motor’da", W.room(n.x, n.z) === 3 ? SPOT.baris : SPOT.motorcu);
   if (q.s === "orgu") return talk("d", "Örs’le", "Demirciler’in");
   if (q.s === "ozur") return at("Kübra sahilde", n.kp?.wait ? n.kp : SPOT.sahil);
@@ -380,7 +388,10 @@ export function taleAct(n) {
   if (q.s === "tasev") return W.room(n.x, n.z) === 6 ? { label: "Serkan’a ilacı ver", scene: "serkan" } : null;
   if (q.s === "baris") return W.room(n.x, n.z) === 3 ? { label: "Barış’la konuş", scene: "baris" } : null;
   if (q.s === "tezgah") return W.room(n.x, n.z) === 3 ? { label: "Serkan’la konuş", scene: "tezgah" } : null;
+  if (q.s === "soz") return W.room(n.x, n.z) === 3 ? { label: "Serkan’la konuş", scene: "soz" } : null;
   if (W.room(n.x, n.z) >= 0) return null;
+  if (q.s === "kopru") return near(LOOKOUT, 15) && n.kp && !n.kp.on && near(n.kp, 5) ? { label: "Kübra’yla konuş", scene: "tepe" } : null;
+  if (q.s === "abi") return near(run.serkan, 6) ? { label: "Serkan’la konuş", scene: "abi" } : null;
   if (q.s === "ilac") return near(SPOT.hastane, 4.4) ? { label: "İlacı al", act: "ilac" } : null;
   if (q.s === "soyle") return near(W.kubraFor(n), 3.6) || n.kp?.on ? { label: "Kübra’yla konuş", scene: "soyle" } : null;
   if (q.s === "dolap") return near(SPOT.dolap, 5) && withK(n) ? { label: "Kübra’yla dolaba bin", act: "dolap" } : null;
@@ -518,7 +529,7 @@ export function sceneDone(n, id, trust = 0, picked = {}) {
     q.f.bilek ? startArm(n) : startBrawl(n);
   } else if (id === "ors") {
     sendBack(n, manOf("d").i);
-    n.hp = 100; // Demirciler motorun bakımını yapar
+    n.hp = 100;
     endChapter(n);
   } else if (id === "vites") toRace(n);
   else if (id === "kazandin") endChapter(n);
@@ -565,6 +576,9 @@ export function sceneDone(n, id, trust = 0, picked = {}) {
     go(n, "sur", true); // sofradakiler arkanda kalır
     emit("not", { text: "Kızıl 07 artık senin", t: 3200 });
   } else if (id === "veda") theEnd(n);
+  else if (id === "soz") go(n, "kopru");
+  else if (id === "tepe") emit("kes", { wait: 200, id: "abi", fn: () => toHill(n) });
+  else if (id === "abi") theEnd(n);
   else if (id === "tezgah") {
     dropGift(n);
     q.y.hediye = 0;
@@ -1246,6 +1260,29 @@ function giveRed(n, P) {
   run.redAt = null;
 }
 /** Son sahne bitti: perde, sonra son yazısı. */
+/** Serkan tepeye bastonsuz çıkar: Kübra'nla durduğunuz yerin ardında belirir. */
+function toHill(n) {
+  go(n, "abi");
+  run.serkan = { id: "serkan", x: LOOKOUT.x + 0.1, z: LOOKOUT.z - 4.9, a: 0 };
+  setThings(n);
+}
+/** Köprüden tepeye giderken Kübra'nın sözleri; hızlanırsan hoşuna gider. */
+function stepBridge(n) {
+  const q = taleOf(n),
+    said = (run.road ??= {}),
+    once = (k, i) => said[k] || ((said[k] = 1), word("k", i));
+  once("a", 400);
+  if (onBridge(n.x, n.z)) {
+    once("b", 401);
+    if (n.z > BRIDGE.z0 + 130) (once("c", 402), (said.go ||= run.tick));
+  }
+  // hangi aracı sürüyorsan onun hızına göre
+  if (said.go && !q.f.gaz && run.tick > said.go + 200 && n.z < 640 && n.v > 0.72 * W.speed(n)) {
+    q.f.gaz = 1;
+    q.t++;
+    word("k", 403);
+  }
+}
 function theEnd(n) {
   taleOf(n).f.son = 1;
   if (n.kp && !n.kp.on) n.kp.wait = true;
@@ -1254,7 +1291,7 @@ function theEnd(n) {
 
 /** Bölüm bitti mi, yeniden oynanabilir mi? Eskisini tekrar oynayan, sonrakilere dönebilir. */
 export const chapterDone = (q, c) => !!((q.p >> c) & 1);
-export const canReplay = (q, c) => c < LAST && (c !== 10 || q.y.teklif > 1) && (c < q.c || chapterDone(q, c) || (c === 0 ? q.s !== "bekle" : chapterDone(q, c - 1)));
+export const canReplay = (q, c) => c < LAST && (c !== 10 || q.y.teklif > 1) && (c < q.c || chapterDone(q, c) || (c === 0 ? q.s !== "bekle" : chapterDone(q, c === 11 && q.y.teklif < 2 ? 9 : c - 1)));
 /** Bölümü baştan oynatır; ödülü ikinci kez vermez. */
 export function replay(n, c) {
   const q = taleOf(n);
@@ -1263,7 +1300,8 @@ export function replay(n, c) {
   clearStage(n);
   // Barış'a verdiğin cevap 8. bölümde değişir; sonrakiler o cevapla oynanır
   if (c < 8) unsold(n);
-  else if (q.y.teklif === 3) ((q.y.teklif = 2), gift(n));
+  else if (c < 11 && q.y.teklif === 3) ((q.y.teklif = 2), gift(n));
+  else if (c === 11 && q.y.teklif === 2) (dropGift(n), (q.y.hediye = 0), (q.y.teklif = 3)); // Kübra'yla barışılmış sayılır
   delete n.kp;
   q.c = c;
   q.t = q.k[c] || 0;
@@ -1282,7 +1320,7 @@ export function takeCat(n) {
 }
 
 /** Şimdiye kadar gelmiş olması gereken mesajlar, sırayla. */
-function dueMessages(q) {
+function dueMessages(n, q) {
   const l = [];
   if (q.s !== "bekle" || q.c) l.push("murat1");
   if (q.c > 0) l.push("murat2", "kubra1");
@@ -1307,7 +1345,14 @@ function dueMessages(q) {
   }
   if (q.c > 8) l.push(...(sold ? ["nuri1"] : ["serkan2", "murat6"]));
   if (q.c > 9 && sold) l.push("serkan3");
-  if (q.c >= LAST) l.push("kubra13", "murat7");
+  if (q.c > 10) l.push("serkan4", "kubra13", "murat7");
+  if (q.c >= LAST) {
+    l.push("kubra14");
+    // hikâyeden sonra: mahallede yaptıklarını duyanlar yazar
+    if ([7, 9, 10, 13, 14, 15].some((b) => n.fleet?.[b])) l.push("vites2");
+    if (n.ev) l.push("murat8", "kubra15");
+    if (n.reis) l.push("ors1");
+  }
   return l;
 }
 
@@ -1332,7 +1377,7 @@ export function stepTale(n, busy = false) {
 
   // telefon: mesajlar arka arkaya yığılmaz, kavga ederken gelmez
   if (!trouble && !["dov", "yaris", "defter", "kac", "gezdir", "cami", "baris", "disari", "pusu", "kovala", "tuzak", "teke", "yalniz"].includes(q.s) && --run.ding <= 0) {
-    const id = dueMessages(q).find((m) => !q.m.includes(m));
+    const id = dueMessages(n, q).find((m) => !q.m.includes(m));
     if (id && run.tick > 150) (q.m.push(id), emit("msg", { id }), (run.ding = 420));
     else run.ding = 20;
   }
@@ -1354,7 +1399,10 @@ export function stepTale(n, busy = false) {
     if (aboard && abs(n.v) < 5 && dist(n, W.crews[crew]) < 34) (emit("insin"), run.told || word("k", 102), (run.told = 1));
   };
   // parkta bekliyorsa yanına yanaşınca kendisi atlar
-  if (["dolap", "nuri", "bul", "sur"].includes(q.s) && !withK(n) && n.ride && K && abs(n.v) < 3 && dist(n, K) < 5) n.kp = { on: true };
+  if (["dolap", "nuri", "bul", "sur", "kopru"].includes(q.s) && !withK(n) && n.ride && K && abs(n.v) < 3 && dist(n, K) < 5) n.kp = { on: true };
+  // elinde paket varken başlamayan yerler: nedenini söyle
+  if (n.job && outdoors && run.tick % 480 === 0 && ((q.s === "cizgi" && dist(n, SPOT.cizgi) < 28) || (q.s === "davet" && dist(n, SPOT.salon) < 32) || (q.s === "bulus" && K && dist(n, K) < 6)))
+    emit("not", { text: "Önce elindeki paketi teslim et", t: 2600 });
   switch (q.s) {
     case "son":
       // önceki parçayı bitirmiş kayıt, yeni bölüm gelince kaldığı yerden sürer
@@ -1440,6 +1488,13 @@ export function stepTale(n, busy = false) {
       if (aboard && n.v > 13 && !run.wind && ++run.t > 160) ((run.wind = 1), word("k", 342));
       if (aboard && dist(n, SPOT.sahil) < 10 && abs(n.v) < 1.2 && !trouble) {
         if (++run.still > 25) ((run.still = 0), emit("sahne", { id: "veda" }));
+      } else run.still = 0;
+      break;
+    case "kopru":
+      if (!aboard) break;
+      stepBridge(n);
+      if (dist(n, LOOKOUT) < 14 && abs(n.v) < 1.2 && !trouble) {
+        if (++run.still > 25) ((run.still = 0), emit("sahne", { id: "tepe" }));
       } else run.still = 0;
       break;
     case "ozur":
@@ -1676,6 +1731,18 @@ export function standFor(n, id) {
     return;
   }
   if (id === "anahtar") return toGate(n);
+  if (id === "tepe" || id === "abi") {
+    // korkuluğun önünde; araç geldiği yerde kalır
+    if (n.ride) (still(n), (n.park = { x: n.x, z: n.z, a: n.a, car: isCar(n.b) }), (n.ride = false));
+    Object.assign(n, { x: LOOKOUT.x - 0.9, z: LOOKOUT.z - 8, v: 0 });
+    n.kp = { x: LOOKOUT.x + 0.9, z: LOOKOUT.z - 8.2, a: 0, wait: true };
+    if (id === "abi" && !run.serkan) toHill(n);
+    const P = id === "abi" ? run.serkan : null;
+    n.kp.a = toward(n.kp, P || n);
+    n.a = toward(n, P || n.kp);
+    if (P) P.a = toward(P, n.kp);
+    return;
+  }
   if (id === "plan") {
     // köşede, kaldırımda; yolun ortasında konuşulmaz
     Object.assign(n, { x: SPOT.kose.x + 0.1, z: SPOT.kose.z + 1.85 });
