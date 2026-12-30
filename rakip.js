@@ -20,7 +20,10 @@ export const DUELS = [
   { name: "Köşe avı", text: "Beş köşeyi istediğin sırayla dolaş, ilk bitiren kazanır", hunt: ["Okul Bahçesi", "Pazar Yeri", "Devlet Hastanesi", "Saat Meydanı", "Sahil"], to: 5, unit: "köşe" },
   { name: "Gol kapışması", text: "Okul bahçesinde beş golü ilk atan kazanır", stat: "golls", to: 5, unit: "gol", at: "Okul Bahçesi" },
   { name: "Kavga ustası", text: "Sokakta dört kişiyi ilk yere seren kazanır", stat: "downs", to: 4, unit: "kişi" },
+  // yan yana giderken tek dokunuşla istenir (SPRINT)
+  { name: "Yol yarışı", text: "Hemen başlar: 1500 metreyi ilk tamamlayan kazanır, çarpan zaman kaybeder", stat: "yol", to: 1500, unit: "m" },
 ];
+export const SPRINT = DUELS.length - 1;
 const ASK = 30 * 60, // isteğin ömrü
   COUNT = 180; // geri sayım
 let W = { places: [] };
@@ -30,7 +33,7 @@ const spot = (name) => {
   const q = W.places.find((p) => p[0] === name);
   return q ? { name, ...kerbOf(q[1], q[2]) } : null;
 };
-const statOf = (n, k) => n[k] || 0;
+const statOf = (n, k) => floor(n[k] || 0);
 const bits = (v) => (v ? (v & 1) + bits(v >> 1) : 0);
 const other = (n, peers, s) => peers.find((p) => p.tag === s.to);
 /** Karşıdakinin bu rekabete ait durumu */
@@ -122,6 +125,7 @@ export function stepRival(n, peers) {
     return;
   }
   s.t++;
+  if (d.stat === "yol" && n.ride) n.yol = (n.yol || 0) + max(0, n.v) / 60;
   let done;
   if (d.stat) {
     s.p = max(0, min(d.to, statOf(n, d.stat) - s.base));
@@ -267,6 +271,6 @@ export function readRival(o, d) {
 }
 /** Kayıttan gelen: yarım rekabet ve çağrı sürmez, kupalar kalır */
 export function cleanRival(n) {
-  for (const k of ["rk", "no", "ct", "cd"]) delete n[k];
+  for (const k of ["rk", "no", "ct", "cd", "yol"]) delete n[k];
   for (const k of ["kupa", "kayip", "kaz"]) if (!(Number.isInteger(n[k]) && n[k] > 0)) delete n[k];
 }

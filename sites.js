@@ -453,7 +453,7 @@ export function makeSites(scene, kit) {
     q.lamps.push([bulbs, 0xffcf7a]);
     bench(p, 16, 24.6, 0), bench(p, 22, 24.6, 0);
     const o = new Object3D();
-    const rimGlow = glows(scene, Array.from({ length: 24 }, () => [0, 0, 0, 0.75]), 0xff9ad0);
+    const rimGlow = glows(scene, Array.from({ length: 24 }, () => [0, 0, 0, 0]), 0xff9ad0);
     q.at = rimGlow;
     q.live = (t, night, near) => {
       spin.rotation.z = (t / WHEEL.turn) * PI * 2;
@@ -471,7 +471,7 @@ export function makeSites(scene, kit) {
         const s = rimGlow.geometry.attributes.spot;
         for (let k = 0; k < 24; k++) {
           const a = (k / 24 + t / WHEEL.turn) * PI * 2;
-          s.array.set([WHEEL.x + WHEEL.r * sin(a), G + WHEEL.y - WHEEL.r * cos(a), WHEEL.z - 1], k * 4);
+          s.array.set([WHEEL.x + WHEEL.r * sin(a), G + WHEEL.y - WHEEL.r * cos(a), WHEEL.z - 1, 0.75], k * 4);
         }
         s.needsUpdate = true;
         rimGlow.material.uniforms.power.value = night * (0.7 + 0.3 * sin(t * 4));

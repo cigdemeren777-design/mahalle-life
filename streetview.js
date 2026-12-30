@@ -1,5 +1,6 @@
 // Sokaktakilerin görüntüsü: yayalar, tayfalar, polis, araçlar, vuruş ve düşme efektleri,
 // başların üstündeki sözler ve can çubukları. Kurallar street.js'tedir; burası yalnızca çizer.
+import { makeTanker } from "./tanker.js";
 import {
   AdditiveBlending,
   CylinderGeometry,
@@ -331,9 +332,9 @@ export function makeStreetView(scene, kit) {
   const traffic = CARS.map(() => null);
   const makeCar = ([, , , type], i) => {
     const color = { taksi: "#f5b81c", dolmus: "#eef0ea" }[type] || ["#b8342c", "#2f5d8a", "#d8d4c8", "#5a6b4d", "#7d2f3b"][i % 5];
-    const g = makeVehicle(scene, type === "dolmus" ? "van" : 2, color, false, type === "taksi" ? "taksi" : false, crewOf(i, type));
+    const g = type === "tanker" ? makeTanker(scene, kit.mergeGeometries) : makeVehicle(scene, type === "dolmus" ? "van" : 2, color, false, type === "taksi" ? "taksi" : false, crewOf(i, type));
     const w = type === "dolmus" ? 3.4 : 3;
-    contact(g, w, type === "dolmus" ? 6.4 : 5.3).position.y = 0.036;
+    contact(g, w, type === "tanker" ? 11.4 : type === "dolmus" ? 6.4 : 5.3).position.y = 0.036;
     g.traverse((m) => (m.castShadow = false));
     return { g, shadow: castPlanar(g), last: null, v: 0 };
   };

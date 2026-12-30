@@ -72,6 +72,10 @@ const ease = (a, b, v) => {
 export const WAY = { z0: 1400, z1: 4046, half: 14.6, median: 0.34, lanes: [3.05, 6.75, 10.45], open: [[1400, 1500], [2676, 2724], [3966, 4046]] };
 /** Otobanın ortası bu enlemde nerede? Geniş, yumuşak üç kıvrım; iki ucu dümdüz. */
 export const wayX = (z) => (z <= 1500 || z >= 3930 ? 0 : 62 * sin(((z - 1500) / 1600) * 2 * Math.PI) * ease(1500, 2300, z) * (1 - ease(3150, 3930, z)));
+/** Otobandaki ışıklı tünel */
+export const TUNNEL = { z0: 1960, z1: 2360, half: 14.75, top: 6.2 };
+/** Tünelin içindeyse 1; ağızlarında yumuşakça 0'a iner */
+export const inTunnel = (x, z) => (z > TUNNEL.z0 && z < TUNNEL.z1 && abs(x - wayX(z)) < 15.2 ? ease(0, 26, min(z - TUNNEL.z0, TUNNEL.z1 - z)) : 0);
 /** Otobanın kuzeyle yaptığı açının tanjantı */
 export const wayBend = (z) => (wayX(z + 1) - wayX(z - 1)) / 2;
 /** Otobanın yüksekliği: vadiden Yenişehir'in düzlüğüne iner. */

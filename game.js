@@ -41,7 +41,7 @@ import { makeSound } from "./sound.js";
 import { packStreet, readStreet, agePeer } from "./share.js";
 import { look, groundLook, facadeLook, treeLook, markLook, makeRain, weatherAt, overcast } from "./look.js";
 import { makeAlleys } from "./alleys.js";
-import { ROADS, FAR_ROADS, EDGE, PAVED, QUAY, WATERLINE, SHORE, MIDSEA, WOODS, RIDGE, FAR_END, MAP_END, CITY, NEW_ROADS, NEW_XS, REST, WAY, southEdge, wayBend, wayX, BRIDGE, RAILS, TRAIL, COUNTRY, LAKE, HILLS, LOOKOUT, crossRoads, elevation, slopeAt, mirror, outside, groundAt, hazeBetween, GROUND_GLSL } from "./map.js";
+import { ROADS, FAR_ROADS, EDGE, PAVED, QUAY, WATERLINE, SHORE, MIDSEA, WOODS, RIDGE, FAR_END, MAP_END, CITY, NEW_ROADS, NEW_XS, REST, WAY, TUNNEL, inTunnel, southEdge, wayBend, wayX, BRIDGE, RAILS, TRAIL, COUNTRY, LAKE, HILLS, LOOKOUT, crossRoads, elevation, slopeAt, mirror, outside, groundAt, hazeBetween, GROUND_GLSL } from "./map.js";
 import { BRANCHES, COSTS, NEONS, NEON_NAMES, PAINTS, PAINT_NAMES, PARTS, RIMS, RIM_NAMES, SHED_POSTS, SHED_SOLIDS, branchNear, isTune, lookOf, neonOf, nitroGo, partOf, pipeOf, readLook, rimOf, stepNitro, tuneAct, tuneOf } from "./tune.js";
 import { CAFE, SEATS, seatAt, standUp, stepSeat } from "./seats.js";
 import { SITES, SITE_SOLIDS, SITE_POSTS, SITE_CARS, STOPS, BEACH, onPier, siteAt } from "./places.js";
@@ -65,7 +65,7 @@ import { makeBridge, makeCoast } from "./bridge.js";
 import { makeGrounds, makeWoods } from "./farview.js";
 import { makeCountry } from "./countryview.js";
 import { MISSIONS, barred, cleanMissions, doneCount, missionAim, missionLine, payOf, quitMission, setMissions, startMission, stepMission, timeOf } from "./gorev.js";
-import { DUELS, answerCab, answerRival, askRival, cabRequest, callAim, callCab, cleanRival, dropCab, packRival, priceTo, quitRival, readRival, rivalAim, rivalCall, rivalHolds, rivalLine, setRival, stepCalls, stepRival } from "./rakip.js";
+import { DUELS, SPRINT, answerCab, answerRival, askRival, cabRequest, callAim, callCab, cleanRival, dropCab, packRival, priceTo, quitRival, readRival, rivalAim, rivalCall, rivalHolds, rivalLine, setRival, stepCalls, stepRival } from "./rakip.js";
 import { makeHighway } from "./yeniview.js";
 import { hasRaceBody, raceBody } from "./racebike.js";
 import { MONO, classicBody, classicHub, isClassic } from "./klasik.js";
@@ -73,6 +73,8 @@ import { AXLE, NEON_RED, TRACK, TYRE, brakeShape, drawBadge, polish, suvBody, su
 import { makeBikeSound } from "./enginesound.js";
 import { findRoute, kerbOf, makeGuide, roadLength } from "./route.js";
 import { fareLook, seated } from "./folk.js";
+import { makeCockpit, skinOf } from "./cockpit.js";
+import { cleanRun, newRun, stepRun } from "./makas.js";
 import { WHEEL as WHEEL_AT, cabinAt, makeSites, stepBall } from "./sites.js";
 import { headlamps, personLook } from "./look.js";
 import { buildHero } from "./hero.js";
@@ -2597,7 +2599,8 @@ function addPost(n, t, e, h = 3) {
 var CAR_BODY = [0.86, 2.08],
   SUV_BODY = [0.96, 2.18],
   bodyOf = (b) => (b === 16 ? SUV_BODY : CAR_BODY),
-  VAN_BODY = [0.94, 2.72];
+  VAN_BODY = [0.94, 2.72],
+  TANKER_BODY = [1.22, 5.1];
 /** Dairenin döndürülmüş kutuya uzaklığı ve kutudan dışarı yönü: [uzaklık, x, z]. İçerideyse uzaklık eksidir. */
 function boxGap(x, z, bx, bz, a, [w, l]) {
   let c = Math.cos(a),
@@ -2729,6 +2732,8 @@ var onlineRules = !0,
     ...[[0, "araba"], [230, "dolmus"], [430, "araba"], [655, "taksi"], [850, "araba"], [1080, "dolmus"], [1290, "araba"]].map(([s, k]) => ["z", 0, s, k, 2740, 361, 3.5]),
     // Yenişehir
     ...[[4104, 20, "taksi"], [4104, 220, "araba"], [4158, 90, "araba"], [4158, 300, "dolmus"], [4212, 150, "araba"], [4212, 350, "taksi"]].map(([r, s, k]) => ["x", r, s, k, 0, 98]),
+    // otobanın öbür araçları: [yer, şerit (0 iç), tür]. Üç şerit de kullanılır, aralarından makas atılır.
+    ...[[60, 1], [74, 2, "tanker"], [120, 0], [160, 1, "taksi"], [300, 2, "tanker"], [312, 1], [370, 0], [500, 1, "dolmus"], [512, 2], [560, 0], [600, 1], [730, 2, "tanker"], [742, 0], [790, 1], [930, 0], [944, 2, "tanker"], [1000, 2], [1150, 1], [1162, 0, "taksi"], [1220, 2, "tanker"], [1360, 1], [1372, 2], [1420, 0]].map(([s, lane, k = "araba"]) => ["z", 0, s, k, 2740, 361, 3.5, lane]),
   ],
   /** Aracın bir turu (m) ve önünden geçtiği ışıklı kavşaklar. */
   LAPS = CARS.map((c) => 4 * (c[5] || 162) + 2 * Math.PI * TURN),
@@ -2826,7 +2831,9 @@ function holdTraffic(t) {
   for (let k of ["c", "w"]) for (let i = 0; i < delays[k].length; i++) delays[k][i] += t;
   delays.at != null && (delays.at += t);
 }
-var bodyOf = (i) => (CARS[i][3] === "dolmus" ? VAN_BODY : CAR_BODY);
+var bodyOf = (i) => (CARS[i][3] === "dolmus" ? VAN_BODY : CARS[i][3] === "tanker" ? TANKER_BODY : CAR_BODY),
+  /** Otobandaki aracın şeridi: 0 iç, 2 dış */
+  laneOf = (i) => (CARS[i][6] ? (CARS[i][7] ?? 2 - (i % 2)) : 0);
 function driverSays(i, ticks) {
   let [voice] = voiceOf("car", i, CARS[i][3]),
     say = pickLine("sofor", voice);
@@ -2931,6 +2938,7 @@ function stepTraffic(n, t, P = NONE) {
       if (j === i) continue;
       let bx = CARS[j][0];
       if (bx === ax && CARS[j][1] === road && CARS[j][4] === CARS[i][4]) {
+        if (laneOf(i) !== laneOf(j)) continue;
         // aynı yoldaki öndeki araç
         let lap = LAPS[i],
           gap = ((CARS[j][2] - start - 7 * (delays.c[j] - delays.c[i])) % lap + lap) % lap - l - bodyOf(j)[1];
@@ -3095,7 +3103,7 @@ function trafficAt(n, t) {
   if (fast) {
     // otoban: aynı tur, boyuna uzatılmış; şeridi dış şerittir ve yolun kıvrımına uyar
     let z = (CARS[n][4] || 0) + (along - (CARS[n][4] || 0)) * fast;
-    ((q[0] = wayX(z) + (side / TURN) * WAY.lanes[2 - (n % 2)]), (q[1] = z), (q[3] = (d > 0 ? Math.PI : 0) - k - Math.atan(wayBend(z)) * Math.cos(k)));
+    ((q[0] = wayX(z) + (side / TURN) * WAY.lanes[laneOf(n)]), (q[1] = z), (q[3] = (d > 0 ? Math.PI : 0) - k - Math.atan(wayBend(z)) * Math.cos(k)));
   } else if (CARS[n][0] === "z") ((q[0] = c + side), (q[1] = along), (q[3] = (d > 0 ? Math.PI : 0) - k));
   else ((q[0] = along), (q[1] = c - side), (q[3] = (d * Math.PI) / 2 - k));
   return q;
@@ -3586,6 +3594,7 @@ function newPlayer() {
 /** Kameranın önünü kesen duvar. Kumsalda, iskelede, köprüde ve ormanda açık havadır. */
 var wall = (x, z) => {
   if ((z > 171 && z < 585) || (z > WOODS && z < RIDGE)) return !1;
+  if (z > TUNNEL.z0 && z < TUNNEL.z1) return Math.abs(Math.abs(x - wayX(z)) - 7.5) > 6.9;
   if (z > RIDGE) return inWall(x, z, 0.25);
   let h = hallAt(x, z);
   return h < 0 ? blocked(x, z, 0.25) : hallBlocked(HALLS[h], x, z, 0.25, !0);
@@ -3593,7 +3602,7 @@ var wall = (x, z) => {
 /** Harita değişince bina içinde kalan eski kayıt başlangıç yerine alınır, para ve araçlar durur. */
 function rescue(n) {
   if (!n || typeof n !== "object") return n;
-  for (const fix of [cleanHeist, cleanCab, cleanEsnaf, cleanCloset, cleanHome, cleanTurf, cleanDrag, cleanMissions, cleanRival]) fix(n);
+  for (const fix of [cleanHeist, cleanCab, cleanEsnaf, cleanCloset, cleanHome, cleanTurf, cleanDrag, cleanMissions, cleanRival, cleanRun]) fix(n);
   if (Number.isFinite(n.x) && Number.isFinite(n.z) && blocked(n.x, n.z, 0.3)) ((n.x = 2), (n.z = 6), (n.a = 0), (n.v = 0), (n.ride = !1));
   if (n.park && [n.park.x, n.park.z].every(Number.isFinite) && blocked(n.park.x, n.park.z, 0.3)) delete n.park;
   if (n.park) (delete n.park.v, delete n.park.d); // kayarken kaydedildiyse duruyor sayılır
@@ -4503,7 +4512,7 @@ setWorld({
   walls: SOLIDS.flatMap((s) => (s[0] === 8 && s[1] === 8 ? [[8, 8, 46, 11.98], [8, 16.68, 46, 46], [13.6, 11.98, 46, 16.68]] : [s])), // Usta’nın garajının ağzı açıktır, içi görünür
   posts: [...[...posts.values()].flat(), ...CREWS.flatMap((c) => CREW_STUFF.map(([x, z, r], i) => [c.x + x, c.z + z, r, i ? 0.75 : 0.95])), [-27, 27, 3, 1], [-27, 27, 1.25]], // saat kulesi: basamaklı kaide ve gövde
   standing: standingCars,
-  carSize: (i) => [bodyOf(i), CARS[i][3] === "dolmus" ? 2.2 : 1.42], // [yarı en, yarı boy], tavan yüksekliği
+  carSize: (i) => [bodyOf(i), { dolmus: 2.2, tanker: 3.45 }[CARS[i][3]] || 1.42], // [yarı en, yarı boy], tavan yüksekliği
   dark: () => dark || nightNow > 0.6,
   lamps: LAMPS,
 });
@@ -4761,7 +4770,7 @@ function startRange(n, t, e, i) {
   };
 }
 var byId = (n) => document.getElementById(n),
-  LAYOUT_BOTH = ["mount", "interact", "pause", "phone", "cam", "mapBtn", "nav"],
+  LAYOUT_BOTH = ["mount", "interact", "pause", "phone", "cam", "goz", "mapBtn", "nav"],
   LAYOUT_WALK = ["run", "pad", "moves"],
   LAYOUT_DRIVE = ["gas", "left", "right", "brake", "lift", "horn"],
   LAYOUT_ALL = [...LAYOUT_BOTH, ...LAYOUT_WALK, ...LAYOUT_DRIVE],
@@ -4970,6 +4979,7 @@ function makeStreetLights(n, t, e, i) {
     lowFog = new Color(0xe2a27c),
     grey = new Color(0xc9d2dc),
     lampHue = new Color(0xffd9a4),
+    tunnelHue = new Color(0xffcf92),
     alarmHue = new Color(0xff3a28);
   return (x, m, d) => {
     let at0 = roomAt(d.x, d.z),
@@ -4988,6 +4998,13 @@ function makeStreetLights(n, t, e, i) {
       (i.intensity = (1.5 - 1.02 * M) * (1 - 0.12 * R) + 1.4 * F),
       i.color.set(14542847).lerp(f, M),
       (h.intensity = d.ride ? 78 * M : 0));
+    let tun = inside ? 0 : inTunnel(d.x, d.z);
+    if (tun) {
+      // tünelde güneş yoktur; sıra lambaların sıcak ışığı vardır
+      (e.color.lerp(lampHue, tun), (e.intensity += (0.34 - e.intensity) * tun));
+      (i.color.lerp(tunnelHue, tun), (i.intensity += (1.0 - i.intensity) * tun));
+      if (d.ride) h.intensity = Math.max(h.intensity, 34 * tun);
+    }
     if (at0 >= FIRST_HALL) {
       // caminin içi: gündüz pencereden yumuşak gün ışığı, gece kandillerin sıcak ışığı
       let k = nightAmount(x, m);
@@ -5914,6 +5931,7 @@ function makeRenderer(n, t) {
     l = t.getContext("2d"),
     level = 3,
     street = makeStreetView(outdoors, {
+      mergeGeometries,
       makePerson,
       makeVehicle,
       canvasTex,
@@ -6076,6 +6094,118 @@ function makeRenderer(n, t) {
       },
     };
   }
+  // --- sürücü gözü: kokpit yalnızca bu bakışta kurulur ---
+  let cockpit = null,
+    eyeFov = 60,
+    eyeIn = 0,
+    cockKey = "",
+    eyeKey = null, // gövdesi kameradan saklanan kişi kaydı
+    idleFor = 0,
+    eyeAt = new Vector3(),
+    headAt = new Vector3();
+  /** Kameradan saklar; yere düşen gölgesi kalır. */
+  function ghost(root, on) {
+    root?.traverse((q) => q.isMesh && q.material !== planarMat && q.layers.set(on ? 3 : 0));
+  }
+  function dropEye() {
+    if (eyeKey) (ghost(eyeKey.g, !1), (eyeKey = null));
+    if (cockpit) cockpit.root.visible = !1;
+  }
+  /** Kamera sürücünün ya da yürüyenin gözüne geçer. L oyuncu, M baktığı yön, Z yana bakış, O aşağı yukarı bakış */
+  function eyeView(L, Z, O, K, V) {
+    let F = a.get("self"),
+      tall = r.aspect < 1,
+      sway = (q) => shake * Math.sin(V * q);
+    if (eyeKey !== F) (dropEye(), (eyeKey = F));
+    F.g.updateMatrixWorld(!0);
+    r.rotation.order = "YXZ";
+    let fov;
+    if (L.ride) {
+      let car = isCar(L.b),
+        paint = (L === me && lentColor()) || ownRide(L)?.color || VEHICLES[L.b].color,
+        crew = car ? ownCrew(L, L.b).slice(1) : [],
+        key = [L.b, paint, L.coat, L.style, crew.length, crew.map((q) => q[0].style + q[0].top)].join();
+      if (key !== cockKey) {
+        cockpit?.dispose();
+        cockKey = key;
+        let kubra = L.style === KUBRA_STYLE,
+          coat = new Color(heroCloth(kubra ? "kubra" : "ben", COATS[L.coat ?? 5])).getHex();
+        cockpit = makeCockpit(e, mergeGeometries, { b: L.b, car, paint, wear: { sleeve: coat, bare: skinOf(kubra), legs: 0x181b22, band: 0xe01f1c } });
+        cockpit.root.matrixAutoUpdate = !1;
+        if (crew.length) {
+          let [y, z, size] = L.b === 8 ? [0.44, 0.2, 0.86] : L.b === SUV ? [0.6, 0.16, 0.94] : [0.6, 0.05, 1];
+          cockpit.root.add(new Mesh(mergeGeometries(crew.flatMap(([q, x, s]) => seated({ ...q, size }).map((g) => (g.translate(x, y, s + z), g.deleteAttribute("uv"), g.index ? g.toNonIndexed() : g)))), folkMat));
+        }
+        i.add(cockpit.root);
+      }
+      let back = !car && Math.abs(wrapAngle(Z)) > 1.75; // arkasına bakınca motorun kuyruğu ve yolcusu görünür
+      (ghost(F.body, !back), back && ghost(F.human, !0));
+      cockpit.root.visible = !0;
+      cockpit.root.matrix.copy(F.body.matrixWorld);
+      // dar ekranda iki el de kadraja girsin diye kokpit azıcık daralır, göz geri çekilir
+      if (tall && !car) cockpit.root.matrix.scale(eyeAt.set(Math.min(0.88, 0.285 / cockpit.span), 1, 1));
+      cockpit.root.matrixWorldNeedsUpdate = !0;
+      let s = engineState(L),
+        v = Math.abs(L.v),
+        time = new Date();
+      idleFor = v < 0.3 && !L.throttle ? idleFor + K : 0;
+      cockpit.update(K, {
+        kph: Math.round(v * 3.6), gear: s.gear, rpm: s.rpm, red: s.red, top: Math.ceil((VEHICLES[L.b].max * 3.6 + 15) / 20) * 20, fuel: 0.72,
+        clock: String(time.getHours()).padStart(2, "0") + ":" + String(time.getMinutes()).padStart(2, "0"),
+        gas: L.throttle || 0, brake: L.braking ? 1 : 0, shift: L.shift > 0, turn: L.turn || 0, horn: L.honk ? 1 : 0, still: idleFor,
+        night: Math.max(nightNow, 0.72 * inTunnel(L.x, L.z)),
+      });
+      let lean = F.body.rotation.z,
+        front = Math.cos(Z),
+        hum = Math.min(1, s.rpm / s.red) * 0.0011;
+      eyeAt.set(...cockpit.eye);
+      if (tall) (eyeAt.z += car ? 0.05 : cockpit.span > 0.33 ? 0.15 : 0.07), (eyeAt.y += car ? 0 : 0.03);
+      eyeAt.x += Math.sin(V * 71) * hum;
+      eyeAt.y += Math.sin(V * 93) * hum + sway(73) * 0.05;
+      eyeAt.applyMatrix4(F.body.matrixWorld);
+      // duvar dibinde yatınca göz duvarın arkasına geçmesin: kokpitle birlikte içeri kayar
+      let dx = F.g.position.x - eyeAt.x,
+        dz = F.g.position.z - eyeAt.z,
+        need = 0;
+      for (; need < 1 && blocked(eyeAt.x + dx * need, eyeAt.z + dz * need, car ? 0.1 : 0.34); ) need += 0.125;
+      eyeIn = need > eyeIn ? need : eyeIn + (need - eyeIn) * Math.min(1, K * 5);
+      ((dx *= eyeIn), (dz *= eyeIn));
+      eyeAt.x += dx;
+      eyeAt.z += dz;
+      cockpit.root.matrix.elements[12] += dx;
+      cockpit.root.matrix.elements[14] += dz;
+      r.position.copy(eyeAt);
+      r.rotation.set(
+        clamp(cockpit.look + (tall ? (car ? -0.02 : 0.05) : car ? -0.06 : 0.13) - O + (car ? F.body.rotation.x : F.lift * 0.5) * front + F.g.rotation.x * front + sway(61) * 0.03, -1.35, 0.9),
+        F.g.rotation.y - Z - (L.turn || 0) * (car ? 0.16 : 0.1),
+        lean * (car ? 1 : 0.25) * front + sway(47) * 0.02,
+      );
+      fov = (car ? (tall ? 90 : 66) : tall ? clamp((Math.atan(0.58 / r.aspect) * 360) / Math.PI, 74, 100) : 68) + Math.min(11, v * 0.17);
+    } else {
+      // yayan: gövden durur, başın çizilmez; ellerin yumrukta, bıçakta ve silahta önündedir
+      if (cockpit) cockpit.root.visible = !1;
+      let look = L.a + Z,
+        head = F.human.userData.rig.head;
+      F.g.rotation.y = -look;
+      F.g.updateMatrixWorld(!0);
+      head.getWorldPosition(eyeAt).sub(F.g.position);
+      Math.abs(eyeAt.y - headAt.y) > 1 ? headAt.copy(eyeAt) : headAt.lerp(eyeAt, 1 - Math.exp(-K * 14));
+      ghost(head, !0);
+      r.position.set(F.g.position.x + headAt.x + Math.sin(look) * 0.13, F.g.position.y + headAt.y + 0.05 + sway(73) * 0.05, F.g.position.z + headAt.z - Math.cos(look) * 0.13);
+      r.rotation.set(clamp(-O - 0.03, -1.35, 1), -look + sway(47) * 0.03, 0);
+      fov = (tall ? 82 : 62) + 8 * sprintOf(L.v) - 6 * gunCam;
+      if (L.f && gunCam > 0.004) {
+        let q = r.getWorldDirection(headDir);
+        L.f.ray = { x: r.position.x, y: r.position.y - groundY(L.x, L.z), z: r.position.z, dx: q.x, dy: q.y, dz: q.z };
+      }
+    }
+    eyeFov += (fov - eyeFov) * (Math.abs(eyeFov - fov) > 14 ? 1 : Math.min(1, K * 6));
+    r.fov = eyeFov;
+    r.updateProjectionMatrix();
+    F.g.visible = !0;
+    F.human && (F.human.visible = !0);
+  }
+  let headDir = new Vector3();
   function m(L, D, k, V = !1) {
     let K = V ? 1 : D.b,
       Z = V ? "#b51c26" : D.color || (D === me && lentColor()) || ownRide(D)?.color || VEHICLES[K].color,
@@ -6246,7 +6376,8 @@ function makeRenderer(n, t) {
     (v.update(0, g, !0), yard.set(g.b, { v, look: look(g) }));
     return v.anchor;
   }
-  let solidAt = (x, z) => blocked(x, z, 0.05),
+  let eyesNow = !1,
+    solidAt = (x, z) => blocked(x, z, 0.05),
     ahead = new Vector3(),
     robs = []; // sürmekte olan soygunlar: bizimki ve arkadaşlarınki
   function posePlayer(F, D, dt) {
@@ -6551,7 +6682,7 @@ function makeRenderer(n, t) {
       if (prefs.cones || senseView) (senseView ??= makeSenseView(i)).update(L, gt, K, r.position, !!prefs.cones && !k && !stage.on);
       let within = roomAt(st.x, st.z) >= FIRST_HALL;
       if (outdoors.visible === within) ((outdoors.visible = !within), (e.shadowMap.needsUpdate = !0));
-      planarMat.uniforms.strength.value = within ? 0.24 : 0.44 * (1 - 0.78 * nightNow) * (1 - 0.72 * look.rain.value);
+      planarMat.uniforms.strength.value = within ? 0.24 : 0.44 * (1 - 0.5 * inTunnel(st.x, st.z)) * (1 - 0.78 * nightNow) * (1 - 0.72 * look.rain.value);
       planarMat.uniforms.least.value = within ? 0.157 : -1;
       for (let [J, tt] of a)
         J !== "self" &&
@@ -6588,7 +6719,7 @@ function makeRenderer(n, t) {
       }
       for (let q of fresh) q && ((e.shadowMap.needsUpdate = !0), gather(q));
       raceView(k ? null : race, race && !race.tale && ghosts[race.i], V, K);
-      rainFall(roomAt(st.x, st.z) < 0 && !inGarage(st.x, st.z), _ === 0);
+      rainFall(roomAt(st.x, st.z) < 0 && !inGarage(st.x, st.z) && !inTunnel(st.x, st.z), _ === 0);
       // yolcunun kamerası sürücününki gibidir
       let drive = !k && L.seat && D.find((q) => q.tag === L.seat);
       if (drive) L = { ...L, ride: !0, b: drive.b, v: drive.v, lift: 0 };
@@ -6651,7 +6782,7 @@ function makeRenderer(n, t) {
         let ct = 1.37 + (L.lift || 0) * 0.91,
           ot = Math.max(
             0.25,
-            Math.min(hall ? hall.ceil : inGarage(L.x, L.z) || roomAt(L.x, L.z) >= 0 ? 3.02 : 12, ct + tt * Math.tan(Tt)),
+            Math.min(hall ? hall.ceil : inGarage(L.x, L.z) || roomAt(L.x, L.z) >= 0 ? 3.02 : inTunnel(L.x, L.z) ? 5.5 : 12, ct + tt * Math.tan(Tt)),
           );
         // Yokuşta kamera yolun eğimine uyar: çıkarken önünü, inerken aşağıyı gösterir.
         let base = elevation(L.x, L.z),
@@ -6728,6 +6859,9 @@ function makeRenderer(n, t) {
           if (L.f) L.f.ray = { x: r.position.x, y: r.position.y - py, z: r.position.z, dx: sx * flat, dy: -Math.sin(q), dz: sz * flat };
           back < 0.75 && a.get("self").human && (a.get("self").human.visible = !1);
         } else if (L.f) L.f.ray = null;
+        let eyes = eyesOn(L) && !stage.on;
+        eyes ? eyeView(L, Z, O, K, V) : dropEye();
+        eyesNow = eyes;
         if (aloft) {
           // kabinin içinden bakış; ayakları yerde duran gövde çizilmez
           let [px, py, pz] = cabinAt(aloft.k, gt),
@@ -6766,7 +6900,7 @@ function makeRenderer(n, t) {
         (f.visible = G < 0 && !k && !race && !stage.on && r.position.distanceToSquared(f.position) > 16),
         o.dome.position.copy(r.position),
         // köprüde ve tepede kameranın dibinde duvar olmaz: yakın sınır uzayınca uzaktakiler titremeden çizilir
-        (gt = r.position.y > 6 ? 0.3 : 0.095) !== r.near && ((r.near = gt), r.updateProjectionMatrix()),
+        (gt = !k && !F && eyesNow ? 0.045 : r.position.y > 6 ? 0.3 : 0.095) !== r.near && ((r.near = gt), r.updateProjectionMatrix()),
         e.render(i, r),
         street.labels(r, innerWidth, innerHeight, k || G >= 0, wanted(L) ? 66 : 0),
         F && r.clearViewOffset(),
@@ -6819,6 +6953,7 @@ var ui = (n) => document.getElementById(n),
     mute: "M2 9H6L11 5V19L6 15H2Z M16 10L21 15M16 15L21 10",
     sound: "M2 9H6L11 5V19L6 15H2Z M15 9Q18 12 15 15 M18 5Q25 12 18 19",
     phone: "M6 2H18V22H6Z M11 18H13",
+    eye: "M1.500 12Q6 5 12 5T22.500 12Q18 19 12 19T1.500 12 M15.500 12A3.500 3.500 0 1 1 8.500 12A3.500 3.500 0 1 1 15.500 12",
     camera: "M2 7H7L9 4H15L17 7H22V20H2Z M16 13A4 4 0 1 1 8 13A4 4 0 1 1 16 13",
     menu: "M4 6H20M4 12H20M4 18H20",
     gas: "M6 20L10 4H19L15 20Z M11 17L13 7 M14 17L16 7",
@@ -7167,6 +7302,12 @@ function settingsSheet() {
     n("Kamera · " + (prefs.chase ? "Arkadan takip" : "Çevirdiğim yerde kalsın"), () => {
       ((prefs.chase = !prefs.chase), refreshMenu(), settingsSheet());
     }),
+    n("Bakış · " + (prefs.goz ? "Kendi gözünden" : "Arkadan"), () => {
+      ((prefs.goz = !prefs.goz), refreshMenu(), settingsSheet());
+    }),
+    n("Yol puanı · " + (prefs.noScore ? "Kapalı" : "Açık"), () => {
+      ((prefs.noScore = !prefs.noScore), refreshMenu(), settingsSheet());
+    }),
     n("Yürüme çubuğu · " + (prefs.floatPad ? "Oynak" : "Sabit"), () => {
       ((prefs.floatPad = !prefs.floatPad), refreshMenu(), settingsSheet());
     }),
@@ -7477,6 +7618,7 @@ function checkGoals(n) {
 }
 function goalsSheet() {
   let { p: t, btn: n } = openSheet("Başarılar · " + rankName());
+  me.rek && t("Yol rekoru · " + [me.rek.p && me.rek.p.toLocaleString("tr") + " puan", me.rek.k && "kombo x" + me.rek.k, me.rek.m && "tek teker " + me.rek.m + " m", me.rek.d && me.rek.d + "°"].filter(Boolean).join(" · "));
   (GOALS.forEach((g, i) => t(((me.goals >> i) & 1 ? "✓ " : "○ ") + g[0] + " · " + g[1] + " ₺")),
     n("Kapat", closeSheet, "primary"));
 }
@@ -8715,7 +8857,7 @@ function pauseSheet() {
     n("Ana menü", toMenu),
     matchMedia("(any-pointer:fine)").matches &&
       t(
-        "Klavye · WASD/oklar: hareket · Shift: koş, tek teker · Boşluk: fren · E: etkileşim · F: bin, in, çık · Q/R: kamerayı döndür · C: kamera · M: harita · T: telefon · J/K/L/I: yumruk, tekme, gard, savuştur · G: selam · H: korna · Esc: menü",
+        "Klavye · WASD/oklar: hareket · Shift: koş, tek teker · Boşluk: fren · E: etkileşim · F: bin, in, çık · Q/R: kamerayı döndür · C: kamera · Z: kendi gözünden / arkadan · M: harita · T: telefon · J/K/L/I: yumruk, tekme, gard, savuştur · G: selam · H: korna · Esc: menü",
       ));
 }
 ui("character").onclick = () => characterSheet();
@@ -8755,7 +8897,13 @@ ui("mapBtn").onclick = () => (race ? raceSheet() : mapSheet());
 ui("nav").onclick = () => (race ? raceSheet() : navSheet());
 ui("phone").onclick = phoneSheet;
 ui("pause").onclick = pauseSheet;
+ui("goz").onclick = () => {
+  prefs.goz = !prefs.goz;
+  (store("prefs", prefs), (camPitch = 0), (rideLook = 0), prefs.goz || (mounting = !0));
+  toast(prefs.goz ? "Bakış · Kendi gözünden" : "Bakış · Arkadan", 1100);
+};
 ui("cam").onclick = () => {
+  if (eyesOn(me)) return ui("goz").click();
   zoom = zoom === 1 ? 1.55 : zoom > 1 ? 0.72 : 1; // yalnızca uzaklık değişir, bakılan yön kalır
   toast("Kamera · " + (zoom === 1 ? "Normal" : zoom > 1 ? "Uzak" : "Yakın"), 1100);
 };
@@ -8852,7 +9000,8 @@ function updateHud() {
     updateCard(),
     (ui("lift").hidden = !n || !HANDLING[me.b].wheelie),
     (ui("horn").hidden = !n),
-    (ui("speed").hidden = !n),
+    (ui("speed").hidden = !n || eyesOn(me)),
+    ui("hud").classList.toggle("eyes", eyesOn(me)),
     n)
   ) {
     let r = engineState(me);
@@ -8923,8 +9072,14 @@ function updateHud() {
   if (me.ride && !race?.count && !side0 && partOf(ownRide(me), "ni")) side0 = [me.nos > 0 ? "NİTRO!" : me.nos ? "Doluyor " + Math.ceil(-me.nos / 60) : "NİTRO", "nitro"];
   if (me.sit) ((i = "Kalk"), (interactFn = () => doAct("otur")), (talk = null));
   else if (!me.ride && !race && !busy && t < 0 && !me.pistol && !helpless(me) && seatAt(me, peers) >= 0) i ? talk || (side0 ??= ["Otur", "otur"]) : ((i = "Otur"), (interactFn = () => doAct("otur")));
+  if (me.ride && !i) {
+    let p = besideMe();
+    if (p) ((i = p.name + " ile yarış"), (interactFn = () => sendDuel(p.tag, SPRINT)));
+  }
   if (helpless(me)) i = "";
   if (aloft) ((i = "Dolaptan in"), (interactFn = () => stepDown("Bir tur daha ister misin?")));
+  let eye = ui("goz");
+  (eye.classList.toggle("on", !!prefs.goz), eye.setAttribute("aria-pressed", !!prefs.goz));
   ((ui("interact").hidden = !i), (ui("interact").textContent = i));
   let side = side0;
   if (talk) side = talk;
@@ -8948,7 +9103,7 @@ var controls = makeControls({
   pad(button, down) {
     if (!down) return;
     if (stage.on) return void stage.key({ 0: stage.asking ? "Digit1" : "Space", 2: "Digit2", 3: "Digit3", 4: "Digit4", 5: "Digit5", 1: stage.chatting ? "Escape" : "" }[button]);
-    let id = { 0: "interact", 2: "@vur", 3: "mount", 1: "@tekme", 4: "cam", 5: "@siyir", 12: "extra", 8: "mapBtn", 9: "pause" }[button];
+    let id = { 0: "interact", 2: "@vur", 3: "mount", 1: "@tekme", 4: "cam", 13: "goz", 5: "@siyir", 12: "extra", 8: "mapBtn", 9: "pause" }[button];
     if (!id) return;
     if (id === "pause" && !ui("modal").hidden) return closeSheet();
     if (!ui("modal").hidden || inMenu || range) return;
@@ -9050,7 +9205,7 @@ addEventListener("keydown", (n) => {
     return;
   }
   if (n.repeat) return;
-  let r = { KeyE: "interact", KeyF: "mount", KeyC: "cam", KeyM: "mapBtn", KeyT: "phone", KeyV: "extra" }[t];
+  let r = { KeyE: "interact", KeyF: "mount", KeyC: "cam", KeyZ: "goz", KeyM: "mapBtn", KeyT: "phone", KeyV: "extra" }[t];
   if (r) {
     (n.preventDefault(), i(ui(r)));
     return;
@@ -9081,6 +9236,52 @@ function honk(down) {
     if (p.idle && Math.random() < 0.4) chatter(p.k + p.i, Math.random() < 0.6 ? "kilpayi" : "kizgin", 130);
 }
 var freezeUntil = 0;
+/** Kendi gözünden bakılıyor mu? Yere düşünce, otururken, namazda ve arkadaşın aracında kamera arkadadır. */
+var eyesOn = (n) => !!prefs.goz && !n.seat && !n.dead && !n.f?.down && !n.pr && !n.sit && !n.dance && !aloft && !n.law?.jail;
+var run = newRun(),
+  runCars = [];
+/** Yol puanının bir adımı: yakındaki araçlar, polisler ve araba süren arkadaşlar */
+function runStep() {
+  if (!me.ride && !run.p) return;
+  runCars.length = 0;
+  if (me.ride && me.v > 10) {
+    for (let i = 0; i < CARS.length; i++) {
+      let q = trafficAt(i, worldTime);
+      if (Math.abs(q[0] - me.x) < 16 && Math.abs(q[1] - me.z) < 16) runCars.push([i, q[0], q[1], q[3], bodyOf(i)]);
+    }
+    for (let p of peers) if (p.ride && Math.abs(p.x - me.x) < 16 && Math.abs(p.z - me.z) < 16) runCars.push([p.tag, p.x, p.z, p.a, isCar(p.b) ? CAR_BODY : [0.35, 1]]);
+  }
+  stepRun(run, me, runCars, isCar(me.b) ? 0.88 : 0.36);
+}
+var runNote = 0;
+function runHud(now) {
+  let box = ui("puan"),
+    [total, combo, note] = box.children;
+  for (let e of run.out.splice(0)) {
+    if (prefs.noScore || inMenu) continue;
+    if (e.k === "bitti") {
+      if (e.p >= 300 && !race) toast((e.best ? "Yeni rekor · " : "Yol puanı · ") + e.p.toLocaleString("tr"), 2200);
+      continue;
+    }
+    note.className = e.k;
+    note.textContent = { yakin: "YAKIN GEÇİŞ", makas: "ÇILGIN GEÇİŞ", ara: "MAKAS", teker: e.d + "° TEKER " + e.m + " m" }[e.k] + " +" + e.p + (e.best ? " · REKOR" : "");
+    note.style.animation = "none";
+    (note.offsetWidth, (note.style.animation = ""));
+    runNote = now + 1500;
+    e.k !== "teker" && prefs.sound && sound?.play({ k: "whoosh", x: me.x + e.side * 1.5, z: me.z, p: 1.1 });
+    e.k === "ara" && buzz(15);
+  }
+  let on = !prefs.noScore && !inMenu && me.ride && !race && !stage.on && (run.p >= 60 || run.now > 0) && ui("modal").hidden;
+  if (box.hidden === on) box.hidden = !on;
+  if (!on) return;
+  let set = (q, t) => q.textContent !== t && (q.textContent = t);
+  set(total, Math.floor(run.p).toLocaleString("tr"));
+  set(combo, run.k > 1 ? "KOMBO x" + run.k : "");
+  if (run.now) ((note.className = "teker"), set(note, run.now + "° TEKER " + Math.floor(run.lift) + " m"));
+  else if (now > runNote) set(note, "");
+}
+/** Yan yana sürülen arkadaş: tek dokunuşla yarış istenir */
+var besideMe = () => (!room || !me.ride || me.rk || race || Math.abs(me.v) < 3 ? null : peers.find((p) => p.ride && !p.rk && Math.abs(p.v) > 3 && Math.hypot(p.x - me.x, p.z - me.z) < 15));
 /** Sokakta olanların ekrana ve titreşime yansıması. */
 function streetEvents() {
   for (let e of events.splice(0)) {
@@ -9563,19 +9764,22 @@ function helpSheet() {
     "Görevler · Telefon → Görevler. On iki görevin her birinin bir sonu var; bitirince biter, istersen yeniden yapıp süreni geçersin.",
     "Rekabet · Arkadaşınla oynarken Telefon → Rekabet isteği gönder. Kurye, taksi, para, otoban, köşe avı, gol ve kavga kapışması var; kabul ederse başlar, kazanan kupa alır.",
     "Arkadaşının taksisi · Arkadaşın vardiyadaysa Taksi çağır listesinde en üstte çıkar. Kabul edince seni almaya gelir, adrese varınca ücreti ödersin.",
-    "Otoban ve Yenişehir · Eski Havaalanı’ndan güneye 2,6 km otoban iner, trafiği azdır; ortasında dinlenme tesisi, sonunda Yenişehir var. Yarış listesinde Otoban Sprinti de bulunur.",
+    "Otoban ve Yenişehir · Eski Havaalanı’ndan güneye 2,6 km otoban iner; yolda ışıklı tünel, ortasında dinlenme tesisi, sonunda Yenişehir var. Yarış listesinde Otoban Sprinti de bulunur.",
     "Taksicilik · Durakta “Taksiye bin”e bas, “Taksiye çık”ı seç. El kaldıran müşterinin yanında dur, adresine götür. Çarpmadan, hız yapmadan gidersen beş yıldız ve bahşiş alırsın; her beşinci müşteride durak prim verir.",
     "Esnaf · Dükkânlarda “Konuş” ya da “Sohbet et”e bas. Güzel cevap verdikçe ve paket getirdikçe dostluk artar: 3 olunca veresiye ya da avans, 6 olunca yüzde on indirim. Borcunu üç gün içinde kapat; Telefon → Mahalle hayatı’ndan da ödeyebilirsin.",
     "Nermin Butik · Ege Kurye’nin köşesinin arkasında. Şapka, gözlük, zincir, atkı, çanta ve kumaş renkleri var; üstünde dener, beğenirsen alırsın.",
     "Ev · Taş Ev’deki Ali’ye “Satılık ev var mı?” de. Daire 3000 ₺, villa 12000 ₺; taksit de olur. Evinde uyur, üstünü değişir, dolaptan yer, garajından aracını bakımlı hâlde alırsın.",
     "Tayfalar · Yedi köşeyi Çınarlılarla Sanayililer paylaşır. Selam verip tanışınca katılabilirsin. Karşı köşeyi yumruk yumruğa alırsan günde 25 ₺ bölge payı gelir; onlar da bazen saldırır, üç dakikada yetişirsen köşe sende kalır.",
+    "Bakış · Üstteki göz düğmesi motorda, arabada ve yayan kendi gözünden bakışa geçirir; yeniden basınca arkadan görürsün.",
+    "Yol puanı · Hızlı sürünce işler. Araçların dibinden geçmek yakın geçiş, iki aracın arasından geçmek makas sayılır; üst üste yaptıkça kombo büyür. Çarpınca sıfırlanır, rekorun Telefon → Başarılar’ın üstünde durur. Tek tekerin derecesi ve metresi de yazılır.",
+    "Yol yarışı · Arkadaşınla yan yana sürerken çıkan “ile yarış” düğmesine bas; kabul ederse hemen başlar, 1500 metreyi ilk bitiren kazanır.",
     "Kamera · Nereye çevirirsen orada kalır. Araçtayken ok tuşuyla tekrar öne bakarsın; Ayarlar’dan arkadan takibe de alabilirsin.",
     "Ara sokaklar · Beş adanın ortasından geçit geçer; her birinde başka bir tayfa oturur. Haritada mavi ya da turuncu ateşle görünürler.",
     "Hava · Gün 24 dakikada döner, arada yağmur yağar. İkisini de Ayarlar’dan sabitleyebilirsin.",
   ])
     p(t);
   matchMedia("(any-pointer:fine)").matches &&
-    p("Klavye · WASD yürü, Shift koş, X sessiz yürü, Boşluk fren, F bin/in, E etkileşim, V ikinci düğme (sohbet, soygun), J vur, K tekme, L gard, I savuştur, B yumruk, bıçak ya da silah (silahta J ya da fareyle tık ateş eder), G selam, H korna, Q/R kamera, T telefon, M harita, Esc menü");
+    p("Klavye · WASD yürü, Shift koş, X sessiz yürü, Boşluk fren, F bin/in, E etkileşim, V ikinci düğme (sohbet, soygun), J vur, K tekme, L gard, I savuştur, B yumruk, bıçak ya da silah (silahta J ya da fareyle tık ateş eder), G selam, H korna, Q/R kamera, Z kendi gözünden bakış, T telefon, M harita, Esc menü");
   n("Kapat", closeSheet, "primary");
 }
 /** Can, aranma seviyesi ve kavga düğmeleri. */
@@ -9721,7 +9925,7 @@ function frame(n) {
       } else i = aloft || stage.on || me.seat ? [0, 0, 0, 0] : walkInput(c.x, c.y, c.run, camYaw);
       // Kübra yanında sürerken çarpışılmaz; öbürlerine çarpılır
       let foes = tellable(me, room) ? taleRiders().filter((f) => !f.pal) : [];
-      (step(me, i, foes.length ? [...peers, ...foes] : peers, ((Date.now() + clockSkew) % 864e5) / 1e3), raceTick(), (acc -= STEP));
+      (step(me, i, foes.length ? [...peers, ...foes] : peers, ((Date.now() + clockSkew) % 864e5) / 1e3), runStep(), raceTick(), (acc -= STEP));
       tellable(me, room) && stepTale(me, stage.on || !!race || !!aloft || !!me.rob || !!me.join || !!me.taksi || !!me.savas);
       if (frozen || inMenu) break;
     }
@@ -9738,6 +9942,7 @@ function frame(n) {
   heistTick(n);
   darkTick();
   raceHud();
+  runHud(n);
   soundscape(t);
   if (frozen && n - lastDraw < 420) return;
   lastDraw = n;

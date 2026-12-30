@@ -238,3 +238,13 @@ body:has(#modal.fitting:not([hidden])) :is(#hud,#bubbles,#ping){visibility:hidde
 @media(max-width:700px){#deal:not([hidden]){top:calc(var(--v) + 188px)}}
 @media(orientation:landscape) and (max-height:360px){#deal:not([hidden]){top:calc(var(--v) + 8px);left:118px}}
 .arranging #deal,.aloft #deal{display:none}
+
+/* Kendi gözünden bakış ve yol puanı */
+#goz.on{background:#ffca39;color:#17130a}
+#puan:not([hidden]){position:fixed;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 58px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;z-index:2;pointer-events:none;text-align:center;white-space:nowrap;color:#fff;text-shadow:0 2px 5px #0009,0 0 2px #000a}
+#puan b{font:900 clamp(26px,5.4vh,40px)/1 Barlow,system-ui,sans-serif;letter-spacing:.01em}
+#puan i{font:900 17px/1.15 Barlow,system-ui,sans-serif;color:#ff3b30;min-height:19px}
+#puan span{font:800 17px/1.25 Barlow,system-ui,sans-serif;animation:puan .35s}
+#puan .makas,#puan .ara{color:#ffd22e}
+@keyframes puan{0%{scale:1.45;opacity:.2}100%{scale:1;opacity:1}}
+@media(orientation:portrait){#puan:not([hidden]){top:calc(max(10px,env(safe-area-inset-top)) + 160px);left:74%}body:has(#hud.eyes) #puan:not([hidden]){top:calc(max(10px,env(safe-area-inset-top)) + 66px);left:62%}}

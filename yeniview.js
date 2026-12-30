@@ -1,10 +1,10 @@
 // Otobanın, dinlenme tesisinin ve Yenişehir'in görüntüsü. Duvarların ve direklerin yeri yeni.js'ten gelir.
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, Mesh, MeshLambertMaterial, MeshPhongMaterial, Object3D, PlaneGeometry, RepeatWrapping, TorusGeometry } from "./three.module.min.js";
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, PlaneGeometry, RepeatWrapping, TorusGeometry } from "./three.module.min.js";
 import { block, tint, tube } from "./city.js";
 import { gent, lady } from "./folk.js";
 import { sitting as sitDown, upright as stand } from "./farview.js";
 import { dice } from "./far.js";
-import { CITY, REST, WAY, hazeBetween, hillAt, wayX, wayY } from "./map.js";
+import { CITY, REST, TUNNEL, WAY, hazeBetween, hillAt, wayX, wayY } from "./map.js";
 import { LOTS, REST_AT, SIGNS, massOf } from "./yeni.js";
 
 const { PI, abs, max, min, sin, cos, hypot, floor } = Math;
@@ -15,7 +15,12 @@ const smooth = (a, b, v) => {
 const HUES = [0x8fb4c8, 0x7fa3a0, 0x9aa7c4, 0xc4b08a],
   WALLS = [0xe9dfcd, 0xd9c4ac, 0xcfd6d8, 0xe2cdbb];
 /** Yol kenarındaki tepeler: yola yakın düz, uzakta yükselir. Tesisin ve şehrin çevresi düzdür. */
-function slopeOf(x, z) {
+const covered = (z) => z >= TUNNEL.z0 && z < TUNNEL.z1;
+function slopeOf(x, z, cover = covered(z)) {
+  const h = bareSlope(x, z);
+  return cover ? max(h, wayY(z) + 7.6 * (1 - smooth(34, 95, abs(x - wayX(z))))) : h;
+}
+function bareSlope(x, z) {
   const d = abs(x - wayX(z)),
     rest = x > wayX(z) && z > REST.z0 - 60 && z < REST.z1 + 60 ? smooth(70, 160, d) : 1,
     far = smooth(24, 150, d) * rest * (1 - 0.94 * smooth(3700, 3960, z));
@@ -30,9 +35,10 @@ function mesher() {
     c = new Color();
   return {
     pos,
-    quad(a, b, d, e, hex, k = 1) {
+    /** q: b ve e köşelerinin parlaklığı (yoksa hepsi aynıdır) */
+    quad(a, b, d, e, hex, k = 1, q = k) {
       c.set(hex);
-      for (const p of [a, b, d, d, b, e]) (pos.push(...p), col.push(c.r * k, c.g * k, c.b * k), uv.push(p[0] / 5, p[2] / 5));
+      for (const p of [a, b, d, d, b, e]) (pos.push(...p), ((v) => col.push(c.r * v, c.g * v, c.b * v))(p === b || p === e ? q : k), uv.push(p[0] / 5, p[2] / 5));
     },
     done(mat) {
       const g = new BufferGeometry();
@@ -89,13 +95,13 @@ export function makeHighway(scene, { tree, grove }, { canvasTex, mergeGeometries
       const wear = (z) => 0.94 + 0.1 * dice(floor(z / 10), 3, 5);
       for (const s of [-1, 1]) {
         const [a, b] = s > 0 ? [0, 12.4] : [-12.4, 0];
-        (strip(road, z0, z1, [a, 0.035], [b, 0.035], 0x55595c, wear), strip(road, z0, z1, s > 0 ? [12.4, 0.035] : [-H - 0.4, 0.035], s > 0 ? [H + 0.4, 0.035] : [-12.4, 0.035], 0x6d6e6b, 1));
+        (strip(road, z0, z1, [a, 0.035], [b, 0.035], 0x474a4e, (z) => wear(z) * (covered(z) ? 0.72 : 1)), strip(road, z0, z1, s > 0 ? [12.4, 0.035] : [-H - 0.4, 0.035], s > 0 ? [H + 0.4, 0.035] : [-12.4, 0.035], 0x6d6e6b, 1));
         const line = (u, w, from = z0, to = z1, hex = 0xf2efe4) => strip(lines, from, to, [u - w / 2, 0.055], [u + w / 2, 0.055], hex, 1);
-        (line(s * 12.35, 0.18), line(s * 1.15, 0.16, z0, z1, 0xf0c64a));
-        for (let z = Math.ceil(z0 / 12) * 12; z < z1 - 5; z += 12) for (const u of [4.9, 8.6]) line(s * u, 0.13, z, z + 5);
+        (line(s * 12.35, 0.24), line(s * 1.15, 0.2, z0, z1, 0xf0c64a));
+        for (let z = Math.ceil(z0 / 12) * 12; z < z1 - 5; z += 12) for (const u of [4.9, 8.6]) line(s * u, 0.19, z, z + 5);
         // korkuluk: iki yatay kuşak ve direkleri; tesisin önünde açık
         for (let z = z0; z < z1 - 0.01; z += STEP) {
-          if (z < 1400 || (s > 0 && atRest(z))) continue;
+          if (z < 1400 || covered(z) || (s > 0 && atRest(z))) continue;
           const e = min(z1, z + STEP),
             u = s * H;
           for (const [h, t] of [[0.42, 0.62], [0.66, 0.86]]) (iron.quad(at(u, z, t), at(u, e, t), at(u, z, h), at(u, e, h), 0xaab2b6, 0.95), iron.quad(at(u, e, t), at(u, z, t), at(u, e, h), at(u, z, h), 0xaab2b6, 0.95));
@@ -109,7 +115,7 @@ export function makeHighway(scene, { tree, grove }, { canvasTex, mergeGeometries
           for (let i = 1; i < cols.length; i++) {
             const p = (q, v) => {
                 const x = wayX(v) + s * q;
-                return [x, i === 1 && q === cols[0] ? wayY(v) - 0.02 : slopeOf(x, v) - 0.04, v];
+                return [x, i === 1 && q === cols[0] && !covered(z) ? wayY(v) - 0.02 : slopeOf(x, v, covered(z)) - 0.04, v];
               },
               [a, b, c, d] = [p(cols[i - 1], z), p(cols[i - 1], e), p(cols[i], z), p(cols[i], e)],
               hex = [0x6f8f48, 0x8a9a55, 0x57783a, 0x98a25c][floor(4 * dice(i, floor(z / 20), s + 3))];
@@ -117,15 +123,33 @@ export function makeHighway(scene, { tree, grove }, { canvasTex, mergeGeometries
           }
         }
       }
+      // tünelin üstü: aynı çim tepeye bağlanır
+      for (let z = max(z0, TUNNEL.z0); z < min(z1, TUNNEL.z1) - 0.01; z += 20) {
+        const e = z + 20;
+        for (let i = 0; i < 4; i++) {
+          const [u, w] = [-15 + i * 7.5, -7.5 + i * 7.5],
+            y = (q) => 7.56 + 0.7 * cos((q / 15) * PI * 0.5);
+          land.quad(at(u, z, y(u)), at(u, e, y(u)), at(w, z, y(w)), at(w, e, y(w)), [0x6f8f48, 0x8a9a55, 0x57783a][floor(3 * dice(i, z, 9))]);
+        }
+      }
       // orta duvar
       for (let z = z0; z < z1 - 0.01; z += STEP) {
-        if (z < WAY.z0 || open(z)) continue;
+        if (z < WAY.z0 || open(z) || covered(z)) continue;
         const e = min(z1, z + STEP);
         for (const s of [-1, 1]) {
           const [p, q] = s > 0 ? [e, z] : [z, e];
           (iron.quad(at(s * 0.14, p, 0.86), at(s * 0.14, q, 0.86), at(s * 0.18, p, 0.34), at(s * 0.18, q, 0.34), 0xc9c6bc, floor(z / 10) % 2 ? 1 : 0.95), iron.quad(at(s * 0.18, p, 0.34), at(s * 0.18, q, 0.34), at(s * 0.34, p, 0), at(s * 0.34, q, 0), 0xb4b1a7));
         }
         iron.quad(at(-0.14, z, 0.86), at(-0.14, e, 0.86), at(0.14, z, 0.86), at(0.14, e, 0.86), 0xd9d6cc);
+      }
+      // orta refüjde çift kollu lambalar
+      for (let z = Math.ceil(z0 / 100) * 100 + 50; z < z1; z += 100) {
+        if (z < WAY.z0 || open(z) || open(z + STEP) || covered(z)) continue;
+        const post = (p, q, w, hex) => {
+          for (const [a, b] of [[w, 0], [0, w]]) for (const k of [1, -1]) iron.quad([p[0] - a * k, p[1], p[2] - b * k], [q[0] - a * k, q[1], q[2] - b * k], [p[0] + a * k, p[1], p[2] + b * k], [q[0] + a * k, q[1], q[2] + b * k], hex);
+        };
+        post(at(0, z, 0.8), at(0, z, 11), 0.09, 0x8b9196);
+        for (const s of [-1, 1]) for (const [y, hex, w] of [[11, 0x8b9196, 0.07], [10.86, 0xfff3d0, 0.12]]) for (const k of [1, -1]) iron.quad(at(y < 11 ? s * 2.4 : 0, z - w * k, y), at(s * 3.5, z - w * k, y + 0.06), at(y < 11 ? s * 2.4 : 0, z + w * k, y), at(s * 3.5, z + w * k, y + 0.06), hex);
       }
       yield add(road.done(ground), z0, z1);
       yield add(lines.done(paint), z0, z1);
@@ -145,10 +169,73 @@ export function makeHighway(scene, { tree, grove }, { canvasTex, mergeGeometries
       if (wood.length) yield add(grove(wood), z0, z1);
       z0 = z1;
     }
+    yield* tunnel(add);
+    yield overpass(add);
     // Yenişehir: ada ada kuleler, çevre çimi ve arkadaki uzak kuleler
     towers = yield* skyline();
     for (const m of towers.list) yield add(m, CITY.z0 - 40, CITY.z1);
     yield add(around(), CITY.z0 - 60, CITY.z1 + 400);
+  }
+  /** Işıklı tünel: kum rengi duvarlar, koyu tavan, sıra sıra lamba. Işığı köşelere işlenmiştir. */
+  function* tunnel(add) {
+    const { z0, z1, half: H, top: T } = TUNNEL,
+      inner = new MeshBasicMaterial({ vertexColors: true, side: 2 }),
+      face = new MeshLambertMaterial({ vertexColors: true, side: 2 }),
+      glow = (z) => 0.56 + 0.44 * (0.5 + 0.5 * cos((z / 20) * 2 * PI)) ** 1.5;
+    for (let a = z0; a < z1; a += 200) {
+      const m = mesher(),
+        b = min(z1, a + 200);
+      for (let z = a; z < b; z += 5) {
+        const e = z + 5,
+          band = (u, h, w, g, hex, p = 1, q = p) => {
+            // yukarısı lambaya yakındır: iki kenar ayrı parlar
+            const n = 2;
+            for (let i = 0; i < n; i++) {
+              const [s, t] = [i / n, (i + 1) / n],
+                v = p + (q - p) * (s + 0.5 / n);
+              m.quad(at(u + (w - u) * s, z, h + (g - h) * s), at(u + (w - u) * s, e, h + (g - h) * s), at(u + (w - u) * t, z, h + (g - h) * t), at(u + (w - u) * t, e, h + (g - h) * t), hex, v * glow(z), v * glow(e));
+            }
+          };
+        for (const s of [-1, 1]) {
+          for (const [u, k] of [[H, -1], [0.36, 1]]) {
+            (band(s * u, 0, s * u, 1.05, 0x4a4038, 0.55, 0.75), band(s * u, 1.05, s * u, 1.17, 0xf0dcae, 0.85), band(s * u, 1.17, s * u, T - 1, 0xd8b483, 0.62, 1.02), band(s * u, T - 1, s * (u + k * 0.95), T, 0xb8935f, 1, 0.55));
+          }
+          band(s * 1.31, T, s * (H - 0.95), T, 0x2c2723, 0.7);
+          // yaya kenarı
+          (band(s * H, 0.22, s * (H - 0.75), 0.22, 0x8d8273, 0.8), band(s * (H - 0.75), 0.22, s * (H - 0.75), 0.03, 0xd9c79b, 0.7));
+          if ((z / 5) % 2 === 0) for (const u of [4.6, 10.6]) (m.quad(at(s * u - 0.17, z + 0.6, T - 0.1), at(s * u - 0.17, z + 4.2, T - 0.1), at(s * u + 0.17, z + 0.6, T - 0.1), at(s * u + 0.17, z + 4.2, T - 0.1), 0xfffbe6, 3.4), m.quad(at(s * u - 0.5, z + 0.3, T - 0.02), at(s * u - 0.5, z + 4.5, T - 0.02), at(s * u + 0.5, z + 0.3, T - 0.02), at(s * u + 0.5, z + 4.5, T - 0.02), 0xd9ab66, 0.95));
+          // kaçış kapıları ve yeşil ışığı
+          if (z % 100 === 60) (m.quad(at(s * (H - 0.03), z + 1, 0.22), at(s * (H - 0.03), z + 2.3, 0.22), at(s * (H - 0.03), z + 1, 2.5), at(s * (H - 0.03), z + 2.3, 2.5), 0x2f7a4a, 0.8), m.quad(at(s * (H - 0.04), z + 1, 2.7), at(s * (H - 0.04), z + 2.3, 2.7), at(s * (H - 0.04), z + 1, 3.2), at(s * (H - 0.04), z + 2.3, 3.2), 0x4dff9a, 1.2));
+        }
+      }
+      const o = m.done(inner);
+      o.receiveShadow = false;
+      yield add(o, a, b);
+    }
+    // ağızlar: beton alın duvarı, kanatları ve sarı siyah kenar
+    const m = mesher();
+    for (const [z, s] of [[z0, -1], [z1, 1]]) {
+      const y = z + s * 0.25,
+        wall = (u, h, w, g, hex, o = 0) => m.quad(at(u, z, h).with(2, y + s * o), at(w, z, h).with(2, y + s * o), at(u, z, g).with(2, y + s * o), at(w, z, g).with(2, y + s * o), hex);
+      (wall(-46, T, 46, 9.4, 0xc9c1b1), wall(-46, -1, -H, T, 0xc9c1b1), wall(H, -1, 46, T, 0xc9c1b1), wall(-0.45, 0, 0.45, T, 0xc9c1b1), wall(-46, 9.4, 46, 9.9, 0xe4ddce, 0.12), wall(-H, T, H, T + 0.35, 0x3a3733, 0.05));
+      m.quad(at(-46, z, 9.9).with(2, y + s * 0.12), at(46, z, 9.9).with(2, y + s * 0.12), at(-46, z, 9.9).with(2, y - s * 0.7), at(46, z, 9.9).with(2, y - s * 0.7), 0xe4ddce);
+      for (const u of [-H, H]) for (let i = 0; i < 10; i++) wall(u + Math.sign(u) * 0.02, 0.2 + i * 0.4, u + Math.sign(u) * 0.42, 0.6 + i * 0.4, i % 2 ? 0x1b1b1b : 0xf0c02a, 0.06);
+      for (let i = 0; i < 12; i++) wall(-42 + i * 7.4, 7.1, -42 + i * 7.4 + 0.12, 9.2, 0xb2aa99, 0.03);
+    }
+    yield add(m.done(face), z0 - 1, z1 + 1);
+  }
+  /** Otobanın üstünden geçen köprü */
+  function overpass(add) {
+    const m = mesher(),
+      z = 3120,
+      box = (u, w, h, g, d, hex, dz = 0) => {
+        const c = (p, y, q) => at(p, z, y).with(2, z + dz + q);
+        (m.quad(c(u, g, d), c(w, g, d), c(u, h, d), c(w, h, d), hex, 1), m.quad(c(w, g, -d), c(u, g, -d), c(w, h, -d), c(u, h, -d), hex, 0.9), m.quad(c(u, g, -d), c(w, g, -d), c(u, g, d), c(w, g, d), hex, 1.05), m.quad(c(u, h, d), c(w, h, d), c(u, h, -d), c(w, h, -d), hex, 0.6), m.quad(c(u, g, -d), c(u, g, d), c(u, h, -d), c(u, h, d), hex, 0.85), m.quad(c(w, g, d), c(w, g, -d), c(w, h, d), c(w, h, -d), hex, 0.85));
+      };
+    (box(-60, 60, 6.6, 7.6, 4.2, 0xc4beb0), box(-60, 60, 7.6, 8.5, 0.12, 0xdad4c6, 4.1), box(-60, 60, 7.6, 8.5, 0.12, 0xdad4c6, -4.1));
+    for (const u of [-17.5, 17.5, -38, 38]) for (const d of [-2.4, 2.4]) box(u - 0.45, u + 0.45, -2, 6.6, 0.45, 0xb0aa9c, d);
+    const o = m.done(new MeshLambertMaterial({ vertexColors: true, side: 2 }));
+    return add(o, z - 6, z + 6);
   }
   /** Şehrin dışı: çim, alçak sınır duvarı ve ufuktaki sırtlar */
   function around() {
