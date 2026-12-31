@@ -2820,12 +2820,14 @@ function driverSays(i, ticks) {
 // Trafiğin önüne çıkabilecekler dörtlü dörtlü durur: [x, z, yarı en, yarı boy]. Diziler her adımda yeniden
 // doldurulur, yenisi açılmaz; bellek dolup boşalırken oyun takılmasın diye.
 var inWay = [],
+  backing = [], // geri çekilmekte olan araçlar
   feet = [],
   oneCar = [0, 0, 0, 0],
   carsNow = [],
   walkNow = [],
   groupGo = [],
-  roomAhead = 0; // clearAhead'in ikinci yanıtı: önündeki boş yol
+  roomAhead = 0, // clearAhead'in ikinci yanıtı: önündeki boş yol
+  inside = 0; // üçüncüsü: önündeki aracın ne kadar içine girmiş (m)
 function putInWay(p, b) {
   let s = Math.abs(Math.sin(p.a)),
     c = Math.abs(Math.cos(p.a)),
@@ -2846,6 +2848,7 @@ function crowdInWay(p) {
 function clearAhead(list, x, z, h, w, l, g, q, sight = 30) {
   let m = 1,
     room = 1e3,
+    deep = 0,
     s = Math.sin(h),
     c = Math.cos(h),
     as = Math.abs(s),
@@ -2857,9 +2860,11 @@ function clearAhead(list, x, z, h, w, l, g, q, sight = 30) {
     if (y <= 0 || y > sight || Math.abs(dx * c + dz * s) >= w + ac * list[i + 2] + as * list[i + 3] + 0.16) continue;
     let gap = y - l - as * list[i + 2] - ac * list[i + 3];
     room = Math.min(room, gap - 0.35);
+    if (list[i + 2] + list[i + 3] > 1) deep = Math.max(deep, -gap);
     m = Math.min(m, clamp((gap - g) / q, 0, 1));
   }
   roomAhead = Math.max(0, room);
+  inside = deep;
   return m;
 }
 /**
@@ -2898,6 +2903,7 @@ function stepTraffic(n, t, P = NONE) {
       fast = CARS[i][6] || 1,
       m = clearAhead(inWay, x, z, h, 0.95, l, 0.8, 6 * fast, 30 * fast),
       room = roomAhead / fast,
+      back = inside > 0.2 || (backing[i] && roomAhead === 0), // bir araçla iç içe kalmış (arkadaşınki başka ekrandan gelir): geri çekilir
       s = ax === "z" ? z : x,
       u = s * carsNow[i][2],
       byLight = 1;
@@ -2920,6 +2926,7 @@ function stepTraffic(n, t, P = NONE) {
         // aynı yoldaki öndeki araç
         let lap = LAPS[i],
           gap = ((CARS[j][2] - start - 7 * (delays.c[j] - delays.c[i])) % lap + lap) % lap - l - bodyOf(j)[1];
+        if (gap < 0.45) back = !0; // öndeki geri geliyorsa yer açar
         if (gap < 12) ((lane = Math.min(lane, clamp((gap - 1.8) / 7, 0, 1))), (room = Math.min(room, Math.max(0, gap - 0.9))));
       } else if (bx !== ax && fast < 2 && delays.cf[j] < 0.15) {
         // kavşakta kalmış araç
@@ -2948,6 +2955,12 @@ function stepTraffic(n, t, P = NONE) {
       // odanın saatine yavaşça uyar: geri gitmez, önündekine de girmez
       let e = fix > 0 ? Math.min(fix, go / 7) : -Math.min(-fix, 0.6 * dt, Math.max(0, room - go) / 7, m < 0.12 ? 0 : 1);
       ((go -= e * 7), (delays.fix.c[i] = Math.abs(fix - e) < 1e-4 ? 0 : fix - e));
+    }
+    backing[i] = back;
+    if (back) {
+      clearAhead(inWay, x, z, h + Math.PI, 0.95, l, 0.8, 5);
+      go = -Math.min((2.4 * dt) / fast, roomAhead / fast);
+      delays.cf[i] = 0;
     }
     delays.c[i] -= go / 7;
   }
@@ -6029,6 +6042,14 @@ function makeRenderer(n, t) {
     g.rotation.x = Math.atan(slopeAt(x, z, s, -c, 1.2));
     if (car) g.rotation.z = Math.atan(slopeAt(x, z, c, s, 0.8));
   }
+  /** Arabanın gövdesi gazda ve frende bir an belli belirsiz esner, hemen düzelir; tekerlekler yerdedir. Hızlıyken ani frende
+   *  arka tekerlekler bir an birkaç santim kalkar (F.hop, radyan). */
+  function flex(F, pitch, k, v) {
+    F.used = (F.used || 0) + (pitch - (F.used || 0)) * (1 - Math.exp(-k * 2.2));
+    let jolt = F.used - pitch;
+    F.hop = (F.hop || 0) + ((v > 9 ? clamp((jolt - 0.045) * 0.6, 0, 0.02) : 0) - (F.hop || 0)) * (1 - Math.exp(-k * 10));
+    return (F.dive += (clamp((pitch - F.used) * 0.3, -0.018, 0.015) - F.dive) * (1 - Math.exp(-k * 9)));
+  }
   /** Yokuşta: süren araç yola uyar, ayaktaki insan dik durur, yerde yatan eğime yatar; altındaki gölge hep eğimlidir. */
   function slant(F, D, car, k) {
     let { x, z } = F.g.position;
@@ -6351,12 +6372,13 @@ function makeRenderer(n, t) {
       let it = D.lift || 0,
         st = 1 - Math.exp(-k * 14);
       ((F.body.rotation.z += ((D.lean || 0) - F.body.rotation.z) * st), (F.lift += (it - F.lift) * st));
-      let $ = isCar(K) ? 0 : suspension(F, (D.pitch || 0) * Math.max(0, 1 - F.lift * 5), k, K === 0);
+      let $ = isCar(K) ? flex(F, D.pitch || 0, k, D.v) : suspension(F, (D.pitch || 0) * Math.max(0, 1 - F.lift * 5), k, K === 0);
       (F.motor.userData.roll(D.v * k, D.turn || 0, !!D.braking, $),
-        isCar(K) ? (F.body.rotation.x += ((D.pitch || 0) - F.body.rotation.x) * st) : (F.body.rotation.x = F.lift + $));
-      let N = isCar(K) ? F.body.rotation.x : F.lift;
+        (F.body.rotation.x = F.lift + $ - (F.hop || 0)));
+      let N = F.lift;
       ((F.body.position.y =
         Math.abs(Math.sin(N)) * WHEEL[K][0] +
+        Math.sin(F.hop || 0) * WHEEL[K][0] +
         (1 - Math.cos(F.body.rotation.z)) * (K === 0 ? 0.055 : isCar(K) ? 0.24 : BIKES[K]?.[3] ?? 0.043) +
         (HANDLING[K].wheelie ? WHEEL[K][1] * (1 - Math.cos(N)) : 0)),
         (F.body.position.z = HANDLING[K].wheelie ? WHEEL[K][0] * (1 - Math.cos(N)) + WHEEL[K][1] * Math.sin(N) : 0));
@@ -7162,10 +7184,14 @@ function openSheet(n) {
 }
 const coatItem = (c) => WEAR.findIndex((w) => w[1] === 4 && w[3] === c), // rengin dolaptaki sırası
   coatName = (c) => ["Yeşil", "Hardal", "Bordo", "Mavi", "Krem", "Siyah"][c] || WEAR[coatItem(c)][0].split(" ")[0];
+const NAME_MAX = 100;
+const fullName = (v) => (typeof v == "string" && v.slice(0, NAME_MAX).trim()) || "Oyuncu";
+/** Dar yerlerde (baş üstü, harita, bildirim) uzun adın kısası; tamamı listede ve profilde yazar */
+const shortName = (v) => ([...v].length > 20 ? [...v].slice(0, 19).join("").trimEnd() + "…" : v);
 function characterSheet(n) {
   let { btn: t, p: e, input: i, row: r } = openSheet("Karakterim"),
     s = i(prefs.name, "Takma ad");
-  ((s.maxLength = 14),
+  ((s.maxLength = NAME_MAX),
     (preview = { style: prefs.style, coat: prefs.coat, helmet: prefs.helmet, yaw: 2.82, wear: me.wear }),
     ui("modal").classList.add("fitting"),
     (ui("menu").style.visibility = "hidden"));
@@ -7676,7 +7702,8 @@ function safePeer(q) {
       helmet: d.helmet === !0,
       kit: d.kit === !0,
       braking: d.braking === !0,
-      name: t(d.name).slice(0, 16) || "Oyuncu",
+      name: shortName(fullName(d.name)),
+      full: fullName(d.name),
       say: g(d.say, 5),
       sayN: g(d.sayN, 1e6 + 1),
       side: f(d.side, 1),
@@ -8109,11 +8136,11 @@ function rivalSheet() {
   if (peers.length === 1) return duelSheet(peers[0]);
   let { btn: n, p } = openSheet("Rekabet · kime?");
   p(peers.length ? "Kazandığın kupa " + (me.kupa || 0) + ", kaybettiğin " + (me.kayip || 0) + "." : "Şu an odada yalnızsın. Arkadaşın gelince buradan istek gönderirsin.");
-  peers.forEach((o) => n(o.name + (o.kupa ? " · " + o.kupa + " kupa" : ""), () => duelSheet(o), "primary"));
+  peers.forEach((o) => n(o.full + (o.kupa ? " · " + o.kupa + " kupa" : ""), () => duelSheet(o), "primary"));
   peers.length || n("Davet et", inviteSheet, "primary");
 }
 function duelSheet(o) {
-  let { btn: n, p } = openSheet(o.name + " ile rekabet");
+  let { btn: n, p } = openSheet(o.full + " ile rekabet");
   p("Kazandığın kupa " + (me.kupa || 0) + ", kaybettiğin " + (me.kayip || 0) + ".");
   DUELS.forEach((d, i) => (n(d.name, () => sendDuel(o.tag, i), "primary"), p(d.text + ".")));
 }
@@ -8259,6 +8286,12 @@ function mapSheet() {
     if (!tied) ((cx = x - (px - vw / 2) / scale()), (cy = y - (py - vh / 2) / scale()));
     redraw();
   }
+  /** Arkadaşın işaretinin ekrandaki yeri (harita dışındaysa kenarda) ve gerçek yeri */
+  let seat = (o) => {
+    let px = vw / 2 + (o.x - cx) * scale(),
+      py = vh / 2 + (zm(o.z) - cy) * scale();
+    return [Math.max(20, Math.min(vw - 20, px)), Math.max(40, Math.min(vh - 20, py)), px, py];
+  };
   let redraw = () => (asked ||= requestAnimationFrame(() => ((asked = 0), c.isConnected && draw())));
   let g = c.getContext("2d");
   function draw() {
@@ -8316,7 +8349,21 @@ function mapSheet() {
       ((g.fillStyle = "#e5352b"), (g.strokeStyle = "white"), (g.lineWidth = 1.6 * big), g.beginPath(), g.moveTo(q.x, y), g.arc(q.x, y - 15 * big, 7.5 * big, 2.6, 0.54), g.closePath(), g.fill(), g.stroke());
       ((g.fillStyle = "white"), g.beginPath(), g.arc(q.x, y - 15 * big, 2.8 * big, 0, 7), g.fill());
     }
-    for (let o of peers) (dot(o.x, o.z, (5.5 * big) / u, "#4bfff5", "", "#0b3b3a"), label(o.x, o.z, -10, o.name));
+    g.save();
+    // Arkadaşlar her yakınlıkta aynı boyda; ekranın dışındakinin adı ve uzaklığı kenarda durur
+    for (let o of peers) {
+      let [x, y, px, py] = seat(o),
+        away = Math.hypot(px - x, py - y) > 24,
+        text = o.name + (away ? " · " + Math.round(Math.hypot(o.x - me.x, o.z - me.z)) + " m" : "");
+      (g.setTransform(sharp, 0, 0, sharp, x * sharp, y * sharp), (g.fillStyle = "#4bfff555"), g.beginPath(), g.arc(0, 0, 18, 0, 7), g.fill());
+      ((g.fillStyle = "#4bfff5"), (g.strokeStyle = "#06292b"), (g.lineWidth = 2.5), g.beginPath(), g.arc(0, 0, 11, 0, 7), g.fill(), g.stroke());
+      (g.save(), g.rotate(away ? Math.atan2(px - x, y - py) : o.a), (g.fillStyle = "#06292b"), g.beginPath(), g.moveTo(0, -8), g.lineTo(5.5, 5.5), g.lineTo(0, 2.5), g.lineTo(-5.5, 5.5), g.closePath(), g.fill(), g.restore());
+      ((g.font = "bold 14px sans-serif"), (g.textAlign = "center"));
+      let w = g.measureText(text).width / 2 + 7,
+        at = Math.max(w + 4 - x, Math.min(vw - w - 4 - x, 0));
+      ((g.fillStyle = "#4bfff5"), g.fillRect(at - w, -37, 2 * w, 20), (g.fillStyle = "#06292b"), g.fillText(text, at, -22));
+    }
+    g.restore();
     (g.save(), g.translate(me.x, zm(me.z)), g.rotate(me.a), g.scale(big, big), (g.fillStyle = "white"), (g.strokeStyle = "#12191c"), (g.lineWidth = 2), g.beginPath(), g.moveTo(0, -10), g.lineTo(7, 8), g.lineTo(0, 4), g.lineTo(-7, 8), g.closePath(), g.fill(), g.stroke(), g.restore());
   }
   let fit = () => {
@@ -8376,7 +8423,7 @@ function mapSheet() {
       gap = zm(farAt),
       z = y <= WATERLINE ? y : y < gap ? WATERLINE + (y - WATERLINE) / thin : y < zm(wayAt) ? y + farAt - gap : y < zm(cityAt) ? wayAt + (y - zm(wayAt)) / slim : y + cityAt - zm(cityAt),
       near = (list, m) => list.map(([a, b, i]) => [Math.hypot(a - x, zm(b) - y), i]).filter((q) => q[0] < m).sort((a, b) => a[0] - b[0])[0]?.[1],
-      friend = near(peers.map((o) => [o.x, o.z, o.tag]), 12 * reach),
+      friend = peers.map((o) => [Math.hypot(seat(o)[0] - px, seat(o)[1] - py), o.tag]).filter((q) => q[0] < 22).sort((a, b) => a[0] - b[0])[0]?.[1],
       place = near(PLACES.map(([, a, b], i) => [a, b, i]), 9 * reach);
     if (friend !== undefined) ((goal = -3), (follow = friend));
     else if (place !== undefined) goal = place;
@@ -8415,7 +8462,7 @@ function navSheet() {
   n(shown ? "Yol çizgisini kapat" : "Yol çizgisini aç · " + aim().name, () => ((routeOn = !shown), (muted = shown ? routeKey() : ""), closeSheet()), "primary");
   n("Haritadan seç", mapSheet);
   if (peers.length) p("Arkadaşların · basınca bulunduğu yere yol gösterir");
-  for (let o of peers) n(o.name + " · " + away(o), () => head(-3, o.tag), goal === -3 && follow === o.tag ? "primary" : "");
+  for (let o of peers) n(o.full + " · " + away(o), () => head(-3, o.tag), goal === -3 && follow === o.tag ? "primary" : "");
   if (peers.length) p("Yerler");
   me.gv && n("Görev · " + MISSIONS[me.gv.i].name, () => head(-4), goal === -4 ? "primary" : "");
   taleGoal() && n("Hikâye · " + taleAim(me).name, () => head(-1), goal === -1 ? "primary" : "");
@@ -9488,7 +9535,7 @@ function streetEvents() {
 var hum = []; // yolda sırayla söylenecek sözler: [konuşan, sıra]
 var stage = makeStage({
   loud: () => prefs.sound && !prefs.mute && !!sound,
-  name: () => prefs.name,
+  name: () => shortName(prefs.name),
   tell: (key, line, ticks, heard) => (tell(key, line, ticks), (chat.get(key).heard = heard)), // heard: sesini sahne kendisi istedi
   loading: (key) => prefs.sound && !prefs.mute && !!sound?.voices.loading(key),
   hush: (key) => (chat.delete(key), sound?.voices.hush(key)),
