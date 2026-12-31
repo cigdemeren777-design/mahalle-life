@@ -8203,12 +8203,13 @@ function drawSouth(g, zm = (z) => z) {
   ((g.fillStyle = "#8c9293"), g.fillRect(-CITY.half, zm(CITY.z0), 2 * CITY.half, zm(CITY.z1) - zm(CITY.z0)));
   for (let [a, b, kind] of LOTS) ((g.fillStyle = { park: "#587756", meydan: "#b9a88a", saha: "#7f9a55" }[kind] || "#4d5a66"), g.fillRect(a, zm(b), 38, 38));
 }
-/** Büyük harita: dokunulan yer hedef olur. Boğaz kısaltılarak çizilir, karşı yaka altındadır; harita aşağı kaydırılır. */
+var mapZoom = 1.5; // büyük haritanın son yakınlığı; 1: haritanın eni ekrana sığar
+/** Büyük harita: sürüklenir, iki parmakla ya da düğmelerle yakınlaşır; dokunulan yer hedef olur ve yolu çizilir. Boğaz ile otoban kısaltılır. */
 function mapSheet() {
   let { btn: n, p } = openSheet("Harita"),
     go = n("Yola çık", () => closeSheet(), "primary"),
     c = document.createElement("canvas"),
-    s = 2.1,
+    frame = document.createElement("div"),
     thin = 0.3, // boğazın kısaltması
     farAt = 2 * MIDSEA - WATERLINE,
     slim = 0.09, // otobanın kısaltması
@@ -8220,11 +8221,54 @@ function mapSheet() {
     ox = 186,
     oz = 180,
     H = oz + Math.ceil(zm(MAP_END + 14));
-  ((c.width = W * s), (c.height = H * s), (c.className = "bigmap"), c.setAttribute("aria-label", "Büyük harita"));
-  ui("sheet").append(c);
+  ((c.className = "bigmap"), c.setAttribute("aria-label", "Büyük harita"), (frame.className = "mapframe"));
+  let tool = (sign, name, fn) => {
+    let b = document.createElement("button");
+    ((b.textContent = sign), b.setAttribute("aria-label", name), (b.onclick = fn), frame.append(b));
+  };
+  frame.append(c);
+  tool("+", "Yakınlaştır", () => zoomTo(mapZoom * 1.6));
+  tool("−", "Uzaklaştır", () => zoomTo(mapZoom / 1.6));
+  tool("◎", "Bulunduğum yer", () => ((tied = !0), zoomTo(Math.max(mapZoom, 1.5))));
+  go.before(frame); // düğme belirince harita yerinden oynamaz
+  let vw = 1,
+    vh = 1,
+    sharp = 1,
+    cx = 0, // ekranın ortasındaki harita noktası
+    cy = 0,
+    tied = !0, // sürüklenene kadar harita oyuncuyu izler
+    path = null,
+    pathKey = "",
+    asked = 0;
+  let scale = () => (vw / W) * mapZoom;
+  /** Yakınlığı ve ortayı haritanın sınırları içinde tutar */
+  function settleView() {
+    mapZoom = Math.max(Math.min(1, (vh / H / vw) * W), Math.min(8, mapZoom));
+    if (tied) ((cx = me.x), (cy = zm(me.z)));
+    let a = vw / scale() / 2,
+      b = vh / scale() / 2;
+    cx = a >= ox ? 0 : Math.max(a - ox, Math.min(ox - a, cx));
+    cy = b >= H / 2 ? H / 2 - oz : Math.max(b - oz, Math.min(H - oz - b, cy));
+  }
+  /** (px, py): yerinde kalacak ekran noktası */
+  function zoomTo(z, px = vw / 2, py = vh / 2) {
+    let x = cx + (px - vw / 2) / scale(),
+      y = cy + (py - vh / 2) / scale();
+    mapZoom = z;
+    settleView();
+    if (!tied) ((cx = x - (px - vw / 2) / scale()), (cy = y - (py - vh / 2) / scale()));
+    redraw();
+  }
+  let redraw = () => (asked ||= requestAnimationFrame(() => ((asked = 0), c.isConnected && draw())));
   let g = c.getContext("2d");
   function draw() {
-    (g.setTransform(s, 0, 0, s, ox * s, oz * s), (g.fillStyle = "#3c4d50"), g.fillRect(-ox, -oz, W, H));
+    settleView();
+    let k = scale() * sharp,
+      u = Math.min(1.7, mapZoom ** -0.7), // işaretler ve yazılar haritayla aynı hızda büyümez
+      big = mapZoom ** -0.7, // ok, iğne ve yol en uzaktan da seçilir
+      names = mapZoom > 0.8;
+    (g.setTransform(1, 0, 0, 1, 0, 0), (g.fillStyle = "#3c4d50"), g.fillRect(0, 0, c.width, c.height));
+    g.setTransform(k, 0, 0, k, c.width / 2 - cx * k, c.height / 2 - cy * k);
     ((g.fillStyle = "#b9a88a"), g.fillRect(-ox, 167, W, 9), (g.fillStyle = "#e3cd97"), g.fillRect(-ox, 176, W, 11));
     (g.save(), g.translate(0, WATERLINE * (1 - thin)), g.scale(1, thin), drawStrait(g), g.restore());
     ((g.fillStyle = "#a07c4e"), g.fillRect(BEACH.pier.x - 2, 176, 4, 34), (g.fillStyle = "#8c9293"));
@@ -8240,35 +8284,48 @@ function mapSheet() {
     drawSouth(g, zm);
     let q = aim(goal);
     let way = routeShown() && !q.loose && roomAt(me.x, me.z) < 0;
-    way && strokeRoute(g, findRoute(me.x, me.z, q.x, q.z, me.a), 5.4, zm);
+    if (way) {
+      let key = [me.x, me.z, q.x, q.z].map((v) => Math.round(v)).join();
+      if (key !== pathKey) ((pathKey = key), (path = findRoute(me.x, me.z, q.x, q.z, me.a)));
+      strokeRoute(g, path, 5.4 * big, zm);
+    }
     let dot = (x, z, r, hue, t = "", line) => {
-        ((g.fillStyle = hue), g.beginPath(), g.arc(x, zm(z), r, 0, 7), g.fill());
-        line && ((g.strokeStyle = line), (g.lineWidth = 2), g.stroke());
-        t && ((g.fillStyle = "white"), (g.font = "bold 9px sans-serif"), (g.textAlign = "center"), g.fillText(t, x, zm(z) + 3.3));
+        ((g.fillStyle = hue), g.beginPath(), g.arc(x, zm(z), r * u, 0, 7), g.fill());
+        line && ((g.strokeStyle = line), (g.lineWidth = 2 * u), g.stroke());
+        t && ((g.fillStyle = "white"), (g.font = "bold " + 9 * u + "px sans-serif"), (g.textAlign = "center"), g.fillText(t, x, zm(z) + 3.3 * u));
       },
-      label = (x, z, t, side = 0) => {
-        ((g.font = "bold 8.4px sans-serif"), (g.textAlign = "center"));
-        let w = g.measureText(t).width / 2 + 2,
-          a = Math.max(-ox + w, Math.min(ox - w, x + side * (w + 6)));
-        ((g.fillStyle = "#101a1ecc"), g.fillRect(a - w, z - 7, 2 * w, 9.6), (g.fillStyle = "white"), g.fillText(t, a, z + 0.4));
+      // dy: yazının noktaya göre yeri
+      label = (x, z, dy, t, side = 0) => {
+        if (!names) return;
+        ((g.font = "bold " + 8.4 * u + "px sans-serif"), (g.textAlign = "center"));
+        let w = g.measureText(t).width / 2 + 2 * u,
+          y = zm(z) + dy * u,
+          a = Math.max(-ox + w, Math.min(ox - w, x + side * (w + 6 * u)));
+        ((g.fillStyle = "#101a1ecc"), g.fillRect(a - w, y - 7 * u, 2 * w, 9.6 * u), (g.fillStyle = "white"), g.fillText(t, a, y + 0.4 * u));
       };
     CREWS.forEach((q, id) => dot(q.x, q.z, 5.4, SIDES[holder(me, id)].hue, "", me.hedef?.id === id ? "#fff" : "#1a1410"));
     // Ege Kurye’nin yazısı solda durur, sağında butiğin işareti var
-    PLACES.forEach(([t, x, z], k) => k < 9 && (dot(x, z, 4.4, "#26363c", "", "#ffce32"), label(x, z + (k ? 3 : 6), t, x < 0 || !k ? -1 : 1)));
+    PLACES.forEach(([t, x, z], k) => k < 9 && (dot(x, z, 4.4, "#26363c", "", "#ffce32"), label(x, z, k ? 3 : 6, t, x < 0 || !k ? -1 : 1)));
     kubraFor(me) && dot(kubraFor(me).x, kubraFor(me).z, 4.5, "#ff6fae");
     for (let [x, z, t, hue] of [...MAP_MARKS, ...FAR_MARKS, ...LAND_MARKS, ...NEW_MARKS, ...TUNE_MARKS, ...lifeMarks(me)]) dot(x, z, 7, hue, t);
-    for (let q of [...STOPS, ...FAR_STOPS, ...COUNTRY_STOPS, ...NEW_STOPS]) label(q.x, zm(q.z) + (q.name === "Karşı Çarşı" || q.name === "Pınarköy" ? -11 : 17), q.name);
-    (dot(PLACES[POLICE][1], PLACES[POLICE][2], 6, "#1b3c8c", "★"), label(STATION.x + 3, STATION.z - 10, "Karakol"));
+    for (let q of [...STOPS, ...FAR_STOPS, ...COUNTRY_STOPS, ...NEW_STOPS]) label(q.x, q.z, q.name === "Karşı Çarşı" || q.name === "Pınarköy" ? -11 : 17, q.name);
+    (dot(PLACES[POLICE][1], PLACES[POLICE][2], 6, "#1b3c8c", "★"), label(STATION.x + 3, STATION.z, -10, "Karakol"));
     dot(q.x, q.z, 6, "#ffcc32", "", "#4a3300");
     if (way || (goal === -2 && pin)) {
       let y = zm(q.z);
-      ((g.fillStyle = "#e5352b"), (g.strokeStyle = "white"), (g.lineWidth = 1.6), g.beginPath(), g.moveTo(q.x, y), g.arc(q.x, y - 15, 7.5, 2.6, 0.54), g.closePath(), g.fill(), g.stroke());
-      ((g.fillStyle = "white"), g.beginPath(), g.arc(q.x, y - 15, 2.8, 0, 7), g.fill());
+      ((g.fillStyle = "#e5352b"), (g.strokeStyle = "white"), (g.lineWidth = 1.6 * big), g.beginPath(), g.moveTo(q.x, y), g.arc(q.x, y - 15 * big, 7.5 * big, 2.6, 0.54), g.closePath(), g.fill(), g.stroke());
+      ((g.fillStyle = "white"), g.beginPath(), g.arc(q.x, y - 15 * big, 2.8 * big, 0, 7), g.fill());
     }
-    for (let o of peers) (dot(o.x, o.z, 5.5, "#4bfff5", "", "#0b3b3a"), label(o.x, zm(o.z) - 10, o.name));
-    (g.save(), g.translate(me.x, zm(me.z)), g.rotate(me.a), (g.fillStyle = "white"), (g.strokeStyle = "#12191c"), (g.lineWidth = 2), g.beginPath(), g.moveTo(0, -10), g.lineTo(7, 8), g.lineTo(0, 4), g.lineTo(-7, 8), g.closePath(), g.fill(), g.stroke(), g.restore());
+    for (let o of peers) (dot(o.x, o.z, (5.5 * big) / u, "#4bfff5", "", "#0b3b3a"), label(o.x, o.z, -10, o.name));
+    (g.save(), g.translate(me.x, zm(me.z)), g.rotate(me.a), g.scale(big, big), (g.fillStyle = "white"), (g.strokeStyle = "#12191c"), (g.lineWidth = 2), g.beginPath(), g.moveTo(0, -10), g.lineTo(7, 8), g.lineTo(0, 4), g.lineTo(-7, 8), g.closePath(), g.fill(), g.stroke(), g.restore());
   }
-  draw();
+  let fit = () => {
+    let r = frame.getBoundingClientRect();
+    if (!r.width) return;
+    ((vw = r.width), (vh = r.height), (sharp = Math.min(devicePixelRatio, 2)), (c.width = vw * sharp), (c.height = vh * sharp), draw());
+  };
+  new ResizeObserver(fit).observe(frame);
+  fit();
   // oyun arkada sürerken haritadaki yerin de ilerler
   let was = "",
     live = setInterval(() => {
@@ -8276,15 +8333,51 @@ function mapSheet() {
       let at = [me, ...peers].map((q) => Math.round(q.x) + "," + Math.round(q.z) + "," + q.a.toFixed(1)).join();
       if (at !== was) ((was = at), draw());
     }, 400);
-  c.onclick = (e) => {
-    let r = c.getBoundingClientRect(),
-      x = ((e.clientX - r.left) / r.width) * W - ox,
-      y = ((e.clientY - r.top) / r.height) * H - oz,
+  // bir parmak sürükler, iki parmak yakınlaştırır; kıpırdamadan bırakılan dokunuş hedef seçer
+  let fingers = new Map(),
+    still = !1,
+    from = [0, 0],
+    spot = (e) => {
+      let r = c.getBoundingClientRect();
+      return [e.clientX - r.left, e.clientY - r.top];
+    },
+    grip = () => {
+      let [a, b = a] = [...fingers.values()];
+      return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1])];
+    };
+  c.onpointerdown = (e) => {
+    if (e.button) return;
+    fingers.set(e.pointerId, spot(e));
+    ((still = fingers.size === 1), (from = spot(e)));
+    try {
+      c.setPointerCapture(e.pointerId);
+    } catch {}
+  };
+  c.onpointermove = (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    let now = spot(e);
+    if (still && Math.hypot(now[0] - from[0], now[1] - from[1]) < 9) return;
+    let [ax, ay, ad] = grip();
+    fingers.set(e.pointerId, now);
+    let [bx, by, bd] = grip();
+    ((still = tied = !1), (cx -= (bx - ax) / scale()), (cy -= (by - ay) / scale()));
+    ad > 12 && bd > 12 ? zoomTo((mapZoom * bd) / ad, bx, by) : redraw();
+  };
+  c.onpointerup = (e) => {
+    fingers.delete(e.pointerId) && still && !fingers.size && choose(...from);
+    still = !1;
+  };
+  c.onpointercancel = (e) => (fingers.delete(e.pointerId), (still = !1));
+  c.onwheel = (e) => (e.preventDefault(), (tied = !1), zoomTo(mapZoom * Math.exp(-e.deltaY * 0.0022), ...spot(e)));
+  function choose(px, py) {
+    let x = cx + (px - vw / 2) / scale(),
+      y = cy + (py - vh / 2) / scale(),
+      reach = Math.min(1.7, mapZoom ** -0.8),
       gap = zm(farAt),
       z = y <= WATERLINE ? y : y < gap ? WATERLINE + (y - WATERLINE) / thin : y < zm(wayAt) ? y + farAt - gap : y < zm(cityAt) ? wayAt + (y - zm(wayAt)) / slim : y + cityAt - zm(cityAt),
       near = (list, m) => list.map(([a, b, i]) => [Math.hypot(a - x, zm(b) - y), i]).filter((q) => q[0] < m).sort((a, b) => a[0] - b[0])[0]?.[1],
-      friend = near(peers.map((o) => [o.x, o.z, o.tag]), 12),
-      place = near(PLACES.map(([, a, b], i) => [a, b, i]), 9);
+      friend = near(peers.map((o) => [o.x, o.z, o.tag]), 12 * reach),
+      place = near(PLACES.map(([, a, b], i) => [a, b, i]), 9 * reach);
     if (friend !== undefined) ((goal = -3), (follow = friend));
     else if (place !== undefined) goal = place;
     else {
@@ -8294,16 +8387,19 @@ function mapSheet() {
     }
     ((routeOn = !0), (muted = ""));
     let far = roadLength(me.x, me.z, aim().x, aim().z);
+    // yolun başı ekranda değilse harita ikinizi birden gösterecek kadar uzaklaşır
+    let to = aim(),
+      half = (a, b, v) => Math.abs(a - b) * scale() > v / 2 - 12;
+    tied = !1;
+    if (half(me.x, cx, vw) || half(zm(me.z), cy, vh)) {
+      mapZoom = Math.min(mapZoom, Math.min(vw / (Math.abs(to.x - me.x) + 50), vh / (Math.abs(zm(to.z) - zm(me.z)) + 60)) / (vw / W));
+      ((cx = (to.x + me.x) / 2), (cy = (zm(to.z) + zm(me.z)) / 2));
+    }
     (draw(), toast(aim().name + " · " + (far < 950 ? Math.round(far / 10) * 10 + " m" : (far / 1e3).toFixed(1).replace(".", ",") + " km") + " · yol gösteriliyor"));
     go.hidden = !1;
-  };
+  }
   go.hidden = !routeShown();
-  // harita, bulunduğun yer ortada açılır
-  requestAnimationFrame(() => {
-    let box = ui("sheet");
-    box.scrollTop = c.offsetTop + ((zm(me.z) + oz) / H) * c.clientHeight - box.clientHeight * 0.5;
-  });
-  p("Gitmek istediğin yere dokun: işaretlenir, yolu çizilir. Arkadaşına dokunursan ona götürür. Mavi köşeler Çınarlıların, turuncular Sanayililerin; N butik, ⌂ ev.");
+  p("Gitmek istediğin yere dokun: işaretlenir, yolu çizilir. İki parmakla ya da + − ile yakınlaştır, sürükleyerek gez; ◎ seni ortalar. Arkadaşına dokunursan ona götürür. Mavi köşeler Çınarlıların, turuncular Sanayililerin; N butik, ⌂ ev.");
   taleGoal() && goal !== -1 && n("Hikâye hedefi · " + taleAim(me).name, () => head(-1), "primary");
   n("Liste olarak göster", navSheet);
 }
