@@ -4153,6 +4153,17 @@ function pray(n, e) {
   return TIMES[n.pr.k][0] + " namazı";
 }
 function actBase(n, t, e = []) {
+  // Motorlarım'dan sipariş: yalnızca garaja eklenir; bindiğin ya da park ettiğin araca dokunmaz, veresiye yazılmaz
+  if (/^siparis\d+$/.test(t)) {
+    let l = +t.slice(7),
+      c = VEHICLES[l];
+    if (!c?.price) return "Bu araç satılmaz";
+    if (n.fleet[l]) return "Zaten garajında";
+    if (n.cash < c.price) return "Bakiye yetersiz";
+    n.cash -= c.price;
+    n.fleet[l] = { color: c.color, kit: !1 };
+    return c.name + " garajına geldi";
+  }
   if (t === "nitro") return nitroGo(n, ownRide(n)) ?? "";
   if (t === "otur") {
     if (n.sit) return (standUp(n), "");
@@ -7946,6 +7957,16 @@ function small(text) {
   q.textContent = text;
   return q;
 }
+const rideNote = (i) => VEHICLES[i].note || ["Hafif scooter, sakin sürüş", "Kurye motoru, her işe gelir", "Kapalı araba, yağmurda ıslanmazsın"][i];
+/** Fotoğraflı araç düğmesi: adı, fiyatı, hızı, notu */
+function rideCard(btn, i, tag, go) {
+  let card = btn("", go, "ridecard"),
+    text = document.createElement("span"),
+    name = document.createElement("b");
+  name.textContent = VEHICLES[i].name + " · " + tag;
+  text.append(name, small(Math.round(VEHICLES[i].max * 3.6) + " km/sa · " + rideNote(i)));
+  card.append(ridePhoto(i), text);
+}
 function shopSheet(n) {
   let { btn: t, p: e, row: i } = openSheet((distTo(me, n) < 9 || roomAt(me.x, me.z) >= 0 ? PLACES[n][0] : BRANCHES.find((q) => branchNear(me) === q.of && Math.hypot(q.x - me.x, q.z - me.z) < 6)?.name || PLACES[n][0]) + " · " + purse()),
     r = ownRide(me);
@@ -7954,14 +7975,7 @@ function shopSheet(n) {
       VEHICLES.forEach((s, o) =>
         {
           if (!s.price) return; // parayla alınmayan
-          let card = t("", () => doAct((me.fleet[o] ? "use" : "buy") + o), "ridecard"),
-            text = document.createElement("span"),
-            name = document.createElement("b"),
-            note = document.createElement("small");
-          name.textContent = s.name + " · " + (me.fleet[o] ? "Seç" : fair(me, 3, s.price) + " ₺");
-          text.append(name, note);
-          card.append(ridePhoto(o), text);
-          note.textContent = Math.round(s.max * 3.6) + " km/sa · " + (s.note || ["Hafif scooter, sakin sürüş", "Kurye motoru, her işe gelir", "Kapalı araba, yağmurda ıslanmazsın"][o]);
+          rideCard(t, o, me.fleet[o] ? "Seç" : fair(me, 3, s.price) + " ₺", () => doAct((me.fleet[o] ? "use" : "buy") + o));
         },
       ),
     n === 1 && t("Tost ve ayran · " + fair(me, 1, 20) + " ₺ · can ve tokluk dolar", () => doAct("eat")));
@@ -8321,8 +8335,10 @@ function navSheet() {
 }
 function motorsSheet(n = me.fleet[me.b] ? me.b : 1) {
   let { btn: t, p: e, row: i } = openSheet("Motorlarım"),
-    r = i();
-  for (let s of [11, 15, 14, 13, 10, 9, 7, 5, 4, 6, 1, 3, 0, 8, 2]) {
+    r;
+  motorTabs(t, i, !1);
+  r = i();
+  for (let s of [11, 15, 14, 13, 10, 9, 7, 5, 4, 6, 1, 3, 0, 16, 8, 2]) {
     if (s !== 1 && !me.fleet[s]) continue;
     t(VEHICLES[s].name, () => motorsSheet(s), n === s ? "primary" : "", r).setAttribute(
       "aria-pressed",
@@ -8352,8 +8368,40 @@ function motorsSheet(n = me.fleet[me.b] ? me.b : 1) {
       s <= 2.25 && t(isCar(n) ? "Araca bin" : "Motora bin", () => doAct("ride"), "primary"));
   }
   (t("Yanımda oluştur", () => doAct("spawn" + n), "primary"),
-    me.park && e("Yeni konum seçilince önceki motor kaldırılır."),
-    me.fleet[0] || e("Ada 50’yi Ada Motor’dan satın alabilirsin."));
+    me.park && e("Yeni konum seçilince önceki motor kaldırılır."));
+}
+function motorTabs(btn, row, buy) {
+  let r = row();
+  btn("Garajım", () => motorsSheet(), buy ? "" : "primary", r).setAttribute("aria-pressed", String(!buy));
+  btn("Satın al", () => buySheet(), buy ? "primary" : "", r).setAttribute("aria-pressed", String(buy));
+}
+/** Motorlarım → Satın al: araçlar ucuzdan pahalıya; dokununca aracın sayfası açılır */
+function buySheet(n) {
+  let { btn: t, p: e, row: i } = openSheet("Motorlarım · " + purse());
+  motorTabs(t, i, !0);
+  if (n == null) {
+    let list = VEHICLES.map((v, k) => k).filter((k) => VEHICLES[k].price && !me.fleet[k]);
+    list.sort((a, b) => VEHICLES[a].price - VEHICLES[b].price);
+    list.length ? e("Aldığın araç garajına gelir; istediğin yerde yanında oluşturursun.") : e("Satılan bütün araçlar garajında.");
+    for (let k of list) rideCard(t, k, VEHICLES[k].price + " ₺", () => buySheet(k));
+    return;
+  }
+  let v = VEHICLES[n],
+    photo = ridePhoto(n);
+  photo.classList.add("big");
+  ui("sheet").append(photo);
+  e(v.name + " · " + Math.round(v.max * 3.6) + " km/sa · " + rideNote(n));
+  if (me.cash < v.price) e("Fiyatı " + v.price + " ₺ · " + Math.ceil(v.price - me.cash) + " ₺ eksiğin var.");
+  else
+    t(
+      "Satın al · " + v.price + " ₺",
+      () => {
+        let said = act(me, "siparis" + n, peers);
+        (me.fleet[n] && sound?.play({ k: "coin" }), persist(), motorsSheet(me.fleet[n] ? n : void 0), toast(said));
+      },
+      "primary",
+    );
+  t("Diğer araçlar", () => buySheet());
 }
 function phoneSheet() {
   let { btn: n, p: t, row: e } = openSheet(prefs.name + " · " + purse());
