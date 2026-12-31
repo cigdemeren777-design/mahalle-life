@@ -249,19 +249,6 @@ const end = (list, u, v) => ({ p: at(list, u, v), n: normalAt(list, u, v) }),
       [, zf, zr, , df, dr, pf, pr] = row(list, v),
       u = z < zf + df ? (acos(clamp((zf + df - z) / df) ** (pf / 2)) * 2) / PI : z > zr - dr ? 3 - (acos(clamp((z - zr + dr) / dr) ** (pr / 2)) * 2) / PI : 1 + (z - zf - df) / (zr - dr - zf - df);
     return end(list, u, v);
-  },
-  /** üstten bakışta (x, z): kaput */
-  above = (x, z) => {
-    let a = 0,
-      b = LOW.length - 1;
-    for (let i = 0; i < 26; i++) {
-      let m = (a + b) / 2,
-        q = row(LOW, m),
-        d = max(0, (q[1] + q[4] - z) / q[4]);
-      (abs(x) / q[3]) ** q[6] + d ** q[6] < 1 ? (a = m) : (b = m);
-    }
-    let q = row(LOW, a);
-    return end(LOW, (asin(clamp(abs(x) / q[3]) ** (q[6] / 2)) * 2) / PI, a);
   };
 
 /** Üçgen listelerini renk adına göre toplar; sonunda geometriye çevirir. Hepsi sağ yarıdır, sola aynalanır. */
@@ -402,7 +389,6 @@ const outward = (tris, m) =>
       s = [0, 1, 2].reduce((q, k) => q + n[k] * (t[0].p[k] + t[1].p[k] + t[2].p[k] - 3 * m[k]), 0);
     return s < 0 ? [t[0], t[2], t[1]].map((q) => ({ ...q, n: n.map((c) => -c) })) : t;
   });
-const mirrorX = (line) => line.map(([x, y]) => [-x, y]);
 
 // ---- fotoğraftan ölçülen çizgiler
 const ARC = curve([[-0.7, 1.044, 1], [-0.561, 1.149], [-0.369, 1.291], [-0.153, 1.4], [0.04, 1.452], [0.24, 1.474], [0.45, 1.481], [0.76, 1.466], [1.025, 1.424], [1.24, 1.358], [1.352, 1.306], [1.396, 1.25], [1.374, 1.192], [1.29, 1.13], [1.17, 1.1], [0.88, 1.08], [0.4, 1.063], [-0.08, 1.052]], true, 4),
@@ -461,7 +447,6 @@ function build() {
     behind = (t) => t[0].u > 1.99 && t[1].u > 1.99 && t[2].u > 1.99,
     xy = (p) => [p[0], p[1]],
     zy = (p) => [p[2], p[1]],
-    any = () => true,
     piece,
     take = (which, plane, poly) => (([piece, tris] = region(tris, which, plane, poly)), piece);
   // çamurluk ağızları
@@ -720,8 +705,7 @@ export function suvBody(h, paint, open, neon) {
     else if (HUES[name] !== undefined) part(o, g, HUES[name], 0, 0, 0);
   }
   box(o, 0x0b0905, 0, 0.17, 0, 1.5, 0.03, 3.9);
-  let black = HUES.gloss,
-    matte = HUES.matte;
+  let black = HUES.gloss;
   part(o, FIN, black, 0, 0, 0);
   for (let q of [-1, 1]) {
     // ayna: kol, kabuk, altında ince parlak çizgi, arkasında cam

@@ -3,7 +3,7 @@
 import { AdditiveBlending, CircleGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry } from "./three.module.min.js";
 import { block, flatVehicle, glows, tint, tube } from "./city.js";
 
-const { PI, hypot, sin, cos } = Math;
+const { PI, hypot, sin } = Math;
 const WOOD = 0x8d6740,
   DARK = 0x23262b;
 const TAGS = [

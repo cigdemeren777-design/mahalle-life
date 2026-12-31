@@ -1135,7 +1135,6 @@ function bob(H) {
     const dome = y > 0.24 ? Math.sqrt(max(0, 1 - ((y - 0.24) / (top - 0.24)) ** 2.3)) : 1;
     if (y > 0.24) [w, f, b] = H.shape(0.24);
     const low = smooth(0.17, -0.08, y),
-      a = abs(t),
       wave = (0.0016 * sin(t * 26) + 0.0012 * sin(t * 41 + 1) + 0.0008 * sin(t * 67)) * smooth(0.37, 0.28, y);
     const W = (w + lift + 0.012 * low + wave - thick) * dome,
       F = (f + lift + 0.006 * smooth(0.27, 0.215, y) + wave - thick) * dome,

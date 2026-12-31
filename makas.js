@@ -1,6 +1,6 @@
 // Yol puanı: hız, yakın geçiş, makas ve tek teker. Yalnızca kurallar; her adım 1/60 saniyedir. Para vermez.
 // n.rek kaydedilir: p en yüksek puan, k en yüksek kombo, m en uzun tek teker (m), d en dik tek teker (derece).
-const { abs, cos, sin, max, min, round, hypot, floor } = Math;
+const { abs, cos, sin, max, min, round, floor } = Math;
 const FAST = 13, // bu hızın (m/sn) altında puan işlemez
   WAIT = 5 * 60, // kombonun ömrü
   NEAR = 1.45, // yakın geçişin yan aralığı (m)

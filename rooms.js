@@ -53,7 +53,6 @@ export const mood = { lit: 0, red: 0, home: false };
 
 export const ball = (r, x, y, z, hex, sx = 1, sy = 1, sz = 1, seg = 12) => tint(new SphereGeometry(r, seg, 8).scale(sx, sy, sz).translate(x, y, z), hex);
 export const disc = (r, h, x, y, z, hex, seg = 16, top = r) => tint(new CylinderGeometry(top, r, h, seg).translate(x, y, z), hex);
-export const ring = (r, t, x, y, z, hex, seg = 24) => tint(new TorusGeometry(r, t, 6, seg).translate(x, y, z), hex);
 
 /** Dört duvarın yardımcıları: [t0, t1] duvar boyunca, side: n s w e */
 export function walls([a0, b0, a1, b1]) {

@@ -77,7 +77,7 @@ export const sitting = (q, o, x, y, z, a) => q.folk.push(...seated(o).map((g) =>
 export const upright = (q, o, x, z, a, y = 0.01) => q.folk.push(...standing({ ...o, turn: -a }).map((g) => g.translate(x, y, z)));
 
 /** Karşı yakadaki yerleri sites.js'in düzenine ekler; hepsi yaklaşınca kurulur. Baştan derlensin diye özel malzemelerinden birer örnek verir. */
-export function farSites({ site, sign, bench, bush, dome, cone, drum, ball, arch, flat, canvasTex, mergeGeometries, kit, G }) {
+export function farSites({ site, sign, bench, bush, cone, drum, ball, arch, flat, canvasTex, mergeGeometries, kit }) {
   /** Dikdörtgen bir yapının dört yanına pencere dizer. faces: hangi yanlar (k, d, g, b), n: her yanda kaç tane */
   const panes = (q, [u0, v0, u1, v1], y, w, h, n, seed, share = 0.45, sides = "kdgb") => {
     const cu = (u0 + u1) / 2,
@@ -360,7 +360,6 @@ export function farSites({ site, sign, bench, bush, dome, cone, drum, ball, arch
             const [a, b] = [at(p0, q0), at(p1, q1)];
             return [min(a[0], b[0]), a[1], max(a[0], b[0]), b[1]];
           },
-          front = y.s > 0 ? "d" : "b", // sokağa bakan yan
           back = y.s > 0 ? "b" : "d";
         // çim, araba yolu, teras, havuz
         box(0.5, 0.5, 37.5, 17.9, 0, 0.012, 0x6f9a4c);

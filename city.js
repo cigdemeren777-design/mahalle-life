@@ -126,7 +126,7 @@ export function flatVehicle(makeVehicle, paintMat, mergeGeometries, t, color) {
 }
 
 export function makeCity(scene, kit) {
-  const { LAMPS, SIGNALS, PARKED, CREWS, STATION, makeVehicle, mergeGeometries, paintMat, canvasTex, lightAt } = kit;
+  const { LAMPS, SIGNALS, PARKED, CREWS, makeVehicle, mergeGeometries, paintMat, canvasTex, lightAt } = kit;
   const mat = new MeshLambertMaterial({ vertexColors: true });
   const o = new Object3D();
   const IRON = 0x31353a;

@@ -2,7 +2,7 @@
 // Murat'ın mavisi ve dönme dolabın kabininde oturan Kübra. Nerede duracaklarını story.js söyler; burası yalnızca çizer.
 import { Mesh, MeshBasicMaterial, PlaneGeometry } from "./three.module.min.js";
 
-const { sin, cos, abs, PI, hypot, min, max, atan2, exp } = Math;
+const { sin, cos, PI, hypot, min, max, atan2, exp } = Math;
 const wrap = (a) => atan2(sin(a), cos(a));
 
 export function makeTaleView(scene, kit) {

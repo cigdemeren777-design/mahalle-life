@@ -20,11 +20,11 @@ import {
 } from "./three.module.min.js";
 import { block, tint, tube } from "./city.js";
 import { quads, veil } from "./mosque.js";
-import { HEADS, ball, crop, disc, headKind, ring, shade, walls } from "./rooms.js";
+import { HEADS, ball, crop, disc, headKind, shade, walls } from "./rooms.js";
 import { BUTIK, HALLS, hallOf } from "./halls.js";
 import { WEAR } from "./closet.js";
 
-const { PI, sin, cos, min, max, abs, hypot, atan2, exp } = Math;
+const { PI, sin, cos, min, max, hypot, atan2, exp } = Math;
 const FLOOR = 0.15;
 
 // ------------------------------------------------------------------ baştakiler

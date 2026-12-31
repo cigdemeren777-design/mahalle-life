@@ -41,17 +41,17 @@ import { makeSound } from "./sound.js";
 import { packStreet, readStreet, agePeer } from "./share.js";
 import { look, groundLook, facadeLook, treeLook, markLook, makeRain, weatherAt, overcast } from "./look.js";
 import { makeAlleys } from "./alleys.js";
-import { ROADS, FAR_ROADS, EDGE, PAVED, QUAY, WATERLINE, SHORE, MIDSEA, WOODS, RIDGE, FAR_END, MAP_END, CITY, NEW_ROADS, NEW_XS, REST, WAY, TUNNEL, inTunnel, southEdge, wayBend, wayX, BRIDGE, RAILS, TRAIL, COUNTRY, LAKE, HILLS, LOOKOUT, crossRoads, elevation, slopeAt, mirror, outside, groundAt, hazeBetween, GROUND_GLSL } from "./map.js";
+import { ROADS, FAR_ROADS, EDGE, PAVED, QUAY, WATERLINE, SHORE, MIDSEA, WOODS, RIDGE, FAR_END, MAP_END, CITY, NEW_ROADS, NEW_XS, REST, WAY, TUNNEL, inTunnel, southEdge, wayBend, wayX, BRIDGE, RAILS, TRAIL, COUNTRY, LAKE, HILLS, LOOKOUT, elevation, slopeAt, outside, groundAt, hazeBetween, GROUND_GLSL } from "./map.js";
 import { BRANCHES, COSTS, NEONS, NEON_NAMES, PAINTS, PAINT_NAMES, PARTS, RIMS, RIM_NAMES, SHED_POSTS, SHED_SOLIDS, branchNear, isTune, lookOf, neonOf, nitroGo, partOf, pipeOf, readLook, rimOf, stepNitro, tuneAct, tuneOf } from "./tune.js";
 import { CAFE, SEATS, seatAt, standUp, stepSeat } from "./seats.js";
 import { SITES, SITE_SOLIDS, SITE_POSTS, SITE_CARS, STOPS, BEACH, onPier, siteAt } from "./places.js";
 import { FAR_SITES, FAR_BLOCKS, FAR_SOLIDS, FAR_POSTS, FAR_CARS, FAR_STOPS } from "./far.js";
 import { COUNTRY_CARS, COUNTRY_POSTS, COUNTRY_SOLIDS, COUNTRY_STOPS, STRIP, cleanDrag, dragHud, dragMove, dragSays, held, lightsOf, packDrag, readDrag, stepDrag } from "./country.js";
-import { LOTS, NEW_CARS, NEW_FLOORS, NEW_POSTS, NEW_SOLIDS, NEW_STOPS, massOf } from "./yeni.js";
+import { LOTS, NEW_CARS, NEW_FLOORS, NEW_POSTS, NEW_SOLIDS, NEW_STOPS } from "./yeni.js";
 import { BUTIK, FIRST_HALL, HALLS, hallAt, hallBlocked, hallDoor, hallOf, planOf } from "./halls.js";
-import { ALI, FOLK, NERMIN, afterDelivery, cleanEsnaf, debts, fair, keeperTalk, late, owed, payAt, settle, tickDebts, trust } from "./esnaf.js";
+import { FOLK, NERMIN, afterDelivery, cleanEsnaf, debts, fair, keeperTalk, owed, payAt, settle, tickDebts, trust } from "./esnaf.js";
 import { NEW_COATS, SLOT_NAMES, WEAR, boughtWear, cleanCloset, closetMove, owns, packWear, priceOfWear, readWear, wornAt } from "./closet.js";
-import { HOMES, cleanHome, garageAt, garageOf, hasHome, homeMove, homeOf, homeShut, homeSpot, hostHere, houseTalk, setHome } from "./home.js";
+import { HOMES, cleanHome, garageOf, hasHome, homeMove, homeOf, homeShut, homeSpot, hostHere, houseTalk, setHome } from "./home.js";
 import { CORNERS, SIDES, cleanTurf, fistsOnly, heldBy, holder, nextCorner, setTurf, spokesman, stepTurf, crewTalk as turfTalk, status as turfNews } from "./turf.js";
 import { CAB, cabAim, cabLine, cabShut, cleanCab, endCab, setCab, startCab, stepCab } from "./cab.js";
 import { TIMES, endPrayer, packPrayer, prayerNow, readPrayer, startPrayer, stepPrayer } from "./prayer.js";
@@ -1050,8 +1050,7 @@ function bake(n, shadow = !0) {
 }
 var DARK = 1381658,
   STEEL = 11187129,
-  GREY = 6449010,
-  BLUE4 = 2431770;
+  GREY = 6449010;
 // Saç, jop, telefon: kumaş dokusu olmayan parçalar
 var gearMat = personLook(new MeshLambertMaterial({ vertexColors: !0 })),
   tinyBall = new SphereGeometry(1, 6, 4);
@@ -2177,37 +2176,19 @@ var WHEEL = [
 function makeBikeBody(o, t, e, kit, front, rear, u) {
   let dark = 0x1d1f26,
     black = 0x121318,
-    pale = 0xf1f0e8,
     pipe = kit ? 0x26262b : STEEL,
     tilt = (m, x, y = 0) => ((m.rotation.x = x), (m.rotation.y = y), m),
-    /** Tekerin üstünü saran çamurluk: açı aralığı radyan, 0 tepe, eksi ön. */
-    fender = (hue, z, a, b, w, gap = 0.028) => {
-      let k = 9;
-      for (let x = 0; x <= k; x++) {
-        let q = a + ((b - a) * x) / k,
-          r = u + gap;
-        tilt(box(o, hue, 0, u + Math.cos(q) * r, z + Math.sin(q) * r, w, 0.02, ((b - a) * r) / k + 0.02), q);
-      }
-    },
-    tank = (list, y, z, hue = e, lean = 0.108) => tilt(part(o, loft(list, "tank", 24), hue, 0, y, z), PI / 2 + lean),
     engine = (w = 0.24, y = 0.43) => {
       (rbox(o, 0x8c9096, 0, y, 0, w, 0.2, 0.36),
         rbox(o, 0x6d7278, 0, y - 0.1, 0.05, w * 0.92, 0.14, 0.27),
         rod(o, STEEL, [-w / 2 - 0.03, y, 0.06], [w / 2 + 0.03, y, 0.06], 0.082),
         rod(o, GREY, [-w / 2 - 0.036, y, 0.06], [w / 2 + 0.036, y, 0.06], 0.04));
     },
-    fins = (x, w) => {
-      for (let m = 0; m < 7; m++) box(o, m % 2 ? GREY : STEEL, x, 0.535 + 0.024 * m, -0.14 - 0.012 * m, w, 0.012, 0.2);
-      rbox(o, 0x8c9096, x, 0.72, -0.24, w * 0.92, 0.055, 0.17);
-    },
     muffler = (a, b, r) => {
       rod(o, pipe, a, b, r);
       let d = a.map((v, k) => (b[k] - v) * 0.07);
       rod(o, kit ? 0xe1622d : GREY, b.map((v, k) => v - d[k]), b.map((v, k) => v + d[k] * 0.1), r * 1.05);
       rod(o, black, b, b.map((v, k) => v + d[k] * 0.16), r * 0.66);
-    },
-    lamp = (r) => {
-      (rod(o, STEEL, [0, 0.956, -0.62], [0, 0.956, -0.7], r + 0.012), rod(o, 16772546, [0, 0.956, -0.697], [0, 0.956, -0.711], r), rod(o, GREY, [0, 0.956, -0.482], [0, 0.956, -0.64], r * 0.9));
     };
   for (let m of [-1, 1])
     (rod(o, DARK, [m * 0.095, 0.35, 0.02], [m * 0.239, 0.35, 0.02], 0.025),
@@ -3883,7 +3864,6 @@ function act(n, t, e = []) {
   ) {
     let o = roomAt(n.x, n.z),
       a = (h) => (o >= 0 ? o === h : distTo(n, h) < 9 || branchNear(n) === h),
-      l = ownRide(n),
       c = (h) => n.cash < h;
     if (t === "eat" && a(1)) return n.food >= 100 && !(n.life < 100) ? "Karnın zaten tok" : "Bakiye yetersiz";
     if (t === "deposit" && c(100)) return "Bakiye yetersiz";
@@ -5899,6 +5879,18 @@ function makeCrews(n) {
   return (...e) => t.forEach((i) => i(...e));
 }
 /** Eski ya da zayıf cihaz: görüntü baştan daha hafif açılır. */
+/**
+ * three.js her karede gizli parçaların da yerini hesaplar; sahnenin üçte ikisi gizlidir. Burada gizli dallar atlanır,
+ * göründükleri karede yerleri baştan hesaplanır.
+ */
+function placeShown(o, force) {
+  if (o.matrixAutoUpdate) o.updateMatrix();
+  if (o.matrixWorldNeedsUpdate || force) {
+    if (o.matrixWorldAutoUpdate) o.parent ? o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix) : o.matrixWorld.copy(o.matrix);
+    ((o.matrixWorldNeedsUpdate = !1), (force = !0));
+  }
+  for (let q of o.children) if (q.visible) q.updateMatrixWorld === Object3D.prototype.updateMatrixWorld ? placeShown(q, force) : q.updateMatrixWorld(force);
+}
 var WEAK = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
 var thrift = 0; // arttıkça gölge daha seyrek yenilenir
 function makeRenderer(n, t) {
@@ -5910,8 +5902,9 @@ function makeRenderer(n, t) {
     powerPreference: "high-performance",
   });
   ((e.shadowMap.enabled = !0), (e.shadowMap.type = PCFSoftShadowMap), (e.shadowMap.autoUpdate = !1));
+  e.debug.checkShaderErrors = !1; // hata raporu her yeni malzemede ekran kartını bekletirdi
   ((e.toneMapping = CustomToneMapping), (e.toneMappingExposure = 0.92));
-  let i = new Scene(),
+  let i = Object.assign(new Scene(), { updateMatrixWorld: (force) => placeShown(i, force) }),
     outdoors = group(i), // sokaklar, yapılar, insanlar: cami gibi büyük bir yapının içindeyken çizilmez
     r = new PerspectiveCamera(56, 1, 0.095, 1200),
     s = makeCrews(outdoors),
@@ -7050,11 +7043,8 @@ var randomCode = (n) =>
   sound,
   joined = !1,
   session = 0,
-  rev = 0,
-  frames = [],
   race = null,
   ghosts = cleanGhosts(load("ghosts")),
-  pendingKey = "",
   clockSkew = 0,
   token = load("key") || randomCode(24);
 function loadSave() {
@@ -7473,9 +7463,6 @@ function enterRoom(code) {
   (closeSheet(),
     (room = code),
     (joined = !1),
-    (rev = 0),
-    (pendingKey = ""),
-    (frames = []),
     toast("Odaya bağlanılıyor…", 6e4),
     joinRoom(++session, alone));
 }
@@ -9015,20 +9002,27 @@ function updateGuide() {
   (box.dataset.way !== way.way && ((box.dataset.way = way.way), box.querySelector("path").setAttribute("d", ARROWS[way.way])), box.lastChild.textContent !== text && (box.lastChild.textContent = text));
   (box.classList.toggle("near", near && way.way !== "düz"), (box.hidden = !1));
 }
+/** Göstergeye yalnızca değişen değer yazılır: aynısını yazmak da tarayıcıya sayfayı yeniden düzenletir. */
+function put(id, key, value) {
+  let e = ui(id);
+  if (key === "textContent") value = String(value ?? "");
+  if (e[key] !== value) e[key] = value;
+}
 function updateHud() {
   if (isArranging()) return;
   updateGuide();
   applyLayout(prefs, me.ride);
-  let n = me.ride;
-  for (let r of ["gas", "brake"]) ui(r).hidden = !n;
-  for (let r of ["left", "right"]) ui(r).hidden = !n || !!prefs.stickDrive;
+  let n = me.ride,
+    nav;
+  for (let r of ["gas", "brake"]) put(r, "hidden", !n);
+  for (let r of ["left", "right"]) put(r, "hidden", !n || !!prefs.stickDrive);
   if (
-    ((ui("run").hidden = n),
-    (ui("pad").hidden = n && !prefs.stickDrive),
+    (put("run", "hidden", n),
+    put("pad", "hidden", n && !prefs.stickDrive),
     (!rich() && me.cash > shownCash && shownCash >= 0 && sound?.play({ k: "coin" }), (shownCash = me.cash)),
-    (ui("cash").textContent = purse()),
-    (ui("status").textContent = room ? (joined ? peers.length + 1 + " çevrim içi" : "Bağlanıyor…") : "Tek oyuncu"),
-    (ui("nav").textContent =
+    put("cash", "textContent", purse()),
+    put("status", "textContent", room ? (joined ? peers.length + 1 + " çevrim içi" : "Bağlanıyor…") : "Tek oyuncu"),
+    (nav = (
       aim().name +
       (aim().loose ? "" : " · " + Math.round(aim().far ?? (guided.left || Math.hypot(me.x - aim().x, me.z - aim().z))) + " m") +
       (me.job && goal === me.job && me.total
@@ -9039,20 +9033,19 @@ function updateHud() {
       (me.hedef && !me.savas && !me.taksi && goal === 9 + me.hedef.id ? " · " + minutes(me.hedef.t) : "") +
       (me.cd ? "" : cabLine(me)) +
       (goal === -4 && me.gv ? missionLine(me) : "") +
-      (me.rk ? " · " + rivalLine(me, peers) : "")),
-    (ui("nav").textContent = ui("nav").textContent.replace(/ · $/, "")),
+      (me.rk ? " · " + rivalLine(me, peers) : "")).replace(/ · $/, "")),
     updateCard(),
-    (ui("lift").hidden = !n || !HANDLING[me.b].wheelie),
-    (ui("horn").hidden = !n),
-    (ui("speed").hidden = !n || eyesOn(me)),
+    put("lift", "hidden", !n || !HANDLING[me.b].wheelie),
+    put("horn", "hidden", !n),
+    put("speed", "hidden", !n || eyesOn(me)),
     ui("hud").classList.toggle("eyes", eyesOn(me)),
     n)
   ) {
     let r = engineState(me);
-    ((ui("kph").textContent = Math.round(Math.abs(me.v) * 3.6)),
-      (ui("gear").textContent = r.gear),
-      (ui("rev").value = (r.rpm * 100) / r.red),
-      (ui("model").textContent = VEHICLES[me.b].name));
+    (put("kph", "textContent", Math.round(Math.abs(me.v) * 3.6)),
+      put("gear", "textContent", r.gear),
+      put("rev", "value", (r.rpm * 100) / r.red),
+      put("model", "textContent", VEHICLES[me.b].name));
   }
   if ( (!me.ride && me.v > 5)) me.food <= 0 && !hungry && ((hungry = !0), toast("Karnın aç, yavaş koşuyorsun. Çınar Market’te bir şeyler ye.", 4e3));
   if (me.food > 0) hungry = !1;
@@ -9060,8 +9053,8 @@ function updateHud() {
   if (ui("phone").dataset.new !== (fresh ? String(fresh) : undefined)) fresh ? (ui("phone").dataset.new = fresh) : delete ui("phone").dataset.new;
   ui("hud").classList.toggle("aboard", !!me.seat);
   ui("hud").classList.toggle("praying", !!me.pr);
-  ui("front").hidden = !(n || me.seat) || mounting || Math.abs(rideLook) < 0.35;
-  ui("mount").hidden = !!aloft || helpless(me) || !!me.pr;
+  put("front", "hidden", !(n || me.seat) || mounting || Math.abs(rideLook) < 0.35);
+  put("mount", "hidden", !!aloft || helpless(me) || !!me.pr);
   ui("hud").classList.toggle("aloft", !!aloft);
   let t = roomAt(me.x, me.z),
     e = nearDoor(me),
@@ -9073,11 +9066,11 @@ function updateHud() {
   ui("hud").classList.toggle("heist", !!q?.text);
   heistKind = slotOf(t) === 1 ? "bell" : "";
   (ui("toast").classList.toggle("greeting", t >= 0),
-    t >= 0 && (ui("nav").textContent = hall ? (me.pr && prayerNow(me.pr).text) || hall.name : PLACES[t][0] + (shopOwner(t) === 1 ? "" : " · " + KEEPER_NAME(t))),
-    q?.text && (ui("nav").textContent = q.text),
-    (ui("mount").textContent =
-      t >= 0 ? "Dışarı çık" : me.seat ? "İn" : needsMotorSheet() ? "Motorlarım" : n ? "İn" : isCar(me.b) ? "Araca bin" : "Motora bin"));
-  if (q?.leave === !1) ui("mount").hidden = !0;
+    t >= 0 && (nav = hall ? (me.pr && prayerNow(me.pr).text) || hall.name : PLACES[t][0] + (shopOwner(t) === 1 ? "" : " · " + KEEPER_NAME(t))),
+    q?.text && (nav = q.text),
+    put("nav", "textContent", nav),
+    put("mount", "textContent", t >= 0 ? "Dışarı çık" : me.seat ? "İn" : needsMotorSheet() ? "Motorlarım" : n ? "İn" : isCar(me.b) ? "Araca bin" : "Motora bin"));
+  if (q?.leave === !1) put("mount", "hidden", !0);
   let i = "",
     work = !race && !aloft && !busy && !me.taksi && !me.savas && tellable(me, room) && taleAct(me);
   let lift = seatNear();
@@ -9123,13 +9116,13 @@ function updateHud() {
   if (helpless(me)) i = "";
   if (aloft) ((i = "Dolaptan in"), (interactFn = () => stepDown("Bir tur daha ister misin?")));
   let eye = ui("goz");
-  (eye.classList.toggle("on", !!prefs.goz), eye.setAttribute("aria-pressed", !!prefs.goz));
-  ((ui("interact").hidden = !i), (ui("interact").textContent = i));
+  (eye.classList.toggle("on", !!prefs.goz), eye.ariaPressed !== String(!!prefs.goz) && eye.setAttribute("aria-pressed", !!prefs.goz));
+  (put("interact", "hidden", !i), put("interact", "textContent", i));
   let side = side0;
   if (talk) side = talk;
-  ui("extra").hidden = !side;
+  put("extra", "hidden", !side);
   ui("extra").classList.toggle("soft", !!talk);
-  if (side) ((ui("extra").textContent = side[0]), (extraFn = talk ? side[1] : () => doAct(side[1])));
+  if (side) (put("extra", "textContent", side[0]), (extraFn = talk ? side[1] : () => doAct(side[1])));
 }
 var controls = makeControls({
   floating: () => !!prefs.floatPad,
@@ -9876,7 +9869,7 @@ function streetHud() {
   hide(ui("life"), life >= 100 && !hot);
   ui("life").classList.toggle("low", life < 35);
   ui("life").style.setProperty("--fill", life / 100);
-  ui("life").setAttribute("aria-label", "Can %" + life);
+  put("life", "ariaLabel", "Can %" + life);
   ui("hurt").classList.toggle("low", life < 35 && !l.jail && !me.dead);
   let show = wanted(me) && (l.eta > 0 || !!l.sent) && !l.jail && !me.dead;
   hide(ui("law"), !show);

@@ -1,10 +1,10 @@
 // Satılık iki ev: Huzur Apartmanı'ndaki daire ve karşı yakadaki boş villa. Anahtar Emlakçı Ali'dedir (Taş Ev).
 // Burada yalnızca kurallar vardır; ölçüler halls.js'te, evin içi rooms.js'te çizilir.
-import { ALI, late, owe, owed, settle, trust } from "./esnaf.js";
+import { ALI, late, owe, owed, trust } from "./esnaf.js";
 import { EMPTY, FIRST_HALL, FLAT, HALLS, HOME, hallOf, homeAt, planOf } from "./halls.js";
 import { lineOf } from "./talk.js";
 
-const { hypot, max, min, PI } = Math;
+const { hypot, max, PI } = Math;
 const DAY = 86400;
 /** Satılık evler; n.ev içindeki biti sırasıdır. down: taksitle alırken peşinat */
 export const HOMES = [
@@ -136,5 +136,3 @@ export function cleanHome(n) {
   if (Number.isInteger(n.ev) && n.ev > 0) n.ev &= (1 << HOMES.length) - 1;
   if (!n.ev) delete n.ev;
 }
-/** Eldeki parayla taksit öder: ödenen tutar */
-export const payHome = (n) => settle(n, ALI, min(n.cash, owed(n, ALI)));

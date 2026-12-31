@@ -1,5 +1,5 @@
 // Otobanın, dinlenme tesisinin ve Yenişehir'in görüntüsü. Duvarların ve direklerin yeri yeni.js'ten gelir.
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TorusGeometry } from "./three.module.min.js";
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, RepeatWrapping, SRGBColorSpace, TorusGeometry } from "./three.module.min.js";
 import { block, tint, tube } from "./city.js";
 import { gent, lady } from "./folk.js";
 import { sitting as sitDown, upright as stand } from "./farview.js";
@@ -7,7 +7,7 @@ import { dice } from "./far.js";
 import { CITY, REST, TUNNEL, WAY, hazeBetween, hillAt, wayX, wayY } from "./map.js";
 import { LOTS, REST_AT, SIGNS, massOf } from "./yeni.js";
 
-const { PI, abs, max, min, sin, cos, hypot, floor } = Math;
+const { PI, abs, max, min, sin, cos, floor } = Math;
 const smooth = (a, b, v) => {
   const t = min(1, max(0, (v - a) / (b - a)));
   return t * t * (3 - 2 * t);

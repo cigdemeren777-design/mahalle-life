@@ -134,7 +134,6 @@ const woodSolids = [[HUT.x0, HUT.z0, HUT.x1, HUT.z1, 2.7], [LOOKOUT.x - 8, LOOKO
 const woodPosts = [[FLAG.x, FLAG.z, 0.3], ...BENCHES.map(([x, z]) => [x, z, 0.5, 0.8]), ...SCOPES.map(([x, z]) => [x, z, 0.14, 1.4])];
 
 const inside = ([u0, v0, u1, v1, ...h], [a, b]) => [a + u0, b + v0, a + u1, b + v1, ...h];
-export const farAt = (a, b) => FAR_SITES.find((s) => s.at[0] === a && s.at[1] === b);
 export const FAR_SOLIDS = [...FAR_SITES.flatMap((s) => s.solids.map((q) => inside(q, s.at))), ...woodSolids];
 export const FAR_POSTS = [...FAR_SITES.flatMap((s) => [...s.posts, ...s.trees.map(([u, v]) => [u, v, 0.22])].map(([u, v, r, h]) => [s.at[0] + u, s.at[1] + v, r, h])), ...woodPosts];
 export const FAR_CARS = [

@@ -2,7 +2,7 @@
 // Konumlu sesler dinleyiciye uzaklığa göre kısılır, sağa sola dağılır.
 import { makeVoices } from "./voices.js";
 
-const { sin, cos, PI, hypot, min, max, random, exp } = Math;
+const { sin, cos, hypot, min, max, random } = Math;
 const clamp = (v, a, b) => min(b, max(a, v));
 const VOWELS = [
   [820, 1250],

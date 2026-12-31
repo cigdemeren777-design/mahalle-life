@@ -13,7 +13,7 @@ import {
   Vector3,
 } from "./three.module.min.js";
 import { lineText, lineTone, ownVoice } from "./talk.js";
-import { busy, crewBusy, chat, MOVES } from "./street.js";
+import { crewBusy, chat, MOVES } from "./street.js";
 import { marks, TORCH } from "./tactics.js";
 import { reach } from "./senses.js";
 import { BRIDGE, elevation, slopeAt } from "./map.js";

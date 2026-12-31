@@ -13,8 +13,7 @@ const { sin, cos, PI, max, min } = Math,
   BLACK = 0x101116,
   RUBBER = 0x17181d,
   LENS = 0xfff0c2,
-  RED = 0xe0281e,
-  AMBER = 0xea7a18;
+  RED = 0xe0281e;
 /** Arka tek amortisörlüler: yan amortisör çizilmez. */
 export const MONO = { 4: 1, 5: 1, 11: 1 };
 /** Ön tekerinde disk freni olanlar */
