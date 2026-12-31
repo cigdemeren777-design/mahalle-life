@@ -7114,24 +7114,15 @@ function resetInput() {
 }
 var preview = null,
   /** Yalnızca telefon başka uygulamaya geçince: dönünce açılan menü kapanana kadar oyun bekler. */
-  frozen = !1,
-  /** Pencere açıkken araç kendi gider: { v: korunacak hız } */
-  cruise = null;
-/** Pencere açıkken sürüş: dümdüz, aynı hızla gider; fren yapmaz, çarparsa hız sıfırlanır ve araç durur. */
-function autoDrive() {
-  if (me.v < 0.5) cruise.v = 0;
-  return [0, me.v < cruise.v - 0.3 ? 1 : 0, 0];
-}
+  frozen = !1;
 function closeSheet() {
   frozen = !1;
-  cruise = null;
   (preview && ((preview = null), ui("modal").classList.remove("fitting"), (ui("menu").style.visibility = "")),
     (ui("modal").hidden = !0),
     resetInput());
 }
 function openSheet(n) {
   frozen = !1;
-  if (ui("modal").hidden) cruise = !inMenu && me?.ride && me.v > 1.5 ? { v: me.v } : null;
   (resetInput(), (ui("modal").hidden = !1));
   let t = ui("sheet");
   t.replaceChildren();
@@ -9921,7 +9912,7 @@ function frame(n) {
         let r = isCar(me.b) ? 0 : Math.max(0, 1 - Math.abs(me.v) / 17.5),
           lift = HANDLING[me.b].wheelie && c.lift && !c.brake ? 1 : 0;
         steer += (c.x - steer) * (c.x ? 0.115 + 0.105 * r : 0.24 + 0.07 * r) * prefs.sensitivity;
-        i = race?.count || rivalHolds(me) ? [0, 0, 0] : cruise && !ui("modal").hidden ? autoDrive() : [Math.round(steer * 100) / 100, Math.round((lift || c.gas - c.brake) * 100) / 100, lift];
+        i = race?.count || rivalHolds(me) || (me.ride && !ui("modal").hidden) /* pencere açıkken gaz bırakılır: fren yok, araç boşta yavaşlar */ ? [0, 0, 0] : [Math.round(steer * 100) / 100, Math.round((lift || c.gas - c.brake) * 100) / 100, lift];
       } else i = aloft || stage.on || me.seat ? [0, 0, 0, 0] : walkInput(c.x, c.y, c.run, camYaw);
       // Kübra yanında sürerken çarpışılmaz; öbürlerine çarpılır
       let foes = tellable(me, room) ? taleRiders().filter((f) => !f.pal) : [];
