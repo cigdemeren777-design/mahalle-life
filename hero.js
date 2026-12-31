@@ -1,6 +1,7 @@
 // Hikâyenin iki kişisi: oyuncu (kıvırcık saçlı, tek kaşlı, lacivert eşofmanlı) ve Kübra (küt saçlı, bordo eşofmanlı).
 // Bir de sokaktaki kadınlar (LADIES): yazlık kıyafetliler ve düğünden dönenler. Hepsi Kübra'nın iskeletini kullanır.
 // Gövde parçaları burada kurulur; eklemler ve hareketler game.js'teki makePerson iskeletinden gelir.
+import { keepDrawn } from "./drawn.js";
 import {
   BoxGeometry,
   BufferGeometry,
@@ -1240,11 +1241,11 @@ function sunglasses(H) {
   return out;
 }
 
-const texture = (c) => {
-  const t = new CanvasTexture(c);
+const texture = (paint) => {
+  const t = new CanvasTexture(paint());
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 4;
-  return t;
+  return keepDrawn(t, () => (t.image = paint()));
 };
 const faces = new Map(),
   cloths = new Map(),
@@ -1269,9 +1270,9 @@ export function buildHero(kind, main, rig, kit) {
     FAR = L ? 0.4 : 0.45,
     model = L ? L.wear + L.shoe + (L.bag ? "c" : "") : kind;
   const skin = once(faces, kind, () =>
-      personLook(new MeshPhongMaterial({ map: texture(girl ? paintKubra(L) : paintBen()), shininess: 14, specular: 0x242424 })),
+      personLook(new MeshPhongMaterial({ map: texture(() => (girl ? paintKubra(L) : paintBen())), shininess: 14, specular: 0x242424 })),
     ),
-    cloth = once(cloths, kind + main, () => personLook(new MeshPhongMaterial({ map: texture(L ? paintLady(L) : paintCloth(kind, main)), shininess: L?.wear === "gece" ? 34 : 16, specular: 0x262626 })));
+    cloth = once(cloths, kind + main, () => personLook(new MeshPhongMaterial({ map: texture(() => (L ? paintLady(L) : paintCloth(kind, main))), shininess: L?.wear === "gece" ? 34 : 16, specular: 0x262626 })));
   const parts = [];
   const shape = (key, make, detail) =>
     once(shapes, [key === "yuz" && L ? "kadin" : key === "sac" && L ? L.cut + !!L.shades + (L.wear === "gece") : model, ride ? (tight ? "bitisik" : "surus") : "yaya", key, detail].join(), () => {

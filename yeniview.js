@@ -1,5 +1,5 @@
 // Otobanın, dinlenme tesisinin ve Yenişehir'in görüntüsü. Duvarların ve direklerin yeri yeni.js'ten gelir.
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, PlaneGeometry, RepeatWrapping, TorusGeometry } from "./three.module.min.js";
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TorusGeometry } from "./three.module.min.js";
 import { block, tint, tube } from "./city.js";
 import { gent, lady } from "./folk.js";
 import { sitting as sitDown, upright as stand } from "./farview.js";
@@ -51,21 +51,23 @@ function mesher() {
   };
 }
 
-export function makeHighway(scene, { tree, grove }, { canvasTex, mergeGeometries }) {
+export function makeHighway(scene, { tree, grove }, { asphalt, canvasTex, mergeGeometries }) {
   const root = new Object3D(),
     parts = []; // { m, z0, z1 }
   let steps = null,
     towers = null;
-  const grit = canvasTex(256, 256, (k) => {
-    k.fillStyle = "#fff";
-    k.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 5200; i++) {
-      const v = 185 + ((i * 7919) % 70);
-      k.fillStyle = `rgba(${v},${v},${v},.55)`;
-      k.fillRect(256 * dice(i, 1, 41), 256 * dice(i, 2, 41), 2, 2);
-    }
-  });
-  grit.wrapS = grit.wrapT = RepeatWrapping;
+  // Çimenin kumu doğrudan sayılardan kurulur: tuval kullanılmaz
+  const N = 128,
+    dust = new Uint8Array(N * N * 4).fill(255);
+  for (let i = 0; i < N * N; i++) dust.fill(214 + 41 * dice(i, 1, 41), i * 4, i * 4 + 3);
+  const grit = new DataTexture(dust, N, N);
+  Object.assign(grit, { wrapS: RepeatWrapping, wrapT: RepeatWrapping, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, generateMipmaps: true, colorSpace: SRGBColorSpace, anisotropy: 4, needsUpdate: true });
+  // şehrin yollarındaki asfaltın aynısı
+  const tar = asphalt.clone();
+  tar.wrapS = tar.wrapT = RepeatWrapping;
+  tar.repeat.set(0.5, 1);
+  tar.needsUpdate = true;
+  const tarmac = new MeshLambertMaterial({ map: tar, vertexColors: true });
   const ground = new MeshLambertMaterial({ map: grit, vertexColors: true }),
     paint = new MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
     solid = new MeshLambertMaterial({ vertexColors: true });
@@ -92,11 +94,11 @@ export function makeHighway(scene, { tree, grove }, { canvasTex, mergeGeometries
         iron = mesher(),
         land = mesher();
       // asfalt, banket ve çizgiler
-      const wear = (z) => 0.94 + 0.1 * dice(floor(z / 10), 3, 5);
+      const wear = (z) => 1.5 + 0.1 * dice(floor(z / 10), 3, 5);
       for (const s of [-1, 1]) {
         const [a, b] = s > 0 ? [0, 12.4] : [-12.4, 0];
-        (strip(road, z0, z1, [a, 0.035], [b, 0.035], 0x474a4e, (z) => wear(z) * (covered(z) ? 0.72 : 1)), strip(road, z0, z1, s > 0 ? [12.4, 0.035] : [-H - 0.4, 0.035], s > 0 ? [H + 0.4, 0.035] : [-12.4, 0.035], 0x6d6e6b, 1));
-        const line = (u, w, from = z0, to = z1, hex = 0xf2efe4) => strip(lines, from, to, [u - w / 2, 0.055], [u + w / 2, 0.055], hex, 1);
+        (strip(road, z0, z1, [a, 0.035], [b, 0.035], 0xc6c6c8, (z) => wear(z) * (covered(z) ? 0.72 : 1)), strip(road, z0, z1, s > 0 ? [12.4, 0.035] : [-H - 0.4, 0.035], s > 0 ? [H + 0.4, 0.035] : [-12.4, 0.035], 0xb4afa6, 1));
+        const line = (u, w, from = z0, to = z1, hex = 0xdcd9ce) => strip(lines, from, to, [u - w / 2, 0.055], [u + w / 2, 0.055], hex, 1);
         (line(s * 12.35, 0.24), line(s * 1.15, 0.2, z0, z1, 0xf0c64a));
         for (let z = Math.ceil(z0 / 12) * 12; z < z1 - 5; z += 12) for (const u of [4.9, 8.6]) line(s * u, 0.19, z, z + 5);
         // korkuluk: iki yatay kuşak ve direkleri; tesisin önünde açık
@@ -151,7 +153,7 @@ export function makeHighway(scene, { tree, grove }, { canvasTex, mergeGeometries
         post(at(0, z, 0.8), at(0, z, 11), 0.09, 0x8b9196);
         for (const s of [-1, 1]) for (const [y, hex, w] of [[11, 0x8b9196, 0.07], [10.86, 0xfff3d0, 0.12]]) for (const k of [1, -1]) iron.quad(at(y < 11 ? s * 2.4 : 0, z - w * k, y), at(s * 3.5, z - w * k, y + 0.06), at(y < 11 ? s * 2.4 : 0, z + w * k, y), at(s * 3.5, z + w * k, y + 0.06), hex);
       }
-      yield add(road.done(ground), z0, z1);
+      yield add(road.done(tarmac), z0, z1);
       yield add(lines.done(paint), z0, z1);
       yield add(iron.done(solid), z0, z1);
       if (land.pos.length) yield add(land.done(ground), z0, z1);

@@ -74,6 +74,7 @@ import { makeBikeSound } from "./enginesound.js";
 import { findRoute, kerbOf, makeGuide, roadLength } from "./route.js";
 import { fareLook, seated } from "./folk.js";
 import { makeCockpit, skinOf } from "./cockpit.js";
+import { drawOn, redrawAll, sendDrawn } from "./drawn.js";
 import { cleanRun, newRun, stepRun } from "./makas.js";
 import { WHEEL as WHEEL_AT, cabinAt, makeSites, stepBall } from "./sites.js";
 import { headlamps, personLook } from "./look.js";
@@ -442,12 +443,10 @@ function tex(n, t = 0, e = 1, i = 0, r = 1) {
     a = o;
   if (r !== 1 || e !== 1) {
     let c = document.createElement("canvas");
-    ((c.width = Math.round(o.width * r)),
-      (c.height = Math.round(o.height * e)),
-      c.getContext("2d").drawImage(o, i * o.width, t * o.height, c.width, c.height, 0, 0, c.width, c.height),
-      (a = c));
+    ((c.width = Math.round(o.width * r)), (c.height = Math.round(o.height * e)), (a = c));
   }
   let l = new Texture(a);
+  if (a !== o) drawOn(l, (c) => c.drawImage(o, i * o.width, t * o.height, a.width, a.height, 0, 0, a.width, a.height));
   return ((l.colorSpace = SRGBColorSpace), (l.anisotropy = 4), (l.needsUpdate = !0), texCache.set(s, l), l);
 }
 function makeSky(n) {
@@ -533,9 +532,7 @@ function makeGround(n) {
     o = new Map(),
     a = document.createElement("canvas");
   ((a.width = images.facade.width), (a.height = images.facade.height * 2));
-  let l = a.getContext("2d");
-  (l.drawImage(images.facade, 0, 0), l.drawImage(images.shops, 0, a.height / 2, a.width, a.height / 2));
-  let c = new CanvasTexture(a);
+  let c = drawOn(new CanvasTexture(a), (l) => (l.drawImage(images.facade, 0, 0), l.drawImage(images.shops, 0, a.height / 2, a.width, a.height / 2)));
   ((c.colorSpace = SRGBColorSpace), (c.anisotropy = 4));
   let h = facadeLook(new MeshLambertMaterial({ map: c, vertexColors: !0 })),
     u = treeLook(new MeshLambertMaterial({ map: tex("tree"), side: DoubleSide, alphaTest: 0.53, color: 12700080 }));
@@ -5369,8 +5366,9 @@ var seed = 431,
   pick = (n) => n[Math.floor(rnd() * n.length)];
 function canvasTex(n, t, e) {
   let i = document.createElement("canvas");
-  ((i.width = n), (i.height = t), e(i.getContext("2d")));
+  ((i.width = n), (i.height = t));
   let r = new CanvasTexture(i);
+  drawOn(r, e);
   return ((r.colorSpace = SRGBColorSpace), (r.anisotropy = 4), r);
 }
 var nightNow = 0,
@@ -5928,7 +5926,7 @@ function makeRenderer(n, t) {
     grounds = makeGrounds({ canvasTex, mergeGeometries, treeMap: tex("tree") }),
     woods = makeWoods(outdoors, grounds),
     country = makeCountry(outdoors, grounds),
-    highway = makeHighway(outdoors, grounds, { canvasTex, mergeGeometries }),
+    highway = makeHighway(outdoors, grounds, { asphalt: tex("paving", 0.003, 0.494), canvasTex, mergeGeometries }),
     mosque = makeMosque(i, { canvasTex, mergeGeometries, makePerson, castPlanar }),
     rooms = makeRooms(i, { canvasTex, mergeGeometries, makePerson, castPlanar, mouth: () => mouthOf("s") }),
     closet = makeCloset(i, { canvasTex, mergeGeometries, makePerson, castPlanar, mouth: () => mouthOf("s") }),
@@ -6574,6 +6572,7 @@ function makeRenderer(n, t) {
     lieCam = 0,
     bowCam = 0,
     senseView = null; // görüş konileri, ayarlardan açılınca kurulur
+  e.domElement.addEventListener("webglcontextrestored", redrawAll);
   function b(L) {
     ((T = Math.min(devicePixelRatio, L)), e.setPixelRatio(T), e.setSize(innerWidth, innerHeight, !1));
   }
@@ -6596,7 +6595,7 @@ function makeRenderer(n, t) {
     if (spike) return;
     pace += (dt - pace) * (1 - Math.exp(-dt / 0.35));
     if ((settle -= dt) > 0) return;
-    let goal = Math.max(1 / 60, 1 / prefs.fps),
+    let goal = Math.max(1 / 60, 1 / fpsNow),
       floor = pace > 0.055 ? 0.6 : pace > 0.043 ? 0.75 : 1.05;
     if (pace > (locked ? 0.041 : goal * 1.45)) {
       if (!locked && before && pace > before * 0.93 && pace > 0.031 && pace < 0.036) ((locked = !0), b(1.5));
@@ -6605,16 +6604,20 @@ function makeRenderer(n, t) {
       settle = 1;
       calm = 0;
     } else if (pace < goal * 1.12 && (calm += dt) > 12) {
-      let top = Math.min(devicePixelRatio, 2, roof + (calm > 60 && falls < 3 ? 0.3 : 0));
+      let top = Math.min(devicePixelRatio, PHONE ? 1.5 : 2, roof + (calm > 60 && falls < 3 ? 0.3 : 0));
       if (T < top - 0.12) (b(Math.min(top, T + 0.3)), (settle = 1), (calm = 0));
     }
+  }
+  /** Kare sınırı değişince eski ölçüm sayılmaz */
+  function repace() {
+    ((pace = 1 / fpsNow), (settle = 1), (before = 0));
   }
   function P(L) {
     ((_ = L),
       (level = L),
       (r.aspect = innerWidth / innerHeight),
       r.updateProjectionMatrix(),
-      b([0.8, 1.35, 2, WEAK ? 1.15 : 1.6][L] || 1),
+      b([0.8, 1.35, 2, WEAK ? 1.15 : PHONE ? 1.5 : 1.6][L] || 1),
       (e.shadowMap.enabled = L !== 0),
       (e.shadowMap.needsUpdate = !0),
       (lean = calm = falls = 0),
@@ -6663,6 +6666,7 @@ function makeRenderer(n, t) {
   }
   return {
     show: (L, D, k, V, K, Z, dt, mt, gt, F = null, O = 0, it = 0) => {
+      sendDrawn(e, k ? 6 : 3);
       if (!seen.size) gather(i);
       if (cold.length || warmer.children.length) warm(k);
       if (k && !cold.length && !suvReady) {
@@ -6898,7 +6902,7 @@ function makeRenderer(n, t) {
           p.position.set(bt, rise + 0.17, nt),
           (p.rotation.x = -Math.PI / 2 + Math.atan(slopeAt(bt, nt, 0, -1))),
           (f.rotation.y = V * 2),
-          V - R > 0.065 && (d(L, mt, D), (R = V)));
+          V - R > (PHONE ? 0.1 : 0.065) && (d(L, mt, D), (R = V)));
       }
       let G = roomAt(st.x, st.z);
       return (
@@ -6919,6 +6923,7 @@ function makeRenderer(n, t) {
       );
     },
     resize: P,
+    repace,
     renderer: e,
     effect: (n) => street.effect(n, r.position),
     shake: (n) => (shake = Math.min(1.6, shake + n)),
@@ -7293,7 +7298,7 @@ function settingsSheet() {
     n("Hava · " + ["Değişken", "Hep açık", "Hep yağmurlu"][prefs.weather || 0], () => {
       ((prefs.weather = ((prefs.weather || 0) + 1) % 3), refreshMenu(), settingsSheet());
     }),
-    n("Kare sınırı · " + prefs.fps, () => {
+    n("Kare sınırı · " + (prefs.fps === 30 ? "30 · serin, az pil" : "60 · akıcı"), () => {
       ((prefs.fps = prefs.fps === 30 ? 60 : 30), refreshMenu(), settingsSheet());
     }),
     n("Direksiyon · %" + Math.round(prefs.sensitivity * 100), () => {
@@ -9922,8 +9927,19 @@ function facePrayer(t) {
   camYaw = wrapAngle(camYaw + wrapAngle(-Math.PI / 2 - camYaw) * k);
   camPitch += (0.06 - camPitch) * k;
 }
+/** Telefon boşuna ısınmasın: menüde, pencere açıkken ve öylece dururken 30 kare yeter; dokununca hemen 60'a döner. */
+const PHONE = matchMedia("(pointer:coarse)").matches;
+var fpsNow = 60,
+  busyAt = 0;
+function easeFrames(n) {
+  let c = controls.c;
+  if (me && !inMenu && (Math.abs(me.v) > 0.2 || c.x || c.y || c.gas || c.brake || me.seat || me.dead || me.f?.down || stage.on || aloft || race || controls.sinceLook() < 1500 || wanted(me) || inFight(me))) busyAt = n;
+  let next = PHONE && (inMenu || !ui("modal").hidden || n - busyAt > 1500) ? 30 : prefs.fps;
+  if (next !== fpsNow) ((fpsNow = next), view?.repace());
+}
 function frame(n) {
-  if ((requestAnimationFrame(frame), n - lastFrame < 1e3 / prefs.fps - 1)) return;
+  if ((requestAnimationFrame(frame), n - lastFrame < 1e3 / fpsNow - 1)) return;
+  easeFrames(n);
   let t = Math.min(0.18, (n - lastFrame) / 1e3);
   if (!inMenu && !room) {
     let e = (n - lastFrame) / 1e3;
