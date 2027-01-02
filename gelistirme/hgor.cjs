@@ -1,0 +1,8 @@
+// Haritanın görüntüleri: node hgor.cjs dik|yatay [x z] [zoom...]  → kare45/hg_*.png
+const L=require('./lib.cjs'),fs=require('fs');fs.mkdirSync('kare45',{recursive:true});const dik=process.argv[2]!=='yatay',[x,z]=[+(process.argv[3]||2),+(process.argv[4]||-60)],Z=process.argv.slice(5).map(Number);
+(async()=>{const port=9590+(process.pid%300);L.serve('src',port,"window.__p=v=>{peers=v};");const b=await L.launch();
+const p=await L.open(b,`http://localhost:${port}/`,{x,z,a:.4,ride:true,b:10,fleet:{10:{}},cash:100,ev:1},{settle:1200,ctx:{viewport:dik?{width:390,height:760}:{width:844,height:390},hasTouch:true,isMobile:true,deviceScaleFactor:2},prefs:{level:0,skyV2:true,dayMode:0,weather:1,sound:false}});
+const W=t=>p.waitForTimeout(t),ad=`${dik?'d':'y'}_${x}_${z}`;if(process.env.ARK)await p.evaluate(()=>{const o=(tag,name,x,z,a)=>({...structuredClone(__me),tag,name,x,z,a});__p([o('aaa','Ali',-30,-20,1),o('bbb','Veli',60,900,2)])});
+await p.evaluate(()=>document.getElementById('toast').hidden=true);await p.evaluate(()=>document.getElementById('mapBtn').click());await W(700);
+let n=0;for(const hedef of Z.length?Z:[1.5]){for(let i=0;i<14;i++){const now=await p.evaluate(()=>__atlas.mapZoom);if(Math.abs(Math.log(now/hedef))<.28)break;await p.evaluate(k=>document.querySelectorAll('.mapframe button')[k].click(),now<hedef?0:1);await W(330)}await W(350);await p.evaluate(()=>document.getElementById('toast').hidden=true);await p.screenshot({path:`kare45/hg_${ad}_${n++}.png`});console.log(ad,n-1,await p.evaluate(()=>__atlas.mapZoom.toFixed(2)))}
+console.log(p.errors.join()||'hata yok');process.exit(0)})().catch(e=>{console.log('ERR',e.message.slice(0,300));process.exit(1)});

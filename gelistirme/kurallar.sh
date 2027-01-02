@@ -1,7 +1,7 @@
 #!/bin/bash
 # kurallar.sh <ad>: bütün kural testleri, parça parça (sira.sh ile)
 cd "$(dirname "$0")"
-P=(dinlenme yedek icice bicak dukkan durak ezme gelis harita hikaye kayit namaz ortak police satin silah sozler street traffic yanyana yazi yol yolcu otoban "gorev gorev" "gorev rekabet" "gorev taksi" zifir)
+P=(atlas dinlenme yedek icice bicak dukkan durak ezme gelis harita hikaye kayit namaz ortak police satin silah sozler street traffic yanyana yazi yol yolcu otoban "gorev gorev" "gorev rekabet" "gorev taksi" zifir)
 for q in malzeme market alarm banka banka2 villa sessiz alici ortak kayit yollar; do P+=("soygun $q"); done
 for q in esnaf giyim ev bolge taksi kayit; do P+=("hayat $q"); done
 P+=(yolpuan)

@@ -1,3 +1,8 @@
+## v0.50.0 (2 Ocak 2027, yedek yay500/) – tam ekran harita, taksi
+- Harita `atlas.js`te: kendi tuvalinde çizilir, pencere değil harita kayar. iPhone'da sayfa kaymasın diye `input.js` harita açıkken bütün dokunuşların varsayılanını keser (`guardZoom`). Yazılar `placeLabels` ile üst üste binmeden yerleşir. Harita açıkken 3B görüntü 420 ms'de bir çizilir.
+- Taksi: dinlenme tesisindeki müşteri artık `WAITS` noktalarında bekler (rastgele yer ulaşılmaz olabiliyordu). "Müşteri korkup indi" = birini ezip öldürünce polis gelmesi; yazısı bunu söylüyor.
+- Denemeler: `harita.cjs dik|yatay`, `test/hayat.test.mjs taksicok <sn>`, `test/dinlenme.test.mjs`, `kullanilmayan.cjs`.
+
 ## v0.43.0
 - Mavi yol çizgisi (strokeRoute) belli hedefte kendiliğinden (routeShown); muted = kapatılan/varılan hedef. Test: navoto.cjs, nav.cjs.
 

@@ -136,23 +136,16 @@ export function kerb(n, t, peers = []) {
   }
   return null;
 }
-/** Otobandaki dinlenme tesisinde sokak yoktur: müşteri binanın, pompaların ya da büfenin çevresinde bekler. */
+/**
+ * Otobandaki dinlenme tesisinde sokak yoktur: müşteri dükkânın önünde, pompaların arasında, büfenin ya da duran
+ * araçların yanında bekler. [x, z, arabanın yanaşacağı yön]
+ */
+const WAITS = [[-13.2, 2668, -PI / 2], [-13.2, 2677, -PI / 2], [-13.2, 2686, -PI / 2], [-30, 2676, PI / 2], [-14.4, 2712.5, -PI / 2], [-20, 2730.6, 0], [-34.5, 2730.6, 0]];
 const atRest = (n) => hypot(n.x - REST_AT.food[0], n.z - REST_AT.food[1]) < 130;
 function restSpot(n, t, peers) {
-  const w = world();
-  for (let k = 0; k < 40; k++) {
-    const x = -52 + random() * 62,
-      z = 2654 + random() * 92;
-    if (hypot(x - n.x, z - n.z) < 16 || w.blocked(x, z, 0.5) || w.post(x, z, 0.5) || !unseen(x, z)) continue;
-    // yanına taksi yanaşabilmeli
-    for (let j = 0; j < 8; j++) {
-      const a = (j * PI) / 4,
-        cx = x + 3.5 * sin(a),
-        cz = z - 3.5 * cos(a);
-      if (W.fits(cx, cz, a + PI / 2, CAB, null, peers, null)) return [x, z, a];
-    }
-  }
-  return null;
+  const w = world(),
+    open = WAITS.filter(([x, z, a]) => hypot(x - n.x, z - n.z) > 16 && unseen(x, z) && !w.blocked(x, z, 0.4) && !w.post(x, z, 0.4) && W.fits(x + 3.5 * sin(a), z - 3.5 * cos(a), a + PI / 2, CAB, null, peers, null));
+  return open.length ? open[floor(random() * open.length)] : null;
 }
 /** Yeni müşteri: ekranda görünmeyen bir yaya, bir sokak ötede el kaldırır. */
 function call(n, t, peers) {
@@ -312,7 +305,7 @@ function carryFare(n) {
     return;
   }
   T.off = 0;
-  if (wanted(n)) return void (giveUp(n, "Polisi gören müşteri indi"));
+  if (wanted(n)) return void (giveUp(n, "Polis peşinde · müşteri korkup indi, para vermedi"));
   const drop = T.hp - n.hp;
   if (drop > 0.8) {
     hurt(T, min(38, 9 + drop * 1.6));

@@ -28,7 +28,11 @@ export function guardZoom() {
   addEventListener("wheel", (e) => e.ctrlKey && stop(e), cap);
 
   const taps = new Map();
-  const scrolls = (t) => t.closest?.("#sheet,dialog");
+  // Harita penceresi kaymaz: parmak ne yaparsa haritanın içinde yapar (atlas.js).
+  const scrolls = (t) => {
+    const box = t.closest?.("#sheet,dialog");
+    return box && !box.querySelector(".bigmap");
+  };
   document.addEventListener(
     "touchstart",
     (e) => {

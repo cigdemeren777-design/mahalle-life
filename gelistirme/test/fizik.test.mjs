@@ -15,8 +15,8 @@ for(const [nm,b,ride,half] of [['yaya',1,false,.2],['CG',1,true,.38],['Efe',2,tr
 // ara sokaktan her araçla geçilir
 for(const [i,[ax,az,nm]] of ALLEYS.entries())for(const b of [1,2,7,8,9,16]){const n=mk({b,ride:true,x:ax-6,z:az+21.6,a:Math.PI/2});let t=43200;for(let k=0;k<1500&&n.x<ax+42;k++){t+=1/60;step(n,[0,n.v<8?.6:0,0],[],t);n.a=Math.PI/2}T(nm+' geçilir '+VEHICLES[b].name,n.x>ax+41,'x '+n.x.toFixed(1)+' hız '+n.v.toFixed(1))}
 // rastgele sürüş: hiçbir araç duvara girmez, kayıt hep geçerli kalır, takılan geri çıkabilir
-{let inside=0,invalid=0,jam=0,crash=0,N=0;const only=process.argv[2]?[+process.argv[2]]:VEHICLES.keys();for(const b of only)for(let r=0;r<5;r++){const n=mk({b,ride:true,x:2,z:20+r,a:r});let t=43200+r*99,s=0,g=1,last=[n.x,n.z],still=0;for(let k=0;k<60*90;k++){t+=1/60;if(k%40===0){s=Math.random()*2-1;g=still>2?(Math.floor(k/80)%2?-1:1):1}
- const v0=n.v;step(n,[s,g,0],[],t);events.length=0;n.hp=100;n.food=100;n.law&&(n.law.h=0,n.law.eta=0,n.law.cuff=0);if(v0>3&&!n.v)crash++;N++;
- if(SOLIDS.some(([a,c,d,e])=>n.x>a-.3&&n.x<d+.3&&n.z>c-.3&&n.z<e+.3))inside++;if(k%60===0){const c=JSON.parse(JSON.stringify(n));if(!validSave(c))invalid++;const d=Math.hypot(n.x-last[0],n.z-last[1]);still=d<.3?still+1:0;if(still>9){jam++;still=0}last=[n.x,n.z]}}}
- T('rastgele sürüşte duvara giren yok',!inside,inside+'/'+N);T('kayıt hep geçerli',!invalid,invalid);T('sıkışıp kalan yok',!jam,jam+' ('+crash+' sert çarpma)')}
+{let inside=0,invalid=0,jam=0,crash=0,N=0,thrown=0,rolls;const only=process.argv[2]?[+process.argv[2]]:VEHICLES.keys();for(const b of only)for(let r=0;r<5;r++){const n=mk({b,ride:true,x:2,z:20+r,a:r});let t=43200+r*99,s=0,g=1,last=[n.x,n.z],still=0;for(let k=0;k<60*90;k++){t+=1/60;if(k%40===0){s=Math.random()*2-1;g=still>2?(Math.floor(k/80)%2?-1:1):1}
+ const v0=n.v;step(n,[s,g,0],[],t);events.length=0;n.hp=100;n.food=100;n.law&&(n.law.h=0,n.law.eta=0,n.law.cuff=0);if(v0>3&&n.v<=0)crash++;N++;
+ const pay=n.ride?.3:.15;if(n.rolls!==rolls){thrown++;rolls=n.rolls}/* motordan fırlayan sürücü yaya kalır: duvara 24 cm yaklaşabilir */if(SOLIDS.some(([a,c,d,e])=>n.x>a-pay&&n.x<d+pay&&n.z>c-pay&&n.z<e+pay))inside++;if(k%60===0){const c=JSON.parse(JSON.stringify(n));if(!validSave(c))invalid++;const d=Math.hypot(n.x-last[0],n.z-last[1]);still=d<.3?still+1:0;if(still>9){jam++;still=0}last=[n.x,n.z]}}}
+ T('rastgele sürüşte duvara giren yok',!inside,inside+'/'+N);T('kayıt hep geçerli',!invalid,invalid);T('sıkışıp kalan yok',!jam,jam+' ('+crash+' sert çarpma, '+thrown+' fırlama)')}
 console.log(ok+' geçti, '+bad+' kaldı');

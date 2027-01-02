@@ -21,7 +21,8 @@ let clock = 1440 * 7 + 700;
 const noTraffic = (fn) => { const list = CARS.splice(0), w = world(), n = w.cars; w.cars = 0; try { fn(); } finally { CARS.push(...list); w.cars = n; } };
 const idle = [0, 0, 0, 0], log = [];
 const fresh = (o = {}) => { const n = newPlayer(); Object.assign(n, { ride: false, v: 0, style: 14, life: 100, cash: 2000, ...o }); events.length = 0; return n; };
-const tick = (n, input = idle, peers = []) => { step(n, input, peers, (clock += 1 / 60)); for (const e of events.splice(0)) ['talk', 'bolge', 'taksi', 'borc', 'note', 'busted', 'fall', 'woke', 'free'].includes(e.k) && log.push(e); };
+let izle = null;
+const tick = (n, input = idle, peers = []) => { step(n, input, peers, (clock += 1 / 60)); izle?.(n); for (const e of events.splice(0)) ['talk', 'bolge', 'taksi', 'borc', 'note', 'busted', 'fall', 'woke', 'free'].includes(e.k) && log.push(e); };
 const wait = (n, sec, peers) => { for (let k = 0; k < sec * 60; k++) tick(n, idle, peers); };
 const at = (n, x, z, a = 0) => Object.assign(n, { x, z, a, v: 0 });
 const words = (o) => (o ? (o.line >= 0 ? '“' + lineText(o.line) + '” ' : '') + (o.note ? '(' + o.note + ') ' : '') + '[' + o.ask.join(' | ') + ']' : 'bitti');
@@ -171,6 +172,31 @@ function drive(n, to, { max = 200, top = 15, near = 7, each } = {}) {
 }
 /** Adresin önündeki yolun ortasına yakın nokta */
 const lane = (q) => { const r = findRoute(q.x > 0 ? 0 : 54, q.z > 378 ? 700 : 100, q.x, q.z), s = [[q.x, q.z], [54 * Math.round(q.x / 54), q.z], [q.x, 54 * Math.round(q.z / 54)]].slice(1).sort((a, b) => Math.hypot(a[0] - q.x, a[1] - q.z) - Math.hypot(b[0] - q.x, b[1] - q.z))[0], d = Math.hypot(s[0] - q.x, s[1] - q.z) || 1; return { x: s[0] + ((q.x - s[0]) / d) * 2, z: s[1] + ((q.z - s[1]) / d) * 2 }; };
+// Uzun deneme: node test/hayat.test.mjs taksicok <saniye>. Arka arkaya müşteri taşır, yarım kalan her yolculuğun sebebini yazar.
+if (ONLY === 'taksicok') noTraffic(() => {
+  const end = Date.now() + 1000 * (process.argv[3] || 60);
+  let trips = 0, done = 0, why = {}, no = (k, x) => { (why[k] ??= []).push(x); };
+  let n = null;
+  // polisin aranmaya başladığı an: son olaylar ve çevredeki yerde yatanlar
+  const son = []; let h = 0, polis = [];
+  izle = (n) => { for (const e of events) (son.push(e.k + (e.dead ? ':ölü' : '') + (e.who ?? '') + (e.why || '')), son.length > 8 && son.shift()); const H = n.law?.h || 0; if (H && !h) polis.push('hız ' + (n.v * 3.6).toFixed(0) + ' olay ' + son.join('>') + ' yerde ' + (n.mob || []).filter((q) => q.down || q.dead).map((q) => q.k + q.i + (q.dead ? '†' : '') + ' ' + Math.hypot(q.x - n.x, q.z - n.z).toFixed(1)).join(',')); h = H; };
+  const start = () => { n = fresh({ b: 1, xp: 3, hp: 80, park: { x: 2, z: 20, a: 0 } }); at(n, -6.9, 40.6); act(n, 'taksiBasla'); };
+  start();
+  while (Date.now() < end) {
+    log.length = 0; let s = 0; while (n.taksi && n.taksi.st !== 1 && s++ < 60 * 40) tick(n);
+    if (!n.taksi || n.taksi.st !== 1) { no('müşteri çıkmadı', [n.x, n.z].map(Math.round).join() + ' ' + JSON.stringify(log.filter((e) => e.k === 'taksi').at(-1) || '')); start(); continue; }
+    const [cx, cz, ca] = n.taksi.at, t1 = drive(n, { x: cx + 3.6 * Math.sin(ca), z: cz - 3.6 * Math.cos(ca) }, { near: 3 });
+    const last = () => JSON.stringify(log.filter((e) => e.k === 'taksi' || e.k === 'fall' || e.k === 'busted').at(-1) || '');
+    if (t1 < 0) { no('müşteriye varılamadı', [n.x, n.z, cx, cz].map(Math.round).join() + ' ' + last()); start(); continue; }
+    s = 0; while (n.taksi && n.taksi.st < 3 && s++ < 600) tick(n, idle, []);
+    if (n.taksi?.st !== 3) { no('müşteri binmedi', [n.x, n.z, cx, cz].map(Math.round).join() + ' st ' + n.taksi?.st + ' v ' + n.v.toFixed(2) + ' t ' + n.taksi?.t + ' adam ' + JSON.stringify((({ x, z, st, down, pose }) => ({ x, z, st, down, pose }))(n.mob.find((q) => q.k === 'w' && q.i === n.taksi?.who) || {})) + ' ' + last()); start(); continue; }
+    trips++; const q = PLACES[n.taksi.to], aim = K.cabAim(n), len = n.taksi.len, hp0 = n.hp, t2 = drive(n, lane(aim), { near: 3, max: 400 }); s = 0; while (n.taksi?.st === 3 && s++ < 60) tick(n, idle, []);
+    if (log.some((e) => e.done)) { done++; continue; }
+    no('yolculuk bitmedi', q[0] + ' yer ' + [n.x, n.z].map(Math.round) + ' hedef ' + [aim.x, aim.z].map(Math.round) + ' şerit ' + [lane(aim).x, lane(aim).z].map(Math.round) + ' yol ' + Math.round(len) + ' süre ' + Math.round(t2) + ' st ' + n.taksi?.st + ' ride ' + n.ride + ' hp ' + Math.round(n.hp) + ' law ' + JSON.stringify(n.law || '').slice(0, 90) + ' ' + last()); start();
+  }
+  console.log(trips + ' yolculuk, ' + done + ' tamam'); console.log('polis: ' + polis.length + '\n  ' + polis.slice(0, 14).join('\n  ')); for (const [k, v] of Object.entries(why)) console.log(k + ': ' + v.length + '\n  ' + v.slice(0, 12).join('\n  '));
+  process.exit(0);
+});
 part('taksi', () => noTraffic(() => {
   const n = fresh({ b: 1, xp: 3, hp: 80, park: { x: 2, z: 20, a: 0 } }); at(n, -6.9, 40.6);
   const no = fresh({ job: 3 }); at(no, -6.9, 40.6); T('paketle vardiya başlamaz', /paketi/.test(act(no, 'taksiBasla')) && !no.taksi);

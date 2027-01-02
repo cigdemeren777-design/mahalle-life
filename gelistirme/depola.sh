@@ -5,8 +5,8 @@ rm -rf "$G"; mkdir -p "$G/test" "$G/ses" "$G/lint"
 (cd test && tar cf - --exclude='*.txt' --exclude='rules*' --exclude='_*' .) | tar xf - -C "$G/test"
 cp *.cjs kolaj.py NOTLAR.md "$G/"; cp -r ses/arac "$G/ses/"; find "$G/ses" -name __pycache__ -prune -exec rm -rf {} +
 cp lint/*.mjs lint/package.json "$G/lint/"
-for f in anlik.sh sira.sh kurallar.sh ikiser.sh site.sh depola.sh $(ls -t hepsi4*.sh | head -1); do cp $f "$G/"; done
-mv "$G"/hepsi4*.sh "$G/hepsi.sh"
+for f in anlik.sh sira.sh kurallar.sh ikiser.sh site.sh depola.sh $(ls -t hepsi[45]*.sh | head -1); do cp $f "$G/"; done
+mv "$G"/hepsi[45]*.sh "$G/hepsi.sh"
 # geçici klasörün yolu yerine betiğin kendi klasörü
 P=$(pwd); grep -rlI "$P" "$G" | xargs -r sed -i -E "s#^cd $P#cd \"\$(dirname \"\$0\")\"#; s#$P/?#./#g"
 cat > "$G/kur.sh" <<'K'
