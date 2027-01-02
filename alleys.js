@@ -16,7 +16,7 @@ const TAGS = [
 const INK = ["#e23b2e", "#28a3d8", "#f0b429", "#46b26b", "#d85ab0", "#f2efe6"];
 
 export function makeAlleys(scene, kit) {
-  const { ALLEYS, ALLEY_PROPS, CREWS, makeVehicle, paintMat, mergeGeometries, canvasTex } = kit;
+  const { ALLEYS, ALLEY_PROPS, CREWS, makeVehicle, glossMat, mergeGeometries, canvasTex } = kit;
   const mat = new MeshLambertMaterial({ vertexColors: true });
   // Zemin lekeleri: yağ, su izi, ızgara
   const dirt = new MeshBasicMaterial({
@@ -192,7 +192,7 @@ export function makeAlleys(scene, kit) {
         add(tint(kit.blob().scale(0.055, 0.075, 0.055), 0xffe0a0), x, y - 0.1, z);
       }
     const props = new Mesh(mergeGeometries(parts), mat),
-      parked = new Mesh(mergeGeometries(bikes), paintMat);
+      parked = new Mesh(mergeGeometries(bikes), glossMat);
     props.castShadow = parked.castShadow = true;
     props.receiveShadow = true;
     // --- yazılar: geçidin iki başındaki sağır duvarlarda, biri de tayfanın arkasında ---

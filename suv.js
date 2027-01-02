@@ -552,8 +552,27 @@ export function polish(paintMat) {
   m.onBeforeCompile = (n) => {
     paintMat.onBeforeCompile(n);
     n.fragmentShader = n.fragmentShader
+      // altı yola bakan yüzde çevre resminin dibi değil düz zemin görünür (orada resim bir noktada toplanır)
+      .replace(
+        "float glass=1.",
+        `sky=mix(vec3(.08,.075,.068),sky,smoothstep(-.62,-.18,reflected.y));
+    // çevre resmi gündüz çekilmiştir: gece yansıma da kararır
+    float day=1.;
+    #ifdef USE_FOG
+    day-=.84*nightNow();
+    #endif
+    sky*=day;
+    float glass=1.`,
+      )
       // ayna gibi parlayan yalnız soğuk gri parçalar (krom, jant); beyaz boya boya gibi kalır
-      .replace("outgoingLight=mix(outgoingLight,gloss*(.13", "chrome*=smoothstep(.012,.03,vColor.b-vColor.r);outgoingLight=mix(outgoingLight,gloss*(.13")
+      .replace(
+        "outgoingLight=mix(outgoingLight,gloss*(.13+.51*horizon)+sky*.47,chrome*.58);",
+        `chrome*=smoothstep(.012,.03,vColor.b-vColor.r);
+    // krom kendi rengiyle değil çevresiyle görünür: üstte parlak gök, ufkun hemen altında koyu bant, altta yol
+    float low=smoothstep(.06,-.05,reflected.y)*smoothstep(-.85,-.1,reflected.y);
+    vec3 seen=sky*(1.-.5*low)*1.1+vec3(.5,.56,.64)*.3*day*smoothstep(.1,.5,reflected.y);
+    outgoingLight=mix(outgoingLight,min(vec3(1.05),vColor.rgb*1.3+.1)*seen+reflectedLight.directSpecular*.8,chrome*.86);`,
+      )
       .replace("float glass=1.", "float flat_=step(.0015,vColor.r-vColor.b)*step(vColor.r,.03);float glass=1.")
       .replace(
         "outgoingLight+=gloss*(.18*fresnel+.11*pow(max(0.,1.-abs(reflected.y-.34)),14.));",
@@ -562,10 +581,13 @@ export function polish(paintMat) {
     float coat=.026+.36*pow(1.-ndv,4.);
     float strip=smoothstep(.16,.26,reflected.y)*smoothstep(.62,.4,reflected.y);
     float lum=dot(mirror,vec3(.3,.5,.2));
-    outgoingLight+=(1.-flat_)*(1.-chrome*.7)*(1.-.6*glass)*(mix(mirror,vec3(lum),.55)*coat*1.25+vec3(.82,.88,.96)*(.02*strip+.05*fresnel));
+    outgoingLight+=(1.-flat_)*(1.-chrome*.7)*(1.-.6*glass)*day*(mix(mirror,vec3(lum),.55)*coat*1.25+vec3(.82,.88,.96)*(.02*strip+.05*fresnel));
     // lastik, deri: parlamaz; yalnız ışığı alır, kenarında hafif toz rengi belirir
-    vec3 lit=(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(vColor.rgb,vec3(.003));
-    outgoingLight=mix(outgoingLight,lit*(vColor.rgb*.9+vec3(.016,.015,.014)*pow(1.-ndv,2.)),flat_);`,
+    vec3 lit=(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(vColor.rgb,vec3(.0008));
+    lit=max(lit,vec3(.88)*max(lit.r,max(lit.g,lit.b)));
+    // neredeyse siyah olan nötr görünür (köşe renkleri 8 bit: orada mavi sıfıra yuvarlanıp yeşile çalar); deri kendi renginde kalır
+    vec3 dull=mix(vec3(dot(vColor.rgb,vec3(.3333))),vColor.rgb,smoothstep(.58,.7,(vColor.r-vColor.b)/max(vColor.r,.001))*smoothstep(.006,.012,vColor.r));
+    outgoingLight=mix(outgoingLight,lit*(dull*.9+vec3(.016,.015,.014)*pow(1.-ndv,2.)),flat_);`,
       );
   };
   m.customProgramCacheKey = () => "suvpaint";

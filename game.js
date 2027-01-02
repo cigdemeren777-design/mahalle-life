@@ -189,7 +189,7 @@ var CAR_BODY = [0.86, 2.08],
   SUV_BODY = [0.96, 2.18],
   bodyOf = (b) => (b === 16 ? SUV_BODY : CAR_BODY),
   VAN_BODY = [0.94, 2.72],
-  TANKER_BODY = [1.22, 5.1];
+  TANKER_BODY = [1.22, 5.26];
 /** Dairenin döndürülmüş kutuya uzaklığı ve kutudan dışarı yönü: [uzaklık, x, z]. İçerideyse uzaklık eksidir. */
 function boxGap(x, z, bx, bz, a, [w, l]) {
   let c = Math.cos(a),
@@ -3211,7 +3211,7 @@ function makeRenderer(n, t) {
     closet = makeCloset(i, { canvasTex, mergeGeometries, makePerson, castPlanar, mouth: () => mouthOf("s") }),
     turf = makeTurfView(outdoors, { canvasTex, mergeGeometries, CREWS, high: groundY }),
     alleys = makeAlleys(outdoors, {
-      ALLEYS, ALLEY_PROPS, CREWS, makeVehicle, paintMat, mergeGeometries, canvasTex,
+      ALLEYS, ALLEY_PROPS, CREWS, makeVehicle, glossMat, mergeGeometries, canvasTex,
       blob: () => new IcosahedronGeometry(1, 1),
       ring: (r, w) => new TorusGeometry(r, w, 6, 14),
     }),
@@ -3283,18 +3283,7 @@ function makeRenderer(n, t) {
     stood = 0, // oyuncunun durduğu süre (sn): uzaktaki yerler o zaman hazırlanır
     gunGap = 9,
     crowd = 0;
-  let h = canvasTex(128, 78, (L) => {
-      ((L.fillStyle = "#f5f4dd"),
-        L.fillRect(0, 0, 128, 78),
-        (L.fillStyle = "#16498d"),
-        L.fillRect(0, 0, 14, 78),
-        (L.fillStyle = "#192029"),
-        (L.font = "bold 33px sans-serif"),
-        (L.textAlign = "center"),
-        L.fillText("35 ML", 70, 34),
-        L.fillText("125", 70, 70));
-    }),
-    u = canvasTex(64, 64, (L) => {
+  let u = canvasTex(64, 64, (L) => {
       let D = L.createRadialGradient(32, 32, 2, 32, 32, 32);
       (D.addColorStop(0, "#0a090ea0"), D.addColorStop(1, "#0a090e00"), (L.fillStyle = D), L.fillRect(0, 0, 64, 64));
     }),
@@ -3362,9 +3351,7 @@ function makeRenderer(n, t) {
       makeVehicle(dt, V, D, K, Z, null, mod);
       return { anchor: dt, update: glide };
     }
-    let mt = makeVehicle(dt, V, D, K, Z, null, mod),
-      gt = new Mesh(new PlaneGeometry(0.223, 0.134), new MeshBasicMaterial({ map: h, transparent: !0 }));
-    (gt.position.set(0, 0.545, 0.983), mt.add(gt));
+    let mt = makeVehicle(dt, V, D, K, Z, null, mod);
     let F = group(mt, -0.145, 0.314, 0.14);
     (rod(F, 3487802, [0, 0, 0], [-0.222, -0.244, 0.065], 0.018),
       rod(F, 9867402, [-0.033, -0.04, 0.025], [-0.16, -0.148, 0.09], 0.008),
@@ -3538,10 +3525,6 @@ function makeRenderer(n, t) {
         $ = group(st);
       st.rotation.order = "YXZ";
       let N = D.ride || (V && !D.preview) ? makeVehicle($, K, Z, dt, mt, D.ride && isCar(K) ? ownCrew(D, K) : null, mod) : null;
-      if (N && !isCar(K)) {
-        let tt = new Mesh(new PlaneGeometry(0.223, 0.134), new MeshBasicMaterial({ map: h, transparent: !0 }));
-        (tt.position.set(0, 0.545, 0.983), N.add(tt));
-      }
       let rider = null,
         G = D.ride && isCar(K) ? null : makePerson($, COATS[D.coat ?? 5], D.ride, D.style || 0, D.helmet, !1, K === 0);
       if (D.ride && (D.kp?.on || mate) && !isCar(K)) {

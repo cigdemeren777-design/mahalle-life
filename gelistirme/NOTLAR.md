@@ -1,3 +1,13 @@
+## v0.53.0 (2 Ocak 2027, yedek yay530/) – minibüs, ambulans, tanker, krom
+- `van.js`: dolmuş ve ambulans gövdesi (shell.js yüzeyi); `tanker.js`: çekici + 3 dingilli dorse, yakın/uzak biçim, gece farları (`LAMP_AT.truck`). Tankerin ölçüleri çekicinin bağlantı yerine göredir, `MIDDLE` ile çarpışma kutusunun (`TANKER_BODY` yarı boy 5,26) ortasına kaydırılır.
+- Gövde yardımcıları (`columns rail cap starter frame bead NOSE REAR letters`) `shell.js`'te ortaktır.
+- Krom (`suv.js` `polish`): kendi rengiyle değil çevre resmiyle görünür, ufkun altında koyu bant, altta asfalt rengi. Çevre resmi gündüzdür: `day` ile gece kısılır (`nightNow()` sis parçasından gelir, sissiz sahnede yoktur).
+- Köşe renkleri 8 bit doğrusal saklanır: 0x0b0905 gibi koyularda mavi 0'a yuvarlanır. Mat yüzeyde bu yüzden `lit` ve `dull` nötrlenir; yoksa ızgara içi zeytin yeşili görünür.
+- Plaka yazıları `letters()` ile çizgiden kurulur, gövdeye katılır, ayrıca çizim çağrısı yoktur. Yazılar rides.js `CAR_PLATES`.
+- Kaldırıldı: bütün motorların arkasında asılı duran ilk sürümden kalma "35 ML 125" plakası (game.js).
+- `wall()`: ön ve arka bakışta (`find.half`) ortayı geçen çokgenin öbür yandaki duvarı örülmez; yoksa Ejder'in stopunda ince çizgi kalır.
+- Yeni araç: `krom.cjs <port> <çıktı> <gece 0|1> <araçlar> x,y,z,bx,by,bz,fov…` aracı oyunun kendi ışığında yakından çeker. Stüdyo ışığı (motorlar.cjs, arabayakin.cjs) daha parlaktır, kromu ve geceyi buradan değerlendirme.
+
 ## v0.52.0 (2 Ocak 2027, yedek yay520/) – araçların görüntüsü
 - Arabalar `cars.js` (Efe, taksi, polis, Ejder GT) ve kıvrımlı yüzey araçları `shell.js`: gövde kesitlerden kurulur, cam/far/ızgara yüzeyden kesilir, aralıklar üstüne serilir. Uzakta `farBody` (sade gövde) çizilir; sokaktaki parkta 27 m.
 - Bütün araçların boyası `suv.js` `polish` (rides.js `glossMat`): soğuk gri = ayna krom, 0xb2b2b2 = mat metal, kahveye çalan siyah (0x14120e) = mat lastik. Renk seçerken buna dikkat.

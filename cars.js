@@ -1,7 +1,7 @@
 // Efe (80'lerin köşeli dört kapılısı; taksi, polis ve trafikteki arabalar da budur) ve Ejder GT (alçak yarış arabası).
 // Gövdeler shell.js'in kıvrımlı yüzeyidir: far, ızgara ve cam yüzeyden kesilir, kapı aralığı ve şeritler üstüne serilir.
 import { MeshBasicMaterial, Mesh } from "./three.module.min.js";
-import { Bag, bell, clip, cross, curve, cut, dense, face, hull, lay, mesh, minus, outward, region, silhouette, soft, solid, spin, sunk, surface, tinted, unit, wall } from "./shell.js";
+import { Bag, NOSE, REAR, bead, bell, cap, columns, cross, curve, cut, frame, hull, lay, letters, mesh, minus, outward, rail, region, silhouette, soft, solid, spin, starter, sunk, surface, tinted, unit, wall, xz } from "./shell.js";
 
 const { sin, cos, min, max, abs, hypot, PI } = Math;
 
@@ -9,7 +9,8 @@ const { sin, cos, min, max, abs, hypot, PI } = Math;
 export const AXLE = 1.24,
   TYRE = 0.32,
   TRACK = 0.765;
-const ARCH = 0.368; // çamurluk ağzının yarıçapı
+export const HUES = { gloss: 0x0a0b0e, glass: 3425873, dark: 0x0b0905, matte: 0x1a1712, wire: 0x3a3a3c, stop: 0x9c0d10, chrome: 0xe9edf0, silver: 0xa9afb5, lamp: 0xdfe6ea, rib: 0x8f999f, lens: 0xc4ccd2, amber: 0xe87d12, white: 0xe6e9ea, smoke: 0x2a0a0c, stripe: 0xf4f2ea, gap: 0x030302 };
+const WHEEL = { axle: AXLE, tyre: TYRE, arch: 0.368 }; // arch: çamurluk ağzının yarıçapı
 /** En yakın teker merkezine uzaklık */
 const hub = (z, y) => min(hypot(z + AXLE, y - TYRE), hypot(z - AXLE, y - TYRE));
 
@@ -104,120 +105,6 @@ const ejder = surface(
   4,
 );
 
-/** Köşesi kırık dikdörtgen */
-const frame = (x0, y0, x1, y1, r = 0.012) => [[x0 + r, y0], [x1 - r, y0], [x1, y0 + r], [x1, y1 - r], [x1 - r, y1], [x0 + r, y1], [x0, y1 - r], [x0, y0 + r]],
-  bead = (w, h) => [[-w, 0], [-w * 0.6, h * 0.85], [w * 0.6, h * 0.85], [w, 0]],
-  xy = (p) => [p[0], p[1]],
-  zy = (p) => [p[2], p[1]],
-  xz = (p) => [p[0], p[2]],
-  /** Yanları ince, teker çevresi sık bölünmüş sütunlar: [nereden, nereye] z, kaç parça */
-  columns = (z0, z1, list) => list.flatMap(([a, b, n]) => Array.from({ length: n }, (_, i) => (a + ((b - a) * i) / n - z0) / (z1 - z0))),
-  /** Yüzeyi dolaşan çıkıntı (tampon): section [yükseklik farkı, dışarı] */
-  rail = (S, us, y, section, center) =>
-    outward(
-      hull(us.map((u) => section.map(([h, out]) => {
-        const { p, n } = S.round(u, y + h),
-          l = hypot(n[0], n[2]) || 1;
-        return [p[0] + (n[0] / l) * out, y + h, p[2] + (n[2] / l) * out];
-      })), false, true),
-      center,
-    ),
-  /** Tamponun ucu */
-  cap = (S, u, y, section, center) => {
-    const pts = section.map(([h, out]) => {
-        const { p, n } = S.round(u, y + h),
-          l = hypot(n[0], n[2]) || 1;
-        return [p[0] + (n[0] / l) * out, y + h, p[2] + (n[2] / l) * out];
-      }),
-      out = [];
-    for (let i = 1; i < pts.length - 1; i++) {
-      const t = [pts[0], pts[i], pts[i + 1]],
-        n = unit(cross(minus(t[1], t[0]), minus(t[2], t[0])));
-      out.push(t.map((p) => ({ p, n })));
-    }
-    return outward(out, center);
-  };
-
-/** İki gövdenin de ortak işleri: bölge alma, çamurluk ağzı, teker boşluğu, iç yüz */
-function starter(S, low, high) {
-  const bag = new Bag(),
-    job = { bag, tris: [...S.tiles(S.low, ...low), ...S.tiles(S.high, ...high)] },
-    ahead = (t) => t[0].u < 1.01 && t[1].u < 1.01 && t[2].u < 1.01,
-    behind = (t) => t[0].u > 1.99 && t[1].u > 1.99 && t[2].u > 1.99;
-  /** Bölgeyi gövdeden ayırır. by: clip düz kenarlı, region kıvrımlı çokgen için */
-  job.take = (which, plane, poly, by = clip) => {
-    const [inside, rest] = by(job.tris, which, plane, poly),
-      mid = [0, 1].map((k) => poly.reduce((s, q) => s + q[k], 0) / poly.length);
-    job.tris = rest;
-    // oyuğun tabanı kenarın biraz altına uzanır: arada ışık sızmaz
-    inside.more = () => by(rest, which, plane, poly.map((q) => [0, 1].map((k) => q[k] + 0.02 * Math.sign(q[k] - mid[k]))))[0];
-    return inside;
-  };
-  job.nose = (poly, by) => job.take(ahead, xy, poly, by);
-  job.tail = (poly, by) => job.take(behind, xy, poly, by);
-  job.flank = (poly, by) => job.take((t) => t.some((q) => q.u > 0.3 && q.u < 2.8), zy, poly, by);
-  job.cut = (f) => {
-    const [inside, rest] = cut(job.tris, f);
-    job.tris = rest;
-    return inside;
-  };
-  /** Oyuk: yüzeyden kesilen parça içeri çekilir, kenarına duvar örülür */
-  job.pit = (kind, tris, poly, find, depth) => (bag.add(kind, sunk([...tris, ...tris.more()], depth)), bag.add("dark", wall(dense(poly), find, depth + 0.002)));
-  job.gap = (line, find, one = 0, w = 0.004, up = 0.004) => bag.add("gap", lay(line, find, [[-w, up], [w, up]], { step: 0.05 }), one);
-  // çamurluk ağızları
-  job.cut((p) => {
-    if (p[0] < 0.55) return 1;
-    const d = min(abs(p[2] + AXLE), abs(p[2] - AXLE));
-    return (p[1] > TYRE ? hypot(d, p[1] - TYRE) : d) - ARCH;
-  });
-  job.wells = (floor, lip, kind, n = 22) => {
-    for (const z of [-AXLE, AXLE]) {
-      const line = [];
-      for (let i = 0; i <= n; i++) {
-        const k = -0.34 + ((PI + 0.68) * i) / n;
-        line.push([z + ARCH * cos(k), max(floor, TYRE + ARCH * sin(k))]);
-      }
-      if (lip) bag.add(kind, lay(line, S.side, lip, { step: 0.2 }));
-      const inner = 0.5,
-        tub = line.map((q) => {
-          const { p } = S.side(q[0], q[1]);
-          return [[p[0] + 0.004, p[1], p[2]], [inner, p[1], p[2]]];
-        }),
-        facing = (tris, look) =>
-          tris.map((t) => {
-            const g = cross(minus(t[1].p, t[0].p), minus(t[2].p, t[0].p)),
-              n = look(t[0].p);
-            return (g[0] * n[0] + g[1] * n[1] + g[2] * n[2] < 0 ? [t[0], t[2], t[1]] : t).map((q) => ({ ...q, n }));
-          });
-      bag.add("dark", facing(hull(tub, false), (p) => unit([0, TYRE - p[1], z - p[2]])));
-      bag.add("dark", facing(hull([line.map((q) => [inner, q[1], q[0]]), line.map(() => [inner, floor, z])], false), () => [1, 0, 0]));
-    }
-  };
-  /** Alt kapak: gövdenin dış çizgisini izler */
-  job.floor = (y) => {
-    const line = Array.from({ length: 25 }, (_, i) => S.round(i / 8, y).p),
-      out = [];
-    for (let i = 0; i < 24; i++) face(out, ...[line[i], line[i + 1], [0, line[i + 1][1], line[i + 1][2]], [0, line[i][1], line[i][2]]].map((p) => ({ p, n: [0, -1, 0] })));
-    bag.add("dark", out);
-  };
-  /** Cam açıkken görünen iç yüz ve taban, gövdeyle cam arasındaki dar oluk */
-  job.inside = (from, posts, v) => {
-    const line = Array.from({ length: 31 }, (_, i) => S.round(i / 10, from + 0.02).p.map((q) => q * 0.99)),
-      sole = [];
-    for (let i = 0; i < 30; i++) face(sole, ...[line[i], line[i + 1], [0, from, line[i + 1][2]], [0, from, line[i][2]]].map((p) => ({ p: [p[0], from, p[2]], n: [0, 1, 0] })));
-    bag.add("sole", sole);
-    bag.add("lining", [...job.tris, ...posts].filter((t) => t.every((q) => q.p[1] > from)).map((t) => [t[0], t[2], t[1]].map((q) => ({ p: q.p.map((c, k) => c - q.n[k] * 0.012), n: q.n.map((c) => -c) }))));
-    const rim = Array.from({ length: 61 }, (_, i) => [S.at(S.low, i / 20, S.low.length - 1.5), S.at(S.high, i / 20, v)].map(([x, y, z]) => [x * 0.997, y - 0.008, z])),
-      out = [];
-    for (let i = 0; i < 60; i++) face(out, ...[rim[i][0], rim[i + 1][0], rim[i + 1][1], rim[i][1]].map((p) => ({ p, n: [0, 1, 0] })));
-    bag.add("dark", out);
-  };
-  return job;
-}
-
-const NOSE = [0, 0.02, 0.1, 0.2, 0.32, 0.44, 0.56, 0.68, 0.79, 0.88, 0.94, 0.985],
-  REAR = NOSE.map((u) => 3 - u);
-
 /** Efe'nin gövdesi. rough: uzaktan görünen sade hali, ince parçaları yoktur */
 function buildEfe(rough) {
   const S = efe,
@@ -226,6 +113,7 @@ function buildEfe(rough) {
       S,
       rough ? [[0, 2.6, 7, 9, 11.5, 14.4, 16], [0, 0.06, 0.4], columns(-1.6, 1.64, [[-1.6, -0.86, 3], [-0.86, 0.86, 2], [0.86, 1.64, 3]]), [0, 0.34, 0.7, 0.95]] : [[0, 0.6, 1.2, 1.9, 2.6, 3.3, 4, 4.7, 5.4, 6.2, 7, 8, 9, 10, 11, 12, 13, 14.4, 16], [0, 0.03, 0.16, 0.34, 0.52, 0.7, 0.86], columns(-1.6, 1.64, [[-1.6, -0.86, 8], [-0.86, 0.86, 4], [0.86, 1.64, 8]]), [0, 0.14, 0.3, 0.48, 0.66, 0.84, 0.97]],
       rough ? [[0, 6, 8.5, 12], [0, 0.1, 0.6], 2, [0, 0.4, 0.9]] : [[0, 2, 4, 6, 7, 8, 9, 10, 11, 12], [0, 0.03, 0.25, 0.5, 0.75], 4, [0, 0.25, 0.5, 0.75, 0.97]],
+      WHEEL,
     ),
     { bag, nose, tail, pit, gap } = job;
   // ---- yan camlar, siyah orta direk, ön ve arka cam
@@ -311,6 +199,7 @@ function buildEjder() {
       S,
       [[0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 13, 14, 15, 16], [0, 0.04, 0.1, 0.18, 0.27, 0.36, 0.45, 0.54, 0.63, 0.72, 0.81, 0.9], columns(-1.25, 1.5, [[-1.25, -0.84, 7], [-0.84, 0.84, 9], [0.84, 1.5, 11]]), [0, 0.06, 0.12, 0.2, 0.3, 0.42, 0.54, 0.68, 0.82, 0.95]],
       [1.5, 9, 9, 9],
+      WHEEL,
     ),
     { bag, nose, tail, pit, gap } = job;
   // ---- camlar
@@ -350,9 +239,9 @@ function buildEjder() {
   const SCOOP = [[0.478, 0.69], [0.49, 0.705], [0.66, 0.74], [0.82, 0.747], [0.838, 0.735], [0.8, 0.61], [0.755, 0.48], [0.735, 0.45], [0.705, 0.432], [0.67, 0.445], [0.58, 0.545], [0.52, 0.622]];
   pit("dark", job.flank(SCOOP), SCOOP, side, 0.05);
   for (const k of [0.3, 0.6]) bag.add("matte", lay([[0.535 + k * 0.14, 0.69 - k * 0.22], [0.815 - k * 0.1, 0.725 - k * 0.24]], side, bead(0.008, 0.012), { step: 0.1, sink: 0.024 }));
-  // ---- arka: boydan boya stop, plaka yuvası, difüzör
-  const BAR = curve([[-0.012, 0.69], [0.5, 0.692], [0.76, 0.71], [0.79, 0.75], [0.77, 0.782], [0.5, 0.79], [-0.012, 0.79]], true, 2),
-    SLOT = frame(-0.012, 0.49, 0.27, 0.62, 0.02),
+  // ---- arka: boydan boya stop, plaka yuvası, difüzör (yarım gövde kesilir: ortada iz kalmasın diye çokgenler öbür yana taşar)
+  const BAR = curve([[-0.06, 0.69], [0.5, 0.692], [0.76, 0.71], [0.79, 0.75], [0.77, 0.782], [0.5, 0.79], [-0.06, 0.79]], true, 2),
+    SLOT = frame(-0.05, 0.49, 0.27, 0.62, 0.02),
     DIFF = [[-0.02, 0.15], [0.5, 0.15], [0.66, 0.2], [0.68, 0.33], [0.6, 0.385], [-0.02, 0.385]];
   bag.add("smoke", sunk(tail(BAR), 0.01));
   bag.add("gap", wall(BAR, rear, 0.012));
@@ -414,8 +303,7 @@ function buildEjder() {
 
 const models = {},
   modelOf = (sport) => (models[sport ? 1 : 0] ||= sport ? buildEjder() : buildEfe()),
-  litMat = new MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
-  HUES = { gloss: 0x0a0b0e, glass: 3425873, dark: 0x0b0905, matte: 0x1a1712, wire: 0x3a3a3c, stop: 0x9c0d10, chrome: 0xe9edf0, silver: 0xa9afb5, lamp: 0xdfe6ea, rib: 0x8f999f, lens: 0xc4ccd2, amber: 0xe87d12, white: 0xe6e9ea, smoke: 0x2a0a0c, stripe: 0xf4f2ea, gap: 0x030302 };
+  litMat = new MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 /** Yere düşen gölgenin sade biçimi */
 export const shadeOf = (sport) =>
   (models[sport ? "wide" : "tall"] ||= silhouette(sport ? ejder : efe, sport ? hull([0, 0.84].map((x) => [[x, 1.15, 1.69], [x, 1.18, 1.86], [x, 1.16, 2.05]])) : []));
@@ -428,6 +316,14 @@ export function farBody({ o, part, box }, paint, shut) {
 }
 /** Frene basınca yanan parçalar */
 export const brakeOf = (sport) => modelOf(sport).brake.clone();
+
+const texts = {};
+/** Plaka. no: yazısı; s: 1 arkada, -1 önde; k: küçültme; at: ortadan uzaklık */
+export function numberPlate({ o, part, box, rbox, no = "34 EFE 016" }, y, z, s, k = 1, at = 0) {
+  (rbox(o, 0xf6f4ea, at, y, z, 0.46 * k, 0.108 * k, 0.012), box(o, 0x1f4fb0, at - 0.205 * s * k, y, z + s * 0.007, 0.036 * k, 0.096 * k, 0.003));
+  const text = part(o, (texts[no] ||= solid(letters(no))), 0x17181c, at + 0.019 * s * k, y, z + s * 0.0082);
+  (text.scale.setScalar(k), (text.rotation.y = s > 0 ? 0 : PI));
+}
 
 /**
  * Gövdeyi kurar. h: { o, part, rbox, rod, ball, box, block, seated }
@@ -446,11 +342,6 @@ export function carBody(h, paint, open, sport) {
     else if (name === "paint") part(o, g, paint, 0, 0, 0);
     else if (HUES[name] !== undefined) part(o, g, HUES[name], 0, 0, 0);
   }
-  // plaka: s 1 arkada, -1 önde; k küçültme
-  const plate = (y, z, s, k = 1) => {
-    (rbox(o, 0xf6f4ea, 0, y, z, 0.46 * k, 0.108 * k, 0.012), box(o, 0x1f4fb0, -0.205 * s * k, y, z + s * 0.007, 0.036 * k, 0.096 * k, 0.003));
-    for (const [x, w] of [[-0.15, 0.022], [-0.115, 0.022], [-0.06, 0.026], [-0.022, 0.026], [0.016, 0.026], [0.075, 0.022], [0.112, 0.022], [0.149, 0.022]]) box(o, 0x17181c, x * s * k, y, z + s * 0.0072, w * k, 0.058 * k, 0.002);
-  };
   // yuvarlak parça: ekseni z
   const round = (name, hue, x, y, z, s = 1) => (part(o, (model[name] ||= ROUND[name]()), hue, x, y, z).rotation.y = (-s * PI) / 2);
   for (const q of [-1, 1])
@@ -471,9 +362,9 @@ export function carBody(h, paint, open, sport) {
       const [w0, w1] = [S.front(0.3, 0.938).p, S.front(0.04, 0.985).p];
       q > 0 ? rod(o, HUES.dark, [w0[0], w0[1] + 0.006, w0[2] - 0.012], [-w1[0], w1[1] + 0.006, w1[2] - 0.016], 0.006) : rod(o, HUES.dark, [-0.12, w0[1] + 0.006, S.front(0.12, 0.938).p[2] - 0.012], [-0.47, 0.991, S.front(0.47, 0.985).p[2] - 0.016], 0.006);
     }
-  if (sport) (plate(0.555, S.rear(0, 0.555).p[2] - 0.006, 1), plate(0.262, -2.075, -1, 0.72));
+  if (sport) (numberPlate(h, 0.555, S.rear(0, 0.555).p[2] - 0.006, 1), numberPlate(h, 0.262, -2.075, -1, 0.72));
   else {
-    (plate(0.43, S.front(0, 0.43).p[2] - 0.078, -1), plate(0.69, S.rear(0, 0.69).p[2] + 0.001, 1));
+    (numberPlate(h, 0.43, S.front(0, 0.43).p[2] - 0.078, -1), numberPlate(h, 0.69, S.rear(0, 0.69).p[2] + 0.001, 1));
     (rod(o, 0x9a9da0, [-0.5, 0.262, 1.85], [-0.5, 0.25, 2.12], 0.03), rod(o, 0x040403, [-0.5, 0.25, 2.118], [-0.5, 0.25, 2.1215], 0.023));
     // ızgaradaki arma, kısa anten
     (round("badge", HUES.chrome, 0, 0.678, -2.072, -1), round("gem", 0xa31218, 0, 0.678, -2.072, -1));
@@ -506,6 +397,29 @@ const ROUND = {
   badge: () => solid(spin([[0, 0.04], [0.01, 0.038], [0.013, 0.031], [0.009, 0.028]], 18)),
   gem: () => solid(spin([[0.009, 0.029], [0.013, 0.014], [0.0135, 0]], 18)),
 };
+/** Lastik, jantın parlak kenarı ve koyu arkası. add(ad, üçgenler), u: tekerin, R: jantın yarıçapı, n: kaç dilim */
+export function tyreOf(add, u, R, n) {
+  add("tyre", spin([[-0.084, R], [-0.1, u - 0.05], [-0.086, u - 0.006], [-0.066, u], [0.066, u], [0.086, u - 0.006], [0.1, u - 0.03], [0.1, R + 0.018], [0.084, R]], n));
+  add("lip", spin([[0.084, R + 0.008], [0.094, R + 0.002], [0.092, R - 0.005], [0.078, R - 0.012]], n));
+  // arkası kapalı: içten bakınca koyu
+  add("dark", spin([[-0.084, R + 0.002], [-0.05, 0.02]], 14));
+}
+/** Sac jant: kenara doğru kabaran tabak, soğutma delikleri, göbek */
+export function sheetRim(add, R, holes, size) {
+  add("rim", spin([[0.08, R - 0.01], [0.058, R - 0.026], [0.056, R - 0.068], [0.07, 0.12], [0.07, 0.07]], 22));
+  for (let i = 0; i < holes; i++) {
+    const w = (i * 2 * PI) / holes,
+      r = R - 0.048,
+      c = [r * sin(w), r * cos(w)],
+      pts = Array.from({ length: 7 }, (_, k) => {
+        const z = (k * 2 * PI) / 7;
+        return { p: [0.0585, c[0] + size * sin(z), c[1] + size * cos(z)], n: [1, 0, 0] };
+      }),
+      mid = { p: [0.0585, ...c], n: [1, 0, 0] };
+    add("dark", pts.map((p, k) => [mid, pts[(k + 1) % 7], p]).map((t) => (cross(minus(t[1].p, t[0].p), minus(t[2].p, t[0].p))[0] < 0 ? [t[0], t[2], t[1]] : t)));
+  }
+  add("hub", spin([[0.07, 0.074], [0.084, 0.07], [0.097, 0.05], [0.1, 0.026], [0.1, 0]], 14));
+}
 const wheels = {};
 function wheelOf(sport) {
   if (wheels[sport ? 1 : 0]) return wheels[sport ? 1 : 0];
@@ -513,10 +427,7 @@ function wheelOf(sport) {
     add = (kind, tris) => bag.add(kind, tris, 1),
     u = TYRE,
     R = sport ? 0.264 : 0.238; // lastiğin iç yarıçapı
-  add("tyre", spin([[-0.084, R], [-0.1, u - 0.05], [-0.086, u - 0.006], [-0.066, u], [0.066, u], [0.086, u - 0.006], [0.1, u - 0.03], [0.1, R + 0.018], [0.084, R]], sport ? 32 : 22));
-  add("lip", spin([[0.084, R + 0.008], [0.094, R + 0.002], [0.092, R - 0.005], [0.078, R - 0.012]], sport ? 32 : 22));
-  // arkası kapalı: içten bakınca koyu
-  add("dark", spin([[-0.084, R + 0.002], [-0.05, 0.02]], 14));
+  tyreOf(add, u, R, sport ? 32 : 22);
   if (sport) {
     // beş çift kol, derin göbek, fren diski
     add("dark", spin([[-0.02, 0], [-0.02, 0.25], [0.08, 0.25]], 24).map((t) => [t[0], t[2], t[1]].map((q) => ({ ...q, n: q.n.map((c) => -c) }))));
@@ -536,19 +447,7 @@ function wheelOf(sport) {
     add("rim", spin([[0.058, 0.052], [0.066, 0.044], [0.066, 0]], 12));
     add("hub", spin([[0.0665, 0.024], [0.074, 0.02], [0.075, 0]], 10));
   } else {
-    // sac jant: kenara doğru kabaran tabak, soğutma delikleri, krom göbek
-    add("rim", spin([[0.08, 0.228], [0.058, 0.212], [0.056, 0.17], [0.07, 0.12], [0.07, 0.07]], 22));
-    for (let i = 0; i < 10; i++) {
-      const w = (i * 2 * PI) / 10,
-        c = [0.19 * sin(w), 0.19 * cos(w)],
-        pts = Array.from({ length: 7 }, (_, k) => {
-          const z = (k * 2 * PI) / 7;
-          return { p: [0.0585, c[0] + 0.019 * sin(z), c[1] + 0.019 * cos(z)], n: [1, 0, 0] };
-        }),
-        mid = { p: [0.0585, ...c], n: [1, 0, 0] };
-      add("dark", pts.map((p, k) => [mid, pts[(k + 1) % 7], p]).map((t) => (cross(minus(t[1].p, t[0].p), minus(t[2].p, t[0].p))[0] < 0 ? [t[0], t[2], t[1]] : t)));
-    }
-    add("hub", spin([[0.07, 0.074], [0.084, 0.07], [0.097, 0.05], [0.1, 0.026], [0.1, 0]], 14));
+    sheetRim(add, R, 10, 0.019);
   }
   return (wheels[sport ? 1 : 0] = bag.done());
 }
