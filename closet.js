@@ -35,8 +35,8 @@ export const WEAR = [
   ["Pembe kumaş", 4, 80, 11],
 ];
 const NAMES = WEAR.map((w) => w[0]);
-/** Kapüşonun satılan renkleri; oyunun COATS listesinin sonuna eklenir. */
-export const NEW_COATS = ["#7c838b", "#f3f1ea", "#d8601f", "#6d428c", "#6b7046", "#cf6f8f"];
+/** Kapüşonun renkleri: ilk altısı karakter ekranında, sonrakiler dükkânda. Kayıtta sırası durur, yeniler sona eklenir. */
+export const COATS = ["#196260", "#d38924", "#bc3837", "#414b83", "#e4dfce", "#1a1b21", "#7c838b", "#f3f1ea", "#d8601f", "#6d428c", "#6b7046", "#cf6f8f"];
 
 export const owns = (n, i) => !!((n.dolap || 0) & (1 << i));
 /** Üstündeki eşya; o yerde bir şey yoksa -1 */
