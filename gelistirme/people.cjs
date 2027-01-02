@@ -1,0 +1,2 @@
+// contact sheet of the person model: every style, close up
+const L=require('./lib.cjs');(async()=>{const s=L.serve('src',8202),b=await L.launch();const p=await L.open(b,'http://localhost:8202/',{x:-17,z:23.6,a:0},{ctx:{viewport:{width:1000,height:560}}});await p.waitForTimeout(600);await p.screenshot({path:'play/crew.png'});await b.close();s.close()})().catch(e=>{console.log(e.message);process.exit(1)})

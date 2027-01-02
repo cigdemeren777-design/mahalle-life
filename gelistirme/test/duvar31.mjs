@@ -1,0 +1,6 @@
+import './build.mjs';
+const R=await import('./rules.mjs?'+Date.now());const {step,newPlayer,walkerAt,blocked,hitPost,aimAt,forget,WALKERS}=R;
+const still=[0,0,0,0],base=43200;
+const look=(n,x,z,y=1.25)=>{let a=Math.atan2(x-n.x,n.z-z);for(let k=0;k<4;k++){const rx=n.x+.68*Math.cos(a)-2.3*Math.sin(a),rz=n.z+.68*Math.sin(a)+2.3*Math.cos(a);a=Math.atan2(x-rx,rz-z);const h=Math.hypot(x-rx,z-rz);n.f.ray={x:rx,y:1.6,z:rz,dx:0,dy:0,dz:0};const dy=y-1.6,l=Math.hypot(h,dy);n.f.ray.dx=(x-rx)/l;n.f.ray.dy=dy/l;n.f.ray.dz=(z-rz)/l}};
+let N=0,B=0;for(let i=0;i<WALKERS;i++)for(const g of [18,30]){const t={v:base+i*9};forget(newPlayer());const n=newPlayer();step(n,still,[],t.v);const [x,z]=walkerAt(i,t.v);for(let k=0;k<12;k++){const a=k*Math.PI/6,nx=x+g*Math.sin(a),nz=z+g*Math.cos(a);if(blocked(nx,nz,.4)||hitPost(nx,nz,.42))continue;let wall=0,at=null;for(let q=0;q<1;q+=.02){const px=nx+(x-nx)*q,pz=nz+(z-nz)*q;if(blocked(px,pz,.0)){wall++;at??=[px,pz]}}if(!wall)continue;n.x=nx;n.z=nz;n.pistol=true;step(n,still,[],t.v);n.x=nx;n.z=nz;look(n,x,z);const q=aimAt(n,t.v);N++;if(q.kind==='man'){B++;console.log('vuruldu: yaya',i,'g',g,'yaya',x.toFixed(1),z.toFixed(1),'ben',nx.toFixed(1),nz.toFixed(1),'duvar adımı',wall,'ilk',at.map(v=>v.toFixed(1)),JSON.stringify(q).slice(0,140))}}}
+console.log(B+'/'+N);

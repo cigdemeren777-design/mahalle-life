@@ -1,0 +1,10 @@
+// koşu ölçümü: node kos.cjs <dir> <port> <yavaşlatma>  → yürürken ve koşarken kare süreleri (JS) + uzun kareler
+const L=require('./lib.cjs');const [,,dir='src',port='9731',kat='4']=process.argv;
+(async()=>{const s=L.serve(dir,+port),b=await L.launch();
+const p=await L.open(b,`http://localhost:${port}/`,{x:0,z:130,a:0,ride:false,b:1},{ctx:{viewport:{width:640,height:300},hasTouch:true,isMobile:true,deviceScaleFactor:1},prefs:{level:+(process.env.LEVEL||1),sound:true,soundV2:true,skyV2:true,dayMode:0},settle:4000,
+init:`(()=>{const r=requestAnimationFrame.bind(window);window.__k=[];window.requestAnimationFrame=f=>r(n=>{const a=performance.now();f(n);__k.push([n,performance.now()-a])})})()`});
+const cdp=await p.context().newCDPSession(p);await cdp.send('Emulation.setCPUThrottlingRate',{rate:+kat});
+const olc=async(ad,ms)=>{await p.evaluate(()=>{__k.length=0});await cdp.send('Profiler.enable');await cdp.send('Profiler.start');await p.waitForTimeout(ms);const {profile}=await cdp.send('Profiler.stop');const k=await p.evaluate(()=>[__k,__me.x,__me.z,__me.v]);const t=k[0].map(q=>q[1]).sort((a,b)=>a-b),ar=k[0].slice(1).map((q,i)=>q[0]-k[0][i][0]).sort((a,b)=>a-b),q=(t,f)=>(t[Math.floor(t.length*f)]||0).toFixed(1);
+const self=new Map();profile.samples.forEach((id,i)=>{const n=profile.nodes.find(n=>n.id===id).callFrame;self.set(n.functionName||n.url.split('/').pop()+':'+n.lineNumber,(self.get(n.functionName||n.url.split('/').pop()+':'+n.lineNumber)||0)+profile.timeDeltas[i]/1000)});
+console.log(ad.padEnd(8),'kare',t.length,'js ortanca',q(t,.5),'p90',q(t,.9),'p99',q(t,.99),'en uzun',q(t,.9999),'| aralık ort',q(ar,.5),'p95',q(ar,.95),'en uzun',q(ar,.9999),'| yer',k.slice(1).map(v=>+v.toFixed(1)).join(),'\n   ',[...self].sort((a,b)=>b[1]-a[1]).slice(0,12).map(([n,v])=>n+' '+v.toFixed(0)).join(' · '))};
+await olc('dur',4000);await p.keyboard.down('KeyW');await olc('yürü',7000);await p.keyboard.down('ShiftLeft');await olc('koş ilk',3000);await olc('koş',9000);await b.close();process.exit(0)})().catch(e=>{console.log('ERR',e.message.slice(0,300));process.exit(1)});

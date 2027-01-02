@@ -1,0 +1,5 @@
+import * as R from './rules.mjs'; import * as S from '../src/senses.js'; import * as A from '../src/tactics.js'; import * as ST from '../src/street.js';
+const {act,step,newPlayer,events,CREWS,people,forget}=R; R.setDark(false); const still=[0,0,0,0];
+const n=newPlayer();forget(n);n.life=100;const c=CREWS[2],t={v:43200};n.x=c.x+2;n.z=c.z+1;for(let k=0;k<30;k++)step(n,still,[],t.v+=1/60);const p=people(n,t.v,7).filter(q=>q.k==='c')[0];n.x=p.x+1;n.z=p.z+.3;n.a=ST.toward(n,p);act(n,'vur');
+const yol=[[4,82],[4,104],[14,106]];let i=0;for(let k=0;k<60*16;k++){if(k>80&&yol[i]){const g={x:yol[i][0],z:yol[i][1]},d=S.dist(n,g),a=S.toward(n,g),v=Math.min(d,9.4/60);n.x+=v*Math.sin(a);n.z-=v*Math.cos(a);n.a=a;if(d<.3)i++}const y=[n.x,n.z,n.a];n.life=100;step(n,still,[],t.v+=1/60);[n.x,n.z,n.a]=y;n.v=k>80&&yol[i]?9.4:0;events.length=0;
+if(k%60===0){const a=n.mob.find(q=>q.i===10),m=a?.mind;a&&console.log((k/60).toFixed(0),a.st,'lost',a.lost?ST.beat-a.lost:0,'at',ST.beat-m.at,m.src,'eye',ST.beat-m.eye,'asked',a.asked,'hunt',a.hunt?.t,'next',a.next&&a.next[0],'say',a.sayT)}}

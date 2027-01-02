@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "acorn": "^8.19.2",
+    "acorn-walk": "^8.3.5",
+    "eslint": "^10.17.0"
+  }
+}

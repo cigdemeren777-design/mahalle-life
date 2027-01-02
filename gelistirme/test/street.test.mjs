@@ -1,0 +1,18 @@
+import './build.mjs';
+const R=await import('./rules.mjs?'+Date.now());const {act,step,newPlayer,trafficAt,walkerAt,events,CARS,WALKERS,CREWS,blocked,hitPost,STATION}=R;
+let ok=0,bad=0;const T=(n,c,x='')=>{c?ok++:bad++;console.log((c?'PASS ':'FAIL ')+n+(x!==''?' · '+x:''))};
+const still=[0,0,0,0];const base=43200;
+const run=(n,k,f=()=>still,t0={v:base})=>{for(let i=0;i<k;i++){t0.v+=1/60;step(n,f(n,i),[],t0.v)}return t0};
+const near=(n,t)=>{let b=null,d=99;for(let i=0;i<WALKERS;i++){const [x,z]=walkerAt(i,t);const q=Math.hypot(x-n.x,z-n.z);if(q<d&&!R.busy.has(i)){d=q;b=i}}return[b,d]};
+const put=(n,i,t,gap=1.2)=>{const [x,z]=walkerAt(i,t);for(let k=0;k<16;k++){const a=k*Math.PI/8,nx=x-gap*Math.sin(a),nz=z+gap*Math.cos(a);if(!blocked(nx,nz)&&!hitPost(nx,nz,.42)){n.x=nx;n.z=nz;n.a=a;return true}}return false};
+// 1. a single punch wakes a pedestrian, he answers in words
+{const n=newPlayer();const t={v:base};put(n,9,t.v);act(n,'vur');run(n,20,()=>still,t);const a=n.mob.find(m=>m.k==='w'&&m.i===9);T('yumruk yayayı olaya katar',!!a,a&&a.st+' can '+a.hp.toFixed(0));T('vurulan konuşur',a&&a.say>=0);T('tek yumruk polisi çağırmaz',!n.law.h)}
+// 2. knock everybody out: every pedestrian index, count moods
+{const moods={};let down=0,err=0;for(let i=0;i<WALKERS;i++){R.forget(newPlayer());const n=newPlayer();n.life=100;const t={v:base+i*7};run(n,1,()=>still,t);if(!put(n,i,t.v)){err++;continue}let st='';for(let k=0;k<420;k++){if(k%14===0)act(n,k%56===0?'tekme':'vur');n.life=100;n.law&&(n.law.h=0,n.law.eta=0);t.v+=1/60;step(n,still,[],t.v);const a=n.mob.find(m=>m.k==='w'&&m.i===i);if(a&&!st&&a.t>2)st=a.st;if(a?.down){down++;break}}moods[st]=(moods[st]||0)+1}T('her yaya tepki verir',!moods[''],JSON.stringify(moods));T('dövüşenler yere serilebilir',down>8,down+'/'+WALKERS)}
+// 3. crew: whole gang joins, at most two attack at once, winning clears them
+{R.forget(newPlayer());const n=newPlayer();n.x=-17;n.z=21.6;n.a=0;n.life=100;const t={v:base};run(n,30,()=>still,t);T('tayfa laf atar',R.chat.size>0,[...R.chat.keys()].join());let maxAtt=0,joined=0,won=false;act(n,'vur');for(let k=0;k<5400;k++){if(k%13===0)act(n,k%5===0?'tekme':'vur');n.life=Math.max(n.life,60);n.law&&(n.law.h=0,n.law.eta=0);t.v+=1/60;step(n,still,[],t.v);maxAtt=Math.max(maxAtt,n.mob.filter(m=>m.mt).length);joined=Math.max(joined,n.mob.filter(m=>m.k==='c').length);if(n.calm?.[0]>0){won=true;break}}T('tayfanın hepsi karışır',joined===5,joined);T('aynı anda en çok üç saldırı',maxAtt<=3,maxAtt);T('tayfa dağıtılabilir',won,'itibar '+n.rep[0]);const t1={v:t.v};run(n,1950,()=>still,t1);T('yenilenler çekilir',!n.mob.some(m=>m.k==='c'),n.mob.length)}
+// 4. standing still against the crew: the player goes down and gets up again
+{R.forget(newPlayer());const n=newPlayer();n.x=-17;n.z=21.6;n.a=0;const t={v:base};run(n,5,()=>still,t);act(n,'vur');let down=-1,up=-1;for(let k=0;k<4000;k++){n.law&&(n.law.h=0,n.law.eta=0);t.v+=1/60;step(n,still,[],t.v);if(down<0&&n.f.down)down=k;if(down>=0&&!n.f.down){up=k;break}}T('karşılık vermeyen oyuncu yıkılır ve kalkar',down>0&&up>down,(down/60).toFixed(1)+' sn sonra düştü, '+((up-down)/60).toFixed(1)+' sn yerde')}
+// 5. guard and dodge reduce damage
+{const dmg=m=>{let s=0;for(let r=0;r<6;r++){const n=newPlayer();n.x=-17;n.z=21.6;const t={v:base+r*50};run(n,5,()=>still,t);act(n,'vur');if(m==='gard')act(n,'gard');for(let k=0;k<700;k++){if(m==='siyir'&&k%35===0)act(n,'siyir');n.law&&(n.law.h=0,n.law.eta=0);t.v+=1/60;step(n,still,[],t.v)}s+=100-n.life}return s/6};const a=dmg(''),g=dmg('gard'),d=dmg('siyir');T('gard hasarı azaltır',g<a*.6,a.toFixed(0)+' → '+g.toFixed(0));T('savuşturma hasarı azaltır',d<a*.8,a.toFixed(0)+' → '+d.toFixed(0))}
+console.log(ok+' geçti, '+bad+' kaldı');

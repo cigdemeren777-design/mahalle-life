@@ -1,0 +1,6 @@
+// yakından yüz: node nuriyuz.cjs
+const L=require('./lib.cjs');(async()=>{const port=8972,s=L.serve('src',port),b=await L.launch();
+const {MESSAGES}=await import('./src/script.js'),mk=Object.keys(MESSAGES),m=mk.slice(0,mk.indexOf('murat5'));
+const p=await L.open(b,'http://localhost:'+port+'/',{x:5.3,z:71.6,a:1.5,xp:5,style:14,tale:{c:6,s:'nuri',t:7,p:63,m,o:{},f:{}}},{settle:1500,prefs:{level:2,dayMode:0,skyV2:true},ctx:{viewport:{width:900,height:500}}});
+const u=await p.evaluate(()=>{const v=__view,o=[];const cam=v.camera.clone();cam.aspect=900/500;cam.fov=22;cam.updateProjectionMatrix();const c=document.createElement('canvas');c.width=1350;c.height=500;const x=c.getContext('2d');__me.x=8;__me.z=75;[[5.6,1.35,71.4],[6.1,1.4,72.5],[7.05,1.35,69.9]].forEach((q,i)=>{cam.position.set(...q);cam.lookAt(7.05,1.27,71.4);cam.updateMatrixWorld();v.renderer.render(v.scene,cam);x.drawImage(v.renderer.domElement,v.renderer.domElement.width*.25,0,v.renderer.domElement.width*.5,v.renderer.domElement.height,i*450,0,450,500)});return c.toDataURL()});
+require('fs').writeFileSync('shots/c1.png',Buffer.from(u.split(',')[1],'base64'));console.log('hata',p.errors.length,p.errors[0]||'');await b.close();s.close()})().catch(e=>{console.log('ERR',e.message.slice(0,400));process.exit(1)})

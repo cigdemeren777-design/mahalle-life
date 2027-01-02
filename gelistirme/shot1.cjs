@@ -1,0 +1,8 @@
+// kavga ekranı: tayfaya yumruk
+const L=require('./lib.cjs');(async()=>{const port=8210+(+process.argv[3]||0),s=L.serve('src',port),b=await L.launch();
+const which=process.argv[2]||'crew';
+const p=await L.open(b,`http://localhost:${port}/`,which==='crew'?{x:-17,z:21.4,a:0}:{x:2,z:6},{settle:900});
+const shot=(n)=>p.screenshot({path:`play/f-${which}-${n}.png`});
+if(which==='crew'){await shot(0);await p.keyboard.press('KeyJ');await p.waitForTimeout(260);await shot(1);for(let i=0;i<6;i++){await p.keyboard.press(i%3===2?'KeyK':'KeyJ');await p.waitForTimeout(330);if(i===2)await shot(2)}await shot(3);await p.waitForTimeout(900);await shot(4);console.log(await p.evaluate(()=>JSON.stringify({life:__me.life,mob:__me.mob.map(m=>[m.k+m.i,m.st,Math.round(m.hp),m.down,m.say]),h:__me.law?.h,eta:__me.law?.eta})))}
+if(which==='police'){await p.evaluate(()=>{__me.law.h=1.6;__me.law.eta=30});await p.waitForTimeout(4200);await shot(0);console.log(await p.evaluate(()=>JSON.stringify({car:__me.law.cars.map(c=>[c.x.toFixed(1),c.z.toFixed(1),c.v.toFixed(1),c.crew]),mob:__me.mob.map(m=>[m.k+m.i,m.st,m.x.toFixed(1),m.z.toFixed(1)]),t:__view.renderer.info.render.calls})));await p.waitForTimeout(1500);await shot(1);await p.keyboard.press('KeyJ');await p.waitForTimeout(700);await shot(2);await p.waitForTimeout(900);await shot(3);await p.waitForTimeout(2500);await shot(4);console.log(await p.evaluate(()=>JSON.stringify({jail:__me.law?.jail,h:__me.law?.h,x:__me.x,z:__me.z,cash:__me.cash,mob:__me.mob.length})))}
+console.log('errors',p.errors.length);await b.close();s.close()})().catch(e=>{console.log('ERR',e.message);process.exit(1)})

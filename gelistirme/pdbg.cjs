@@ -1,0 +1,4 @@
+const L=require('./lib.cjs');(async()=>{L.serve('src',9423,"window.__M=()=>me;window.__d=()=>({frozen,cruise,modal:document.getElementById('modal').hidden,inMenu,room,n:performance.now()-freezeUntil,ride:me.ride,v:me.v,z:me.z,x:me.x,auto:cruise&&autoDrive(),stop:[blocked(me.x,me.z,1),inWall(me.x,me.z,1)]});");const b=await L.launch();
+const p=await L.open(b,'http://localhost:9423/',{x:2,z:60,a:0,ride:true,b:16,fleet:{16:{color:'#0b0c0f'}}},{settle:1500,ctx:{viewport:{width:852,height:393}},prefs:{level:1,sound:false}});
+p.on('pageerror',e=>console.log('ERR',e.message));
+const d=async t=>console.log(t,JSON.stringify(await p.evaluate(()=>__d())));await d('0');await p.evaluate(()=>{__M().v=14});await d('v');await p.waitForTimeout(300);await d('300ms');await p.evaluate(()=>{__M().v=14;document.getElementById('mapBtn').click()});for(let i=0;i<4;i++){await d('açık');await p.waitForTimeout(500)}process.exit(0)})()

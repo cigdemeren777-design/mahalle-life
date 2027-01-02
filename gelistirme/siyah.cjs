@@ -1,0 +1,12 @@
+// iPhone gibi: tuvaller boşaltılır / görüntü bağlamı kopup gelir; otoban, çimen ve dükkânlar kararmamalı
+const L=require('./lib.cjs');const kip=process.argv[2],port=kip==='bos'?9441:9442;let bad=0;const T=(a,c,x='')=>{c||bad++;console.log((c?'PASS ':'FAIL ')+a+' '+x)};
+(async()=>{const inj="window.__v=()=>view;";L.serve(process.env.SRC||'src',port,inj);const b=await L.launch();
+const kanca=()=>{const C=[];window.__C=C;const o=document.createElement.bind(document);document.createElement=(t,...a)=>{const e=o(t,...a);if(String(t).toLowerCase()==='canvas')C.push(e);return e}};
+const p=await L.open(b,`http://localhost:${port}/`,{x:2,z:-60,a:0,ride:true,b:10,fleet:{10:{color:'#5c6d8d'}},cash:100},{init:kanca,settle:4000,ctx:{viewport:{width:700,height:330}},prefs:{level:1,skyV2:true,dayMode:0,weather:1,sound:false}});
+const git=(x,z,a)=>p.evaluate(([x,z,a])=>{Object.assign(__me,{x,z,a,v:0})},[x,z,a]);
+const bosalt=()=>p.evaluate(()=>{let n=0;for(const c of __C){if(c.id||c.isConnected)continue;const g=c.getContext('2d');if(!g)continue;g.save();g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,c.width,c.height);g.restore();n++}return n});
+// ekranın alt yarısındaki siyaha yakın noktaların payı
+const kara=async ad=>{const s=(await p.screenshot({path:'kare44/kara_'+kip+'_'+ad+'.png'})).toString('base64');return p.evaluate(async s=>{const i=new Image();i.src='data:image/png;base64,'+s;await i.decode();const c=new OffscreenCanvas(i.width,i.height),g=c.getContext('2d');g.drawImage(i,0,0);const d=g.getImageData(0,110,i.width,120).data;let n=0;for(let k=0;k<d.length;k+=4)if(d[k]+d[k+1]+d[k+2]<24)n++;return n/(d.length/4)},s)};
+if(kip==='bos'){console.log('boşaltılan',await bosalt());await git(5,1425,3);await p.waitForTimeout(4500);const k=await kara('otoban');T('otoban ve çimen siyah değil',k<.08,(k*100).toFixed(1)+'%')}
+else{await git(5,1425,3);await p.waitForTimeout(4000);const a=await kara('once');await bosalt();await p.evaluate(()=>{const e=__v().renderer.getContext().getExtension('WEBGL_lose_context');e.loseContext();setTimeout(()=>e.restoreContext(),400)});await p.waitForTimeout(7000);const c=await kara('sonra');T('görüntü yeniden kurulunca aynı',Math.abs(c-a)<.05,[a,c].map(v=>(v*100).toFixed(1)+'%').join(' → '));await git(2,-60,0);await p.waitForTimeout(3000);const d=await kara('mahalle');T('mahalle siyah değil',d<.2,(d*100).toFixed(1)+'%')}
+T('hata yok',!p.errors.length,p.errors.slice(0,2).join());process.exit(bad?1:0)})().catch(e=>{console.log('ERR',e.message.slice(0,300));process.exit(1)});

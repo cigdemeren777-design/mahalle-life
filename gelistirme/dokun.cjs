@@ -1,0 +1,20 @@
+// node dokun.cjs <klasör> <port>: arkadaş ekranındaki tuşlara GERÇEK parmak dokunuşu
+global.WEB_ACIK=1;const L=require('./lib.cjs');const T=(n,c,x='')=>console.log((c?'PASS ':'FAIL ')+n+' '+x);
+const [,,dir='src',port='9811']=process.argv;setTimeout(()=>{console.log('SÜRE');process.exit(2)},140000);(async()=>{L.serve(dir,+port);const b=await L.launch();const W='https://cigdemeren777-design.github.io/mahalle-life/#oda-';
+const p=await L.open(b,'http://localhost:'+port+'/',{},{play:false,init:"window.claude={use:async()=>null}",prefs:{level:0,sound:false},ctx:{viewport:{width:852,height:393},deviceScaleFactor:2,hasTouch:true,isMobile:true}});
+await p.context().route(/github\.io|wa\.me|whatsapp/,r=>r.fulfill({body:'ok',contentType:'text/html'}));
+const tap=async l=>{await l.scrollIntoViewIfNeeded();const q=await l.boundingBox();await p.touchscreen.tap(q.x+q.width/2,q.y+q.height/2)};
+const pop=async l=>{const w=p.context().waitForEvent('page',{timeout:15000}).catch(()=>null);await tap(l);const n=await w;if(!n)return null;const u=n.url()==='about:blank'?(await n.waitForLoadState().catch(()=>0),n.url()):n.url();await n.close();return u};
+await tap(p.locator('#online'));await p.waitForSelector('#sheet a.share');
+const f=p.locator('#sheet input').first(),A=t=>p.locator('#sheet a',{hasText:t});
+await p.screenshot({path:'kare/dokun-'+dir+'.png'});
+const wa=await pop(A('WhatsApp')),kod=await f.inputValue();T('davet WhatsApp ile açılır',!!wa&&/^https:\/\/wa\.me\/\?text=/.test(wa)&&decodeURIComponent(wa).includes(W+kod.toLowerCase())&&/^[A-Z0-9]{6}$/.test(kod),wa||'açılmadı');
+const k=await pop(A('Odaya katıl'));T('paylaşınca katılınan oda aynı',k===W+kod.toLowerCase(),k||'açılmadı');
+await p.context().grantPermissions(['clipboard-read','clipboard-write']);await tap(p.getByText('Davet linkini kopyala'));await p.waitForTimeout(300);T('link kopyalanır',(await p.evaluate(()=>navigator.clipboard.readText()))===W+kod.toLowerCase());
+const y=await pop(A('Yeni oda')),yk=await f.inputValue();T('Yeni oda oluştur açılır',y===W+yk.toLowerCase()&&yk!==kod,y||'açılmadı');
+await f.fill('95C73B');const m=await pop(A('Odaya katıl'));T('yazılan kodla katılır',m===W+'95c73b',m||'açılmadı');
+await f.fill('');T('boş kod uyarır',(await pop(A('Odaya katıl')))===null&&/en az 4/.test(await p.locator('#toast').innerText()));
+await tap(p.getByText('Claude davetiyle oyna'));T('Claude yolu durur',await p.getByRole('button',{name:'Yeni oda oluştur'}).count()===1);
+await p.locator('#sheet .round').click();await tap(p.locator('#online'));T('son oda hatırlanır',(await f.inputValue())==='95C73B');
+await p.setViewportSize({width:393,height:852});await p.waitForTimeout(300);await p.screenshot({path:'kare/dokun-dik.png'});
+T('sayfa hatası yok',!p.errors.length,p.errors.join('|'));process.exit(0)})().catch(e=>{console.log('ERR',e.message.slice(0,300));process.exit(1)});

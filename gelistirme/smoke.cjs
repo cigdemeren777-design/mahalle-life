@@ -1,0 +1,1 @@
+const L=require('./lib.cjs');(async()=>{const s=L.serve(process.argv[2]||'src',8201),b=await L.launch();const p=await L.open(b,'http://localhost:8201/');await p.screenshot({path:'play/smoke.png'});console.log('errors',p.errors.length,await p.evaluate(()=>document.getElementById('cash').textContent));await b.close();s.close()})().catch(e=>{console.log(e.message);process.exit(1)})

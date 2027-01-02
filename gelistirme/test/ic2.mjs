@@ -1,0 +1,2 @@
+import * as R from './rules.mjs'; import * as ST from '../src/street.js';
+const {act,step,newPlayer,forget,events}=R;const n=newPlayer();forget(n);n.life=100;n.x=25;n.z=-14.3;const t={v:43200};step(n,[0,0,0,0],[],t.v);act(n,'silah');act(n,'silah');step(n,[0,0,0,0],[],t.v);console.log('içeride silah',n.pistol,'bıçak',n.knife,'kapı',n.door,n.x.toFixed(1),n.z.toFixed(1));n.pistol=true;step(n,[0,0,0,0],[],t.v);console.log('sonra',n.pistol);act(n,'vur');act(n,'vur0');console.log(events.map(e=>e.k).join(' '),n.f.ammo);

@@ -1,0 +1,5 @@
+const L=require('./lib.cjs');(async()=>{const s=L.serve('src',8361,'window.__sound=()=>sound;window.__crews=CREWS;window.__kubraAt=()=>kubraFor(me)||KUBRA;window.__act=(a)=>act(me,a,peers);window.__setYaw=(y)=>{camYaw=y;camPitch=0};'),b=await L.launch();const d={...L.devices['iPhone 14 landscape']};delete d.defaultBrowserType;
+const p=await L.open(b,'http://localhost:8361/',{x:0,z:-60,a:0},{ctx:d,prefs:{level:1,sound:true,soundV2:true},settle:900});
+await p.evaluate(()=>{const k=__kubraAt();__me.x=k.x-1.6;__me.z=k.z+1.7;const a=Math.atan2(k.x-__me.x,-(k.z-__me.z));__me.a=a;__setYaw(a)});await p.waitForTimeout(2600);await p.evaluate(()=>__act('selam'));await p.waitForTimeout(900);await p.screenshot({path:'son-kubra.png'});
+await p.evaluate(()=>{const c=__crews[0];__me.x=c.x;__me.z=c.z-2.4;__me.a=Math.PI;__setYaw(Math.PI)});await p.waitForTimeout(900);for(let i=0;i<9;i++){await p.keyboard.press(i%3===2?'KeyL':'KeyJ');await p.waitForTimeout(420)}await p.screenshot({path:'son-kavga.png'});
+console.log('hata',p.errors.length);await b.close();s.close();process.exit(0)})().catch(e=>{console.log('ERR',e.message.slice(0,300));process.exit(1)})

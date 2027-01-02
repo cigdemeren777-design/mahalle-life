@@ -1,6 +1,7 @@
 import { AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, ConeGeometry, CustomToneMapping, CylinderGeometry, DirectionalLight, DoubleSide, EqualStencilFunc, ExtrudeGeometry, Float32BufferAttribute, FogExp2, Group, HemisphereLight, IcosahedronGeometry, IncrementStencilOp, InstancedMesh, MathUtils, Matrix3, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial, MirroredRepeatWrapping, Object3D, OctahedronGeometry, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, RepeatWrapping, RingGeometry, SRGBColorSpace, Quaternion, Scene, ShaderMaterial, Shape, SphereGeometry, SpotLight, Sprite, SpriteMaterial, Texture, TextureLoader, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer, DataTexture, RedFormat, FloatType } from "./three.module.min.js";
 import { MODEL_DATA, picture } from "./assets.js";
 import { guardZoom, makeControls } from "./input.js";
+import { openBackup, packBackup } from "./backup.js";
 import {
   kubraFor,
   setWorld,
@@ -7305,6 +7306,7 @@ function settingsSheet() {
     ),
   ),
     t("Yaya ve sürüş arasında geçiş yap. Düğmeyi sürükle, boyutunu − ve + ile değiştir."),
+    n("Kaydını yedekle", backupSheet),
     n("Görüntü · " + ["Düşük", "Orta", "Yüksek", "Otomatik"][prefs.level], () => {
       ((prefs.level = (prefs.level + 1) % 4), refreshMenu(), settingsSheet());
     }),
@@ -7353,6 +7355,94 @@ function settingsSheet() {
       "Görüş konileri kimin nereye baktığını yerde gösterir: beyaz seni bilmiyor, sarı bir şey sezdi, kırmızı seni görüyor, turuncu arıyor. Yeşil halka siper, sarı halka sesin gittiği yer. Sabit çubuk yerinden oynamaz; oynak çubuk sol tarafta parmağını nereye koyarsan oraya gelir. Yürüyüş her zaman kameranın baktığı yöne göredir. Ekranın sağını sürükleyerek etrafa bak. Koşu tuşuna kısa dokunursan koşu açık kalır, basılı tutarsan bırakana kadar koşarsın. Sürüşte sol ve sağ tuşları arasında parmağını kaldırmadan kayabilirsin. Gazı azaltmak için parmağını aşağı kaydır. Geri gitmek için durduktan sonra freni bırakıp tekrar bas. CG’de Tek teker tuşunu basılı tutunca gaz otomatik verilir. Konuşma sesleri yapay zekâ ile üretildi.",
     ));
 }
+/** Yedeğe giren her şey: iki kayıt, ad ve görünüş. Yarış hayaletleri büyük olduğu için girmez. */
+function backupOf() {
+  inMenu || persist();
+  let { name, coat, style, helmet } = prefs;
+  return { v: 1, t: Date.now(), save: loadSave() ? load("save") : null, online: load("online"), prefs: { name, coat, style, helmet } };
+}
+/** Yedekteki geçerli kayıtlar; hiçbiri geçerli değilse null */
+function readBackup(d) {
+  let fit = (q) => (q && typeof q === "object" && ((q = rescue(q)), validSave(q)) ? q : null),
+    o = {};
+  try {
+    for (let k of ["save", "online"]) o[k] = fit(d?.[k]);
+  } catch {
+    return null;
+  }
+  return o.save || o.online ? { ...o, t: Number.isFinite(d.t) ? d.t : 0, prefs: d.prefs && typeof d.prefs === "object" ? d.prefs : {} } : null;
+}
+var saveLine = (n) => {
+  let q = n.tale ? taleOf(n) : null;
+  return n.cash + n.bank + " ₺ · " + Object.keys(n.fleet).length + " araç" + (q?.c ? " · hikâye " + (q.c >= LAST ? "bitti" : chapterNo(q, q.c) + ". bölüm") : "");
+};
+function backupSheet() {
+  let { btn, p, input, row } = openSheet("Kaydını yedekle"),
+    data = backupOf();
+  p("Kaydın yalnızca bu telefonun tarayıcısında durur. Tarayıcı verisi silinirse gider; ara sıra yedeğini al.");
+  if (data.save || validSave(data.online)) {
+    data.save && p("Şimdiki kaydın: " + saveLine(data.save));
+    let field = input("Yedek hazırlanıyor…", "Yedek kodun"),
+      two = row();
+    field.readOnly = !0;
+    let copy = btn("Kodu kopyala", () => copyText(field.value, "Yedek kopyalandı. Notlarına ya da kendine mesaj olarak yapıştır.", field), "primary", two),
+      file = btn("Dosya olarak kaydet", () => saveBackup(field.value), "", two);
+    copy.disabled = file.disabled = !0;
+    file.hidden = onClaude(); // orada dosya indirilemez
+    packBackup(data).then((code) => ((field.value = code), (copy.disabled = file.disabled = !1)), () => (field.value = "Yedek hazırlanamadı"));
+  } else p("Henüz yedeklenecek bir kaydın yok.");
+  if (!inMenu) return void p("Yedeği geri yüklemek için ana menüye dön, oradan Ayarlar’a gir.");
+  p("Yedeği geri yükle");
+  let code = input("", "Yedek kodunu buraya yapıştır"),
+    two = row(),
+    pick = document.createElement("input"),
+    look = async (text) => {
+      let d = readBackup(await openBackup(text));
+      d ? restoreSheet(d) : toast("Bu bir yedek değil ya da eksik kopyalanmış", 3500);
+    };
+  ((pick.type = "file"), (pick.accept = ".txt,text/plain"), (pick.hidden = !0), ui("sheet").append(pick));
+  pick.onchange = () => pick.files[0] && (pick.files[0].size > 4e5 ? toast("Bu bir yedek değil") : pick.files[0].text().then(look));
+  (btn("Koddan yükle", () => look(code.value), "", two), btn("Dosyadan yükle", () => pick.click(), "", two));
+  let old = load("onceki");
+  old && readBackup(old) && btn("Son geri yüklemeyi geri al", () => restoreSheet(readBackup(old)));
+}
+async function saveBackup(code) {
+  let day = new Date().toLocaleDateString("sv"),
+    file = new File([code], "mahalle-life-yedek-" + day + ".txt", { type: "text/plain" });
+  if (navigator.canShare?.({ files: [file] }))
+    try {
+      return await navigator.share({ files: [file] });
+    } catch (e) {
+      if (e?.name === "AbortError") return;
+    }
+  let a = document.createElement("a");
+  ((a.href = URL.createObjectURL(file)), (a.download = file.name), a.click(), setTimeout(() => URL.revokeObjectURL(a.href), 2e4), toast("Yedek dosyası indirildi"));
+}
+function restoreSheet(d) {
+  let { btn, p } = openSheet("Yedeği geri yükle"),
+    now = loadSave();
+  (d.t && p("Yedeğin tarihi: " + new Date(d.t).toLocaleString("tr", { dateStyle: "long", timeStyle: "short" })),
+    d.save && p("Yedekteki kayıt: " + saveLine(d.save)),
+    now && p("Şimdiki kayıt: " + saveLine(now)),
+    p("Yedek, şimdiki kaydın yerine geçer. Pişman olursan aynı ekrandan geri alabilirsin."));
+  btn(
+    "Geri yükle",
+    () => {
+      if (!store("onceki", backupOf())) return;
+      for (let k of ["save", "online"]) d[k] && store(k, d[k]);
+      let q = d.prefs;
+      (typeof q.name === "string" && q.name.trim() && (prefs.name = fullName(q.name)),
+        Number.isInteger(q.style) && q.style >= 0 && q.style <= 15 && (prefs.style = q.style),
+        COATS[q.coat] && (prefs.coat = q.coat),
+        typeof q.helmet === "boolean" && (prefs.helmet = q.helmet),
+        refreshMenu(),
+        closeSheet(),
+        toast("Kaydın geri yüklendi", 3e3));
+    },
+    "primary",
+  );
+  btn("Vazgeç", backupSheet);
+}
 function enterWorld() {
   ((inMenu = !1),
     (ui("menu").hidden = !0),
@@ -7391,7 +7481,8 @@ function startSolo() {
     (me.style = prefs.style),
     (me.helmet = prefs.helmet),
     enterWorld(),
-    persist());
+    persist(),
+    navigator.storage?.persist?.().catch(() => {})); // tarayıcıdan kaydı kendiliğinden silmemesi istenir
 }
 function toMenu() {
   (range && ui("quitRange").click(),

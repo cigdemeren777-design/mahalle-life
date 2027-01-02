@@ -1,0 +1,11 @@
+// soygun sayfaları: defter, silahçı, gişe, alıcı — yatay ve dikey
+const L=require('./lib.cjs');(async()=>{const s=L.serve('src',9377+(process.argv[2]==='d')),b=await L.launch();
+for(const [ad,w,h] of [['y',844,390],['d',390,844]].filter(q=>q[0]===process.argv[2])){
+ const p=await L.open(b,'http://localhost:'+(9377+(process.argv[2]==='d'))+'/',{x:93.9,z:621,a:-1.57,tools:3,scout:0,cash:900,goods:[1,0,2,0,0,0,0,0],days:{1:3}},{settle:900,prefs:{level:0,skyV2:true,dayMode:0,weather:1,sound:false,style:14},ctx:{viewport:{width:w,height:h},hasTouch:true,isMobile:true}});
+ const cek=n=>p.screenshot({path:'kare31/p-'+ad+'-'+n+'.jpg',type:'jpeg',quality:86});
+ await p.evaluate(()=>document.getElementById('phone').click());await p.waitForTimeout(300);await cek('telefon');
+ await p.getByText('Soygun defteri').first().click();await p.waitForTimeout(300);await cek('defter');await p.keyboard.press('Escape');await p.waitForTimeout(200);
+ await p.evaluate(()=>{__me.x=93.9;__me.z=621});await p.waitForTimeout(300);await p.locator('#interact').click();await p.waitForTimeout(900);await p.evaluate(()=>{__me.x=80.9;__me.z=619.2});await p.waitForTimeout(400);await p.locator('#interact').click();await p.waitForTimeout(500);await cek('gise');await p.keyboard.press('Escape');
+ p.setDefaultTimeout(5000);await p.locator('#mount').click();await p.waitForTimeout(500);await p.evaluate(()=>{__me.x=-5;__me.z=-27;__me.a=0});await p.waitForTimeout(500);const st=()=>p.evaluate(()=>[__me.x,__me.z,document.getElementById('interact').textContent,document.getElementById('interact').hidden,document.getElementById('nav').textContent]);console.log(JSON.stringify(await st()));await p.locator('#interact').click();await p.waitForTimeout(900);console.log(JSON.stringify(await st()));await p.locator('#interact').click();await p.waitForTimeout(500);await p.evaluate(()=>{const q=[...document.querySelectorAll('#sheet *')].find(e=>/Soygun|maske/i.test(e.textContent)&&!e.children.length);q?.scrollIntoView({block:'start'})});await p.waitForTimeout(200);await cek('silahci');
+ console.log(ad,'hata',p.errors??0);await p.context().close()}
+await b.close();s.close();process.exit(0)})().catch(e=>{console.log('ERR',e.message.slice(0,400));process.exit(1)})

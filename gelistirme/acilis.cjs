@@ -1,0 +1,4 @@
+// node acilis.cjs dir port -> menünün ilk karesine kadar geçen süre ve uzun işler
+const L=require('./lib.cjs');(async()=>{const [,,dir,port]=process.argv;const s=L.serve(dir,+port),b=await L.launch();const t0=Date.now();
+const p=await L.open(b,`http://localhost:${port}/`,{x:0.5,z:-4,a:0},{ctx:{viewport:{width:844,height:390},deviceScaleFactor:1},prefs:{level:1,sound:false,soundV2:true,skyV2:true},settle:10});const t1=Date.now();
+console.log(dir,'açılış',t1-t0,'ms',JSON.stringify(await p.evaluate(async()=>{const e=performance.getEntriesByType('navigation')[0];const st=performance.now();const R=__view.renderer;return {dom:Math.round(e.domContentLoadedEventEnd),simdi:Math.round(st),prog:R.info.programs.length,geo:R.info.memory.geometries,tex:R.info.memory.textures}})));await b.close();s.close()})().catch(e=>{console.log('ERR',e.message.slice(0,200));process.exit(1)})

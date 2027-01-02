@@ -1,0 +1,5 @@
+// Defterin çevresinde düğme nerede çıkıyor?
+const L=require('./lib.cjs');(async()=>{const s=L.serve('src',9981,'window.__story={taleOf,taleAct,stage,watchOf};'),b=await L.launch();const M=['murat1','murat2','kubra1','kubra2','kubra3','murat3','vites1','kubra4','kubra5'];
+const p=await L.open(b,'http://localhost:9981/',{ride:false,b:1,fleet:{1:{color:'#b32028'}},cash:1000,park:{x:2,z:14,a:0},x:-59.6,z:-29.6,a:-1.57,tale:{c:4,s:'defter',t:5,p:15,m:M,o:{},f:{}}},{settle:900,prefs:{level:1,skyV2:true,dayMode:0},ctx:{viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true,isMobile:true}});
+for(const [x,z] of [[-73.6,-29.7],[-74.5,-29.7],[-75.2,-29.7],[-75.2,-30.2],[-75.8,-29.7],[-74.4,-31.4],[-73,-31.8]]){await p.evaluate(([x,z])=>{__me.x=x;__me.z=z;__me.v=0},[x,z]);await p.waitForTimeout(450);console.log(x,z,JSON.stringify(await p.evaluate(()=>{const i=document.getElementById('interact');return{y:i.textContent,gizli:i.hidden,act:__story.taleAct(__me),w:__story.watchOf(__me),x:+__me.x.toFixed(1),z:+__me.z.toFixed(1)}})))}
+await b.close();s.close()})()

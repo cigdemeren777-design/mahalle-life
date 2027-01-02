@@ -1,0 +1,4 @@
+// yüksek kaliteli tek kare: node shot2.cjs ad x z a [kurulum js] [bekle] [w h] [prefs json]
+const L=require('./lib.cjs');(async()=>{const [,,name,x,z,a,js='',wait='1200',w='900',h='430',pf='{}']=process.argv;const port=8300+Math.floor(Math.random()*600),s=L.serve('src',port),b=await L.launch();
+const p=await L.open(b,`http://localhost:${port}/`,{x:+x,z:+z,a:+a},{ctx:{viewport:{width:+w,height:+h},deviceScaleFactor:2,...(+w<600?{hasTouch:true,isMobile:true}:{})},prefs:{level:2,...JSON.parse(pf)},settle:1500});
+if(js)await p.evaluate(js);await p.waitForTimeout(+wait);await p.screenshot({path:`play/${name}.png`});console.log(name,'errors',p.errors.length,await p.evaluate(()=>{const i=__view.renderer.info.render;return i.calls+' çizim '+i.triangles+' üçgen'}));await b.close();s.close()})().catch(e=>{console.log('ERR',e.message);process.exit(1)})

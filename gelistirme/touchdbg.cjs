@@ -1,0 +1,8 @@
+const L=require('./lib.cjs');(async()=>{const s=L.serve('src',8290),b=await L.launch();
+const run=async(save,tag)=>{const p=await L.open(b,'http://localhost:8290/',{a:0,ride:true,b:1,...save},{ctx:{viewport:{width:844,height:390},hasTouch:true,isMobile:true,deviceScaleFactor:1}});const c=await p.context().newCDPSession(p);
+const at=id=>p.evaluate(i=>{const r=document.getElementById(i).getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]},id);const r=await at('right'),g=await at('gas');
+await p.evaluate(()=>{window.__log=[];const t0=performance.now();window.__iv=setInterval(()=>{const m=__me;let near=99,who='';for(const [k,b] of __view.street.bodies){if(!b.human.visible)continue;const d=Math.hypot(b.human.position.x-m.x,b.human.position.z-m.z);if(d<near){near=d;who=k}}__view.street.traffic.forEach((q,i)=>{const d=Math.hypot(q.g.position.x-m.x,q.g.position.z-m.z);if(q.g.visible&&d<near){near=d;who='car'+i}});__log.push([Math.round(performance.now()-t0),m.v.toFixed(1),m.x.toFixed(1),m.z.toFixed(1),(m.turn||0).toFixed(2),who+':'+near.toFixed(1),m.hp.toFixed(0),(m.mob||[]).filter(q=>q.down).length])},100)});
+const T=(type,pts)=>c.send('Input.dispatchTouchEvent',{type,touchPoints:pts});
+await T('touchStart',[{x:g[0],y:g[1],id:1}]);await p.waitForTimeout(450);await T('touchEnd',[]);await T('touchStart',[{x:r[0],y:r[1],id:2}]);await p.waitForTimeout(1400);
+console.log(tag,(await p.evaluate(()=>__log.filter((_,i)=>i%2===0).map(l=>l.join(' ')).join('\n'))));await p.context().close()};
+await Promise.all([run({x:0,z:66},'eski yer'),run({x:-80,z:-54+2},'boş yer')]);await b.close();s.close()})().catch(e=>{console.log(e.message);process.exit(1)})

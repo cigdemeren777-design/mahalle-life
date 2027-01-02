@@ -1,0 +1,3 @@
+const L=require('./lib.cjs');(async()=>{L.serve('src',9877,"window.__mv=makeVehicle;window.__V=VEHICLES;");const b=await L.launch();
+const p=await L.open(b,'http://localhost:9877/',{x:2,z:-54,a:0,ride:false},{settle:500,prefs:{level:0,sound:false},ctx:{viewport:{width:640,height:360}}});
+console.log(await p.evaluate(async()=>{const T=await import('./three.module.min.js');const s=new T.Scene(),g=__mv(s,1,__V[1].color,false,false,null,0);let c;g.traverse(m=>{if(m.isInstancedMesh&&m.count===66)c=m});const at=()=>[c.instanceMatrix.array[13].toFixed(4),c.instanceMatrix.array[14].toFixed(4)];const o=[];for(let i=0;i<4;i++){g.userData.roll(i?.05:0,0,false,1/60);o.push(at().join('/'))}return JSON.stringify(o)}),p.errors.length);process.exit(0)})()

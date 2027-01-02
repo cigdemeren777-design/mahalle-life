@@ -1,0 +1,7 @@
+// node kubra.cjs menu|yuru|motor  -> Kübra ile oynama, gerçek düğmelerle
+const L=require('./lib.cjs');(async()=>{const what=process.argv[2],port={menu:9821,yuru:9822,motor:9823}[what];const s=L.serve('src',port),b=await L.launch();
+const p=await L.open(b,'http://localhost:'+port+'/',{x:-4,z:9.5,a:-1.5,ride:false,b:5,fleet:{5:{color:'#188492',kit:false}},park:{x:-2.4,z:10,a:0}},{settle:900,play:what!=='menu',prefs:{level:2,skyV2:true,dayMode:0,style:what==='menu'?14:15},...(what==='menu'?{ctx:{viewport:{width:390,height:844},hasTouch:true,isMobile:true}}:{})});
+if(what==='menu'){await p.waitForTimeout(600);await p.screenshot({path:'shots/h/k0.png'});await p.click('#who');await p.waitForTimeout(1600);await p.screenshot({path:'shots/h/k1.png'});console.log(await p.evaluate(()=>[document.getElementById('who').textContent,JSON.parse(localStorage.prefs).style]));await p.click('#character');await p.waitForTimeout(1500);await p.screenshot({path:'shots/h/k2.png'})}
+if(what==='yuru'){await p.waitForTimeout(1500);await p.screenshot({path:'shots/h/k3.png'});console.log(await p.evaluate(()=>JSON.stringify({x:__me.x,style:__me.style})))}
+if(what==='motor'){await p.click('#mount');await p.waitForTimeout(1500);await p.screenshot({path:'shots/h/k4.png'});console.log(await p.evaluate(()=>JSON.stringify({ride:__me.ride,b:__me.b})))}
+console.log(what,'hata',p.errors.length);await b.close();s.close()})().catch(e=>{console.log('ERR',e.message.slice(0,500));process.exit(1)})

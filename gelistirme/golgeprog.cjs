@@ -1,0 +1,6 @@
+const L=require('./lib.cjs');(async()=>{const s=L.serve('src',9731),b=await L.launch();const p=await L.open(b,'http://localhost:9731/',{x:108,z:150,a:0,ride:false,b:1},{ctx:{viewport:{width:640,height:300}},prefs:{level:2,skyV2:true},settle:2500});
+const kes=()=>p.evaluate(()=>{const o=[];const vis=q=>{for(;q;q=q.parent)if(!q.visible)return false;return true};__view.scene.traverse(m=>{if(m.isMesh&&m.castShadow&&vis(m))o.push(m.uuid+'|'+(m.isInstancedMesh?'INST ':'')+m.material.type+' map'+!!m.material.map+' at'+m.material.alphaTest+' side'+m.material.side+' ss'+m.material.shadowSide+' '+(m.name||'')+' '+m.geometry.type+' v'+m.geometry.attributes.position.count+' p:'+m.parent?.type+m.getWorldPosition(m.position.clone()).toArray().map(v=>v.toFixed(0)))});return o});
+const a=new Set((await kes()).map(q=>q.split('|')[0]));
+const say=()=>p.evaluate(()=>__view.renderer.info.programs.length);let n=await say();console.log('başta',n);
+for(let z=160;z<=300;z+=10){await p.evaluate(z=>{__me.x=108;__me.z=z},z);await p.waitForTimeout(700);const m=await say();if(m>n){console.log('z',z,'yeni program',m-n);for(const q of await kes())if(!a.has(q.split('|')[0]))console.log('  ',q.split('|')[1]);break}}
+process.exit(0)})().catch(e=>{console.log('ERR',e.message);process.exit(1)});

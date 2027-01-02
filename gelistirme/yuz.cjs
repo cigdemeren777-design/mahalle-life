@@ -1,0 +1,7 @@
+// yüz yakın plan: node yuz.cjs out stil,stil|kubra
+const L=require('./lib.cjs');(async()=>{const [out,ids,dist='1.5',ang='3.1',y='1.62']=process.argv.slice(2);const port=8700+Math.floor(Math.random()*200);const s=L.serve('src',port),b=await L.launch();
+const p=await L.open(b,'http://localhost:'+port+'/',{x:-27,z:46,a:0},{settle:700,prefs:{level:2,dayMode:0,skyV2:true}});
+const u=await p.evaluate(async({ids,dist,ang,y})=>{const {makePerson,makeKubra,group}=__mk,sc=__view.scene;const base=[-27,36];ids.forEach((t,i)=>{const g=group(sc);g.position.set(base[0]+(i-(ids.length-1)/2)*.62,0.12,base[1]);g.rotation.y=+ang;const h=t==='kubra'?makeKubra(g):makePerson(g,'#2a3a55',false,+t);h.userData.walk(0,0,0,1,0)});
+ __me.x=-27;__me.z=70;window.__T=0;document.getElementById('hud').style.display='none';
+ const cam=__view.camera.clone();cam.fov=ids.length>1?40:32;cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();cam.position.set(base[0],+y,base[1]+ +dist);cam.lookAt(base[0],+y-.03,base[1]);cam.updateMatrixWorld();window.requestAnimationFrame=()=>0;(await import('./look.js')).look.view.value.set(-9999,-9999,1,1);const r=__view.renderer;r.render(sc,cam);return r.domElement.toDataURL('image/png')},{ids:ids.split(','),dist,ang,y});
+require('fs').writeFileSync(out,Buffer.from(u.split(',')[1],'base64'));console.log('err',p.errors.length);await b.close();s.close()})().catch(e=>{console.log('ERR',e.message.slice(0,400));process.exit(1)})

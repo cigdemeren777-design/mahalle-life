@@ -1,0 +1,13 @@
+// node kamera.cjs yaya|motor -> kamera çevrildiği yerde kalıyor mu
+const L=require('./lib.cjs');(async()=>{const what=process.argv[2],port={yaya:9871,motor:9872,one:9873}[what];const s=L.serve('src',port),b=await L.launch();let ok=0,bad=0;const T=(n,c,x='')=>{c?ok++:bad++;console.log((c?'PASS ':'FAIL ')+n+' · '+x)};
+const p=await L.open(b,'http://localhost:'+port+'/',what==='yaya'?{x:-27,z:46,a:0}:{x:1.5,z:44,a:0,ride:true,b:1},{settle:700,ctx:{viewport:{width:844,height:390},hasTouch:true,isMobile:true},prefs:{level:0,sound:false,skyV2:true}});
+const cam=()=>p.evaluate(()=>{const e=__view.camera.matrixWorld.elements;return Math.atan2(-e[8],e[10])}),c=await p.context().newCDPSession(p);
+const drag=async(x0,y0,x1,y1,hold=0)=>{await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x0,y:y0,id:3}]});for(let i=1;i<=8;i++){await c.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x0+(x1-x0)*i/8,y:y0+(y1-y0)*i/8,id:3}]});await p.waitForTimeout(30)}if(hold)await p.waitForTimeout(hold);await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})};
+const deg=v=>(v*57.3).toFixed(1)+'°',dif=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+const c0=await cam();await drag(420,150,560,150);await p.waitForTimeout(300);const c1=await cam();T('sürükleyince kamera döner',dif(c1,c0)>.3,deg(c1-c0));
+if(what==='yaya'){
+ for(const [n,k] of [['sola yürürken',['KeyA']],['geri yürürken',['KeyS']],['sağa koşarken',['KeyD','ShiftLeft']]]){for(const q of k)await p.keyboard.down(q);await p.waitForTimeout(3200);for(const q of k)await p.keyboard.up(q);const v=await cam(),m=await p.evaluate(()=>[__me.x.toFixed(1),__me.z.toFixed(1)].join());T(n+' yerinde kalır',dif(v,c1)<.03,deg(v-c1)+' konum '+m)}
+ await p.waitForTimeout(3500);T('dururken yerinde kalır',dif(await cam(),c1)<.03,deg(await cam()-c1));
+}else if(what==='one'){const on=await p.evaluate(()=>{const f=document.getElementById('front'),q=f.getBoundingClientRect();return [!f.hidden,q.width>30,q.left|0,q.top|0].join()});console.log('düğme',on);await p.evaluate(()=>document.getElementById('front').click());await p.waitForTimeout(1500);const f=await cam(),a=await p.evaluate(()=>__me.a);T('"Öne bak" düğmesi öne alır',dif(f,a)<.15,deg(f-a))
+}else{const a0=await p.evaluate(()=>__me.a);const rel=c1-a0;await p.keyboard.down('KeyW');await p.waitForTimeout(4000);const v=await cam(),a=await p.evaluate(()=>__me.a);await p.keyboard.up('KeyW');T('motorda baktığın yan aynı kalır',dif(v-a,rel)<.12||dif(v,c1)<.05,'fark '+deg(v-a-rel)+' hız '+await p.evaluate(()=>__me.v.toFixed(1)))}
+console.log(ok+' geçti, '+bad+' kaldı · hata '+p.errors.length);await b.close();s.close()})().catch(e=>{console.log('ERR',e.message.slice(0,400));process.exit(1)})

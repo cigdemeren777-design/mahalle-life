@@ -1,0 +1,2 @@
+const L=require('./lib.cjs');(async()=>{L.serve('src',9975);const b=await L.launch();const p=await L.open(b,'http://localhost:9975/',{x:4,z:60,a:0,ride:true,b:1,fleet:{1:{color:'#b32028'}},xp:4},{prefs:{level:0,sound:false},settle:1500,ctx:{viewport:{width:640,height:360}}});
+const c=await p.evaluate(()=>[__me.fleet[1].color,JSON.parse(localStorage.getItem('prefs')).blackCG]);console.log(c[0]==='#17181c'&&c[1]?'PASS':'FAIL','eski kırmızı CG siyaha döner',c.join(' '),'hata',p.errors.length);process.exit(0)})().catch(e=>{console.log('ERR',e.message);process.exit(1)});

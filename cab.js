@@ -3,6 +3,7 @@
 // Sözler talk.js'teki takside (müşteri) ve taksiDurak (şoför) gruplarıdır.
 import { BRIDGE, CITY, FAR_ROADS, MIDSEA, NEW_ROADS, NEW_XS, ROADS, onBridge } from "./map.js";
 import { busy, emit, go, inFight, putAway, unseen, wake, wanted, world } from "./street.js";
+import { REST_AT } from "./yeni.js";
 import { clipOf, lineOf } from "./talk.js";
 import { kerbOf } from "./route.js";
 import { ownable, voiceOf } from "./cast.js";
@@ -135,6 +136,24 @@ export function kerb(n, t, peers = []) {
   }
   return null;
 }
+/** Otobandaki dinlenme tesisinde sokak yoktur: müşteri binanın, pompaların ya da büfenin çevresinde bekler. */
+const atRest = (n) => hypot(n.x - REST_AT.food[0], n.z - REST_AT.food[1]) < 130;
+function restSpot(n, t, peers) {
+  const w = world();
+  for (let k = 0; k < 40; k++) {
+    const x = -52 + random() * 62,
+      z = 2654 + random() * 92;
+    if (hypot(x - n.x, z - n.z) < 16 || w.blocked(x, z, 0.5) || w.post(x, z, 0.5) || !unseen(x, z)) continue;
+    // yanına taksi yanaşabilmeli
+    for (let j = 0; j < 8; j++) {
+      const a = (j * PI) / 4,
+        cx = x + 3.5 * sin(a),
+        cz = z - 3.5 * cos(a);
+      if (W.fits(cx, cz, a + PI / 2, CAB, null, peers, null)) return [x, z, a];
+    }
+  }
+  return null;
+}
 /** Yeni müşteri: ekranda görünmeyen bir yaya, bir sokak ötede el kaldırır. */
 function call(n, t, peers) {
   const T = n.taksi,
@@ -145,8 +164,12 @@ function call(n, t, peers) {
     const [x, z] = w.walkerAt(i, t);
     if (unseen(x, z) && hypot(x - n.x, z - n.z) > 45) free.push(i);
   }
-  const at = free.length && kerb(n, t, peers);
-  if (!at) return;
+  const at = free.length && (atRest(n) ? restSpot(n, t, peers) : kerb(n, t, peers));
+  if (!at) {
+    // yakında sokak yoksa şoför boşuna beklemesin
+    if (T.t >= 600 && T.t % 1800 < 20 && abs(n.v) < 3) emit("taksi", { note: "Buralarda müşteri yok, kalabalık bir yere git" });
+    return;
+  }
   const i = free[floor(random() * free.length)];
   wake(n, { k: "w", i, x: at[0], z: at[1], a: at[2] }, "actor").pose = "hail";
   Object.assign(T, { who: i, at, st: 1, t: 0 });
@@ -161,7 +184,10 @@ export function pickDest(n, at, turn, last = -1) {
         l = wayLength(from, q);
       return k !== last && (far(q.z) !== far(from.z)) === over && l > 120 && (over || l < 420);
     });
-  return list.length ? list[floor(random() * list.length)] : W.dests.filter((k) => k !== last && wayLength(from, placeAt(k)) > 90)[0];
+  if (list.length) return list[floor(random() * list.length)];
+  // otobandan: en yakın üç adresten biri
+  const close = W.dests.filter((k) => k !== last && wayLength(from, placeAt(k)) > 90).sort((a, b) => wayLength(from, placeAt(a)) - wayLength(from, placeAt(b)));
+  return close[floor(random() * min(3, close.length))];
 }
 /** Müşteri, sesinde kaydı olan sözü söyler. */
 function speak(n, i, wait = 0) {

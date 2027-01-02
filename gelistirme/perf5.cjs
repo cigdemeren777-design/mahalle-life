@@ -1,0 +1,6 @@
+// node perf5.cjs dir port -> aynı dünya saatinde, çizim kapalıyken bir karedeki oyun kodunun süresi (ses açık)
+const L=require('./lib.cjs');(async()=>{const [,,dir,port]=process.argv;const s=L.serve(dir,+port),b=await L.launch();
+const init=`(()=>{const o=Date.now,p0=performance.now();Date.now=()=>1800000000000+(performance.now()-p0);const r=window.requestAnimationFrame.bind(window);window.__sure=[];window.requestAnimationFrame=f=>r(n=>{const a=performance.now();f(n);__sure.push(performance.now()-a)})})()`;
+const p=await L.open(b,`http://localhost:${port}/`,{x:0.5,z:-4,a:0},{ctx:{viewport:{width:320,height:180},deviceScaleFactor:1},prefs:{level:0,sound:true,soundV2:true,skyV2:true},settle:2500,init});
+const r=await p.evaluate(async()=>{const R=__view.renderer;R.render=()=>{};await new Promise(r=>setTimeout(r,1500));__sure.length=0;await new Promise(r=>setTimeout(r,9000));const t=__sure.slice().sort((a,b)=>a-b);return {kare:t.length,ortanca:t[t.length>>1].toFixed(2),p90:t[Math.floor(t.length*.9)].toFixed(2),p99:t[Math.floor(t.length*.99)].toFixed(2)}});
+console.log(dir.padEnd(10),JSON.stringify(r));await b.close();s.close();process.exit(0)})().catch(e=>{console.log('ERR',e.message.slice(0,300));process.exit(1)})

@@ -1,0 +1,12 @@
+// yakın plan: dövüş ve polis anları. node close.cjs <kavga|polis|jop> <gündüz 0/1/2>
+const L=require('./lib.cjs');(async()=>{const which=process.argv[2]||'kavga',day=+(process.argv[3]||0),port=8640+{kavga:0,polis:1,jop:2,yaya:3}[which]+day*4,s=L.serve('src',port),b=await L.launch();
+const p=await L.open(b,`http://localhost:${port}/`,which==='kavga'?{x:-17,z:21.2,a:0}:which==='yaya'?{x:6.3,z:20,a:0}:{x:2,z:-8,a:0},{ctx:{viewport:{width:760,height:400},deviceScaleFactor:1.5},prefs:{level:1,dayMode:day,skyV2:true,weather:1,sound:false,soundV2:true},settle:700});
+const shot=n=>p.screenshot({path:`play/c-${which}${day}-${n}.png`,clip:{x:150,y:40,width:460,height:300}});
+if(which==='kavga'){await p.keyboard.press('KeyJ');await p.waitForFunction(()=>__me.mob.some(m=>m.st==='fight'),null,{timeout:9000});
+ for(let i=0;i<3;i++){await p.waitForFunction(()=>__me.f.mt>0&&__me.f.mt<__me.f.md-7||!__me.f.mt,null,{timeout:4000}).catch(()=>{});await p.evaluate(()=>{__me.life=100});await p.keyboard.press(i===1?'KeyK':'KeyJ');await p.waitForFunction(()=>__me.f.mt>0&&__me.f.mt<__me.f.md*.55,null,{timeout:4000}).catch(()=>{});await shot(i)}
+ await p.evaluate(()=>{const m=__me.mob.find(q=>q.st==='fight');m.hp=1});for(let i=0;i<5;i++){await p.evaluate(()=>{__me.life=100});await p.keyboard.press('KeyJ');await p.waitForTimeout(260)}await shot(3)}
+else if(which==='yaya'){await p.evaluate(()=>{const w=[...__view.street.bodies.keys()]});await p.waitForTimeout(500);await shot(0)}
+else{await p.evaluate(j=>{__me.law.h=1.6;__me.law.eta=2;if(j)__me.cash=5000},which==='jop');await p.waitForFunction(()=>__me.mob.filter(m=>m.k==='p'&&Math.hypot(m.x-__me.x,m.z-__me.z)<3.4).length>0,null,{timeout:30000});await shot(0);
+ if(which==='jop'){await p.keyboard.press('KeyJ');await p.waitForFunction(()=>__me.mob.some(m=>m.k==='p'&&m.mt>0&&m.mt<m.md*.7),null,{timeout:12000}).catch(()=>console.log('jop gelmedi'));await shot(1);await p.evaluate(()=>{__me.life=100;__me.law.cuff=0});await p.waitForTimeout(500);await p.waitForFunction(()=>__me.mob.some(m=>m.k==='p'&&m.mt>0&&m.mt<m.md*.62),null,{timeout:9000}).catch(()=>console.log('jop 2 gelmedi'));await shot(2)}
+ else{await p.waitForFunction(()=>__me.law.cuff>30,null,{timeout:12000}).catch(()=>{});await shot(1);await p.waitForFunction(()=>__me.law.jail,null,{timeout:15000}).catch(()=>{});await p.waitForTimeout(250);await shot(2)}}
+console.log(which,'hata',p.errors.length);await b.close();s.close()})().catch(e=>{console.log('ERR',e.message.slice(0,300));process.exit(1)})

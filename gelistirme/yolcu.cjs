@@ -1,0 +1,9 @@
+const L=require('./lib.cjs');(async()=>{const s=L.serve('src',9897),b=await L.launch();
+const p=await L.open(b,'http://localhost:9897/',{x:-5,z:12,a:0,cash:9000,b:1,ride:true,xp:3},{prefs:{level:2,skyV2:true,dayMode:0,heroV1:true,style:14},settle:900});
+const shot=n=>p.screenshot({path:'shots/h/yo'+n+'.png'}),btn=()=>p.evaluate(()=>document.getElementById('interact').hidden?'':document.getElementById('interact').textContent);
+await p.evaluate(()=>{const m=__me;m.ride=true;m.x=-5;m.z=12;m.v=0;delete m.park});await p.waitForTimeout(500);console.log(await btn());await p.click('#interact');await p.waitForTimeout(500);console.log(await btn(),await p.evaluate(()=>JSON.stringify(__me.kp)));
+await p.evaluate(()=>{const m=__me;m.x=1.8;m.z=66;m.a=0;m.law&&(m.law.h=0)});await p.keyboard.down('KeyW');await p.waitForTimeout(900);await shot(1);await p.keyboard.up('KeyW');
+const side=async(n,b2)=>{await p.evaluate(b2=>{const m=__me;m.fleet[b2]??={color:__mk.VEHICLES[b2].color,kit:false};m.b=b2;m.ride=true;m.v=0;m.x=0;m.z=70;m.a=1.9;m.kp={on:true}},b2);await p.waitForTimeout(500);
+ await p.evaluate(async y=>{const v=__view,c=v.camera.clone();c.fov=36;c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();c.position.set(-1.5,y,65.6);c.lookAt(0,.95,70);c.updateMatrixWorld();v.renderer.render(v.scene,c);window.__im=v.renderer.domElement.toDataURL('image/png')},b2===2||b2===8?1.5:1.4).then(async()=>require('fs').writeFileSync('shots/h/yo'+n+'.png',Buffer.from((await p.evaluate(()=>__im)).split(',')[1],'base64')))};
+await side(2,1);await side(3,9);await side(4,2);await side(5,8);
+await p.evaluate(()=>{__me.a=0;__me.x=3});await p.waitForTimeout(300);await p.click('#mount');await p.waitForTimeout(900);await shot(6);console.log(await p.evaluate(()=>JSON.stringify([__me.kp,__me.park])),'hata',p.errors);await b.close();s.close()})().catch(e=>{console.log('ERR',e.message.slice(0,500));process.exit(1)})

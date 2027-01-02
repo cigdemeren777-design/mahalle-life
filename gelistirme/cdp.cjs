@@ -1,0 +1,5 @@
+const L=require('./lib.cjs');(async()=>{const b=await L.launch();const c=await b.newContext({viewport:{width:800,height:400},hasTouch:true,isMobile:true});const p=await c.newPage();await p.setContent('<body style="touch-action:none;height:400px">x');await p.evaluate(()=>{window.L=[];for(const n of['touchstart','touchmove','touchend','touchcancel','pointerdown','pointerup','pointercancel'])addEventListener(n,e=>L.push(n+(e.touches?':'+e.touches.length+'/'+[...e.changedTouches].map(t=>t.identifier):':'+e.pointerId)))});
+const d=await c.newCDPSession(p);const go=async(type,pts)=>{try{await d.send('Input.dispatchTouchEvent',{type,touchPoints:pts})}catch(e){console.log('ERR',type,e.message)}await p.waitForTimeout(60);console.log(type,pts.length,JSON.stringify(await p.evaluate(()=>L.splice(0))))};
+const A={x:100,y:100,id:1},B={x:500,y:100,id:2};
+for(const how of['touchMove','touchEnd','touchStart']){console.log('---',how);await go('touchStart',[A]);await go('touchStart',[A,B]);await go(how,[A]);await go('touchMove',[{...A,x:120}]);await go('touchEnd',[])}
+await b.close()})()

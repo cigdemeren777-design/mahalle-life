@@ -1,0 +1,17 @@
+// Kaydı yedekleme: kod al, kayıt silinsin, koddan geri yükle, geri al. node yedek.cjs dik|yatay
+const L=require('./lib.cjs');const dik=process.argv[2]!=='yatay';let bad=0;const T=(a,c,x='')=>{c||bad++;console.log((c?'PASS ':'FAIL ')+a+' '+x)};
+(async()=>{const port=dik?9531:9532;L.serve(process.env.SRC||'src',port);const b=await L.launch(),opt={play:false,ctx:{viewport:dik?{width:390,height:760}:{width:844,height:390},hasTouch:true,isMobile:true,deviceScaleFactor:2},prefs:{name:'Deneme',level:0,skyV2:true,dayMode:0,weather:1,sound:false}};
+const p=await L.open(b,`http://localhost:${port}/`,{cash:7777,bank:50},opt),W=t=>p.waitForTimeout(t);
+const ac=async()=>{await p.evaluate(()=>{const q=[...document.querySelectorAll('#menu button')].find(b=>/Ayarlar/.test(b.textContent+b.ariaLabel));(q||document.getElementById('settings')).click()});await W(200);await p.evaluate(()=>[...document.querySelectorAll('#sheet button')].find(b=>b.textContent==='Kaydını yedekle').click());await W(700)};
+const bas=(t)=>p.evaluate(t=>{const q=[...document.querySelectorAll('#sheet button')].find(b=>b.textContent===t);q.click()},t),yazi=()=>p.evaluate(()=>document.getElementById('sheet').textContent),kayit=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('save')));
+await ac();const code=await p.evaluate(()=>document.querySelector('#sheet input').value);T('kod hazır',/^ML1\./.test(code),code.length+' harf');T('kaydın özeti',/7827 ₺ · 2 araç/.test(await yazi()),(await yazi()).slice(0,260));
+await p.screenshot({path:`kare44/yedek_${dik?'dik':'yatay'}.png`});
+const [d]=await Promise.all([p.waitForEvent('download',{timeout:5000}).catch(()=>null),bas('Dosya olarak kaydet')]);T('dosya iner',!!d,d?.suggestedFilename());
+await p.evaluate(()=>{const s=JSON.parse(localStorage.getItem('save'));s.cash=1;s.bank=0;s.fleet={};localStorage.setItem('save',JSON.stringify(s));localStorage.removeItem('backup')});
+await ac();await p.fill('#sheet input[aria-label="Yedek kodunu buraya yapıştır"]','merhaba');await bas('Koddan yükle');await W(300);T('bozuk kod reddedilir',/yedek değil/.test(await p.evaluate(()=>document.getElementById('toast').textContent))&&(await kayit()).cash===1);
+await p.fill('#sheet input[aria-label="Yedek kodunu buraya yapıştır"]',code);await bas('Koddan yükle');await W(500);T('önce sorar',/7827 ₺/.test(await yazi())&&/Şimdiki kayıt: 1 ₺/.test(await yazi())&&(await kayit()).cash===1,(await yazi()).slice(0,200));await p.screenshot({path:`kare44/yedek2_${dik?'dik':'yatay'}.png`});
+await bas('Geri yükle');await W(300);let s=await kayit();T('geri yüklendi',s.cash===7777&&Object.keys(s.fleet).length===2);
+await ac();await bas('Son geri yüklemeyi geri al');await W(300);await bas('Geri yükle');await W(300);T('geri alınır',(await kayit()).cash===1);
+if(d){const f=await d.path();await ac();await p.setInputFiles('#sheet input[type=file]',{name:'a.txt',mimeType:'text/plain',buffer:require('fs').readFileSync(f)});await W(600);await bas('Geri yükle');await W(300);T('dosyadan yüklenir',(await kayit()).cash===7777)}
+await p.reload();await W(4000);await p.evaluate(()=>document.getElementById('play').click());await W(1500);T('oyun o kayıtla açılır',/7[.]?777/.test(await p.evaluate(()=>document.getElementById('hud').textContent)),'');
+await p.evaluate(()=>document.getElementById('settings')?.click());await W(300);T('hata yok',!p.errors.length,p.errors.slice(0,2).join());process.exit(bad?1:0)})().catch(e=>{console.log('ERR',e.message.slice(0,300));process.exit(1)});

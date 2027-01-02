@@ -1,0 +1,6 @@
+import * as R from './rules.mjs'; import * as S from '../src/senses.js';
+const {step,newPlayer,events,blocked,hitPost,forget}=R; R.setDark(false); const still=[0,0,0,0]; const bos=(x,z,r=.42)=>!blocked(x,z,r)&&!hitPost(x,z,r);
+const n=newPlayer();forget(n);step(n,still,[],43200);const free=(x,z,r)=>bos(x,z,r);let M=0,kotu=0;const tur={};
+for(let i=0;i<4000&&M<220;i++){const a={x:-110+220*Math.random(),z:-110+220*Math.random()},q=Math.random()*6.283,f={x:a.x+13*Math.sin(q),z:a.z-13*Math.cos(q)};if(!free(a.x,a.z,.35)||!free(f.x,f.z,.35)||!S.open(a,f))continue;const c=S.findCover(a,f,{free});let en=99,w0,hit;for(let r=1;r<9&&en===99;r+=.5)for(let u=0;u<6.28;u+=Math.PI/14){const w={x:a.x+r*Math.sin(u),z:a.z-r*Math.cos(u),low:true,kind:'araba'};if(free(w.x,w.z,.3)&&S.dist(w,f)>12&&S.walkable(a,w)&&S.covers({...w,low:false},f)&&S.lastHit().kind!=='ağaç'){en=r;w0=w;hit=S.lastHit();break}}if(en===99)continue;M++;
+ if(!c||S.dist(a,c)>en+7){kotu++;const k=c?c.kind+' '+S.dist(a,c).toFixed(1)+'m':'YOK';console.log('a',a.x.toFixed(1),a.z.toFixed(1),'ateş',f.x.toFixed(1),f.z.toFixed(1),'| elle',en,'m',w0.x.toFixed(1),w0.z.toFixed(1),'engel',hit.kind,[hit.x0,hit.z0,hit.x1,hit.z1].map(v=>v.toFixed(1)).join(','),'boy',hit.h,'| seçtiği',k)}}
+console.log(kotu+'/'+M);

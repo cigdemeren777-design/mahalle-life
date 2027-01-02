@@ -1,0 +1,4 @@
+const {chromium}=require('playwright'),fs=require('fs');(async()=>{const b=await chromium.launch(),p=await b.newPage({viewport:{width:1500,height:1190}});
+const im=f=>`<img src="data:image/png;base64,${fs.readFileSync('play/'+f+'.png','base64')}">`;
+await p.setContent('<style>body{margin:0;background:#12191c;color:#fff;font:600 20px sans-serif;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px}img{width:100%;display:block}</style>'+[['Önce: arabadan inince','once-2-arabadan-inince'],['Sonra: arabadan inince','sonra-2-arabadan-inince'],['Önce: tokken yemek','once-3-tokken-yemek'],['Sonra: tokken yemek','sonra-3-tokken-yemek'],['Önce: sürüş','once-4-surus'],['Sonra: sürüş','sonra-4-surus']].map(([t,f])=>`<div>${t}${im(f)}</div>`).join(''));
+await p.waitForTimeout(500);await p.screenshot({path:'play/karsilastirma.png'});await b.close()})()
