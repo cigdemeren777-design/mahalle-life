@@ -1,3 +1,9 @@
+## v0.51.0 (2 Ocak 2027, yedek yay510/) – sürüş
+- Her aracın sürüşü `drive.js`teki HANDLING tablosunda: gaz eğrisi, hava direnci, fren, direksiyon, yatma, kayma, tutuş. `driveStep` 60 Hz. Karnesi: `node surus.mjs`.
+- El freni (arabada sağdaki düğme, klavyede Shift): gazdan tek parmakla kayılır (`input.js` SLIDE). Yanlama puanı `makas.js` (12 m'den sonra yazar). Duman, toz, lastik izi `skid.js`. Zemin `map.js` `roughAt`, yolun yönü `roadWay` (eller boşken yola paralel kalır; zorla çevirmez, fren yapmaz).
+- Kaza `game.js` `crashed` / `throwRider`: 90 km/sa üstünde duvara dik vurunca motordan düşer; öndeki araca arkadan değince düşmez, onun hızına iner. Yarış, yolcu, arkadaş ve hikâye anlarında düşmez.
+- Denemeler: `elfreni.cjs <araç> [dik]`, `gozsur.cjs <araç>`, `surgor.cjs <araç>`, `yolda.mjs`, `test/serit.mjs`, `test/gomulu.mjs`, `test/otoban.test.mjs`.
+
 ## v0.50.0 (2 Ocak 2027, yedek yay500/) – tam ekran harita, taksi
 - Harita `atlas.js`te: kendi tuvalinde çizilir, pencere değil harita kayar. iPhone'da sayfa kaymasın diye `input.js` harita açıkken bütün dokunuşların varsayılanını keser (`guardZoom`). Yazılar `placeLabels` ile üst üste binmeden yerleşir. Harita açıkken 3B görüntü 420 ms'de bir çizilir.
 - Taksi: dinlenme tesisindeki müşteri artık `WAITS` noktalarında bekler (rastgele yer ulaşılmaz olabiliyordu). "Müşteri korkup indi" = birini ezip öldürünce polis gelmesi; yazısı bunu söylüyor.

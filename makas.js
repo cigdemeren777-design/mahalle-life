@@ -1,14 +1,14 @@
-// Yol puanı: hız, yakın geçiş, makas ve tek teker. Yalnızca kurallar; her adım 1/60 saniyedir. Para vermez.
-// n.rek kaydedilir: p en yüksek puan, k en yüksek kombo, m en uzun tek teker (m), d en dik tek teker (derece).
+// Yol puanı: hız, yakın geçiş, makas, tek teker ve yanlama. Yalnızca kurallar; her adım 1/60 saniyedir. Para vermez.
+// n.rek kaydedilir: p en yüksek puan, k en yüksek kombo, m en uzun tek teker (m), d en dik tek teker (derece), y en uzun yanlama (m).
 const { abs, cos, sin, max, min, round, floor } = Math;
 const FAST = 13, // bu hızın (m/sn) altında puan işlemez
   WAIT = 5 * 60, // kombonun ömrü
   NEAR = 1.45, // yakın geçişin yan aralığı (m)
   WILD = 0.7;
-export const newRun = () => ({ p: 0, k: 1, kt: 0, slow: 0, x: null, z: 0, v: 0, lift: 0, at: new Map(), sides: [0, 0], t: 0, out: [] });
+export const newRun = () => ({ p: 0, k: 1, kt: 0, slow: 0, x: null, z: 0, v: 0, lift: 0, slide: 0, at: new Map(), sides: [0, 0], t: 0, out: [] });
 /**
  * cars: [ad, x, z, a, [yarı en, yarı boy]]; wide: aracın yarı eni.
- * Olan biteni s.out dizisine ekler: { k: "yakin" | "makas" | "ara" | "teker" | "bitti", p, … }
+ * Olan biteni s.out dizisine ekler: { k: "yakin" | "makas" | "ara" | "teker" | "yan" | "bitti", p, … }
  */
 export function stepRun(s, n, cars, wide) {
   s.t++;
@@ -16,7 +16,7 @@ export function stepRun(s, n, cars, wide) {
     crash = s.v > 5 && v < 0.5;
   if (!n.ride || crash) {
     if (s.p > 0) s.out.push({ k: "bitti", p: floor(s.p), crash, best: keep(n, "p", floor(s.p)) });
-    Object.assign(s, { p: 0, k: 1, kt: 0, slow: 0, lift: 0, v });
+    Object.assign(s, { p: 0, k: 1, kt: 0, slow: 0, lift: 0, slide: 0, skew: 0, v });
     s.at.clear();
     return;
   }
@@ -46,6 +46,17 @@ export function stepRun(s, n, cars, wide) {
     ((s.lift = 0), (s.deg = 0));
   }
   s.now = deg > 7 && v > 3 ? deg : 0;
+  // yanlama
+  const skew = v > 5 ? round((abs(n.slip || 0) * 180) / Math.PI) : 0;
+  if (skew > 9) {
+    s.slide += v / 60;
+    s.wide = max(s.wide || 0, skew);
+  } else if (s.slide) {
+    const m = floor(s.slide);
+    if (m >= 12) (s.out.push({ k: "yan", m, d: s.wide, p: give((m * s.wide) / 9), best: keep(n, "y", m) }), m > 35 && chain());
+    ((s.slide = 0), (s.wide = 0));
+  }
+  s.skew = skew > 9 ? skew : 0;
   // yanından geçilen araçlar: önümdeyken arkama düştüğü an ölçülür
   const [fx, fz] = [sin(n.a), -cos(n.a)];
   for (const [id, x, z, a, size] of cars) {
@@ -78,6 +89,6 @@ function keep(n, k, v) {
 export function cleanRun(n) {
   if (n.rek === undefined) return;
   const o = {};
-  if (n.rek && typeof n.rek === "object") for (const [k, m] of [["p", 1e8], ["k", 10], ["m", 1e5], ["d", 90]]) if (Number.isInteger(n.rek[k]) && n.rek[k] > 0) o[k] = min(m, n.rek[k]);
+  if (n.rek && typeof n.rek === "object") for (const [k, m] of [["p", 1e8], ["k", 10], ["m", 1e5], ["d", 90], ["y", 1e5]]) if (Number.isInteger(n.rek[k]) && n.rek[k] > 0) o[k] = min(m, n.rek[k]);
   Object.keys(o).length ? (n.rek = o) : delete n.rek;
 }

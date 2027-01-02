@@ -43,6 +43,7 @@ function makePerson(n, t, e = !1, i = 0, r = !1, s = !1, o = !1, job = "", hair 
     h = group(c, 0, e ? 0.886 : 0.91, e ? 0.15 : 0),
     u = group(h),
     shoulder, // omuzların asıl yeri
+    cap = null, // kaskı başının yerine geçer
     sneak;
   ((u.scale.x = hero ? 1 : ([0.97, 1.22, 0.94, 1.08, 0.96, 1.1][i] ?? 1)), (u.rotation.x = e ? -0.19 : 0));
   let x = [],
@@ -68,7 +69,7 @@ function makePerson(n, t, e = !1, i = 0, r = !1, s = !1, o = !1, job = "", hair 
     if (rig.sway) c.userData.sway = () => rig.sway(x[0].rotation.x, x[1].rotation.x, m[0].rotation.x, m[1].rotation.x);
     if (y) y.rotation.x = g.rotation.x;
     else {
-      let cap = group(u, 0, 0.8, -0.03);
+      cap = group(u, 0, 0.8, -0.03);
       cap.rotation.x = 0.19;
       cap.scale.set(1.2, 1.3, 1.25);
       addHelmet(cap);
@@ -387,6 +388,14 @@ function makePerson(n, t, e = !1, i = 0, r = !1, s = !1, o = !1, job = "", hair 
     }),
     (shoulder = M.map((q) => q.position.clone())),
     (c.userData.rig = { head: y, arms: M, elbows: d, thighs: x, knees: m, hips: h, chest: u, shoulder, fine }),
+    // motorda: virajda başını ufka göre dik tutar ve gideceği yere bakar, gövdesini içeri verir
+    e &&
+      (c.userData.ride = (lean, yaw) => {
+        let top = y || cap;
+        u.rotation.z = lean * 0.13;
+        top.rotation.z = -lean * 0.52;
+        top.rotation.y = -Math.max(-0.42, Math.min(0.42, yaw * 0.34));
+      }),
     e ||
       ((c.userData.sit = () => {
         h.position.y = 0.56;

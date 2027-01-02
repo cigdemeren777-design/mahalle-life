@@ -5,12 +5,12 @@ let ok=0,bad=0;const T=(n,c,x='')=>{c?ok++:bad++;console.log((c?'PASS ':'FAIL ')
 const P=()=>Object.assign(R.newPlayer(),{cash:5000,b:15,ride:true,fleet:{1:{color:'#b32028'},15:{color:'#c8202a'}}});
 // 1. dış şeritten değil, orta şeritten Yenişehir'e sür
 for(const [dir,z0,z1] of [[1,1440,4040],[-1,4030,1420]]){
- const n=P();n.x=M.wayX(z0)-dir*6.75;n.z=z0;n.a=dir>0?Math.PI:0;let t=0,top=0,hit=0,last=0,k=0;
+ const n=P();n.x=M.wayX(z0)-dir*6.75;n.z=z0;n.a=dir>0?Math.PI:0;let t=+(process.env.BAS||0),top=0,hit=0,last=0,k=0;
  for(;k<60*90&&(dir>0?n.z<z1:n.z>z1);k++){t+=1/60;const see=n.z+dir*Math.max(14,Math.abs(n.v)*.7);const L=[3.05,6.75,10.4],gap=L.map(()=>200);n.ln??=1;
   for(let i=0;i<R.CARS.length;i++)if(R.CARS[i][6]){const q=R.trafficAt(i,t);const d=(q[1]-n.z)*dir,o=(M.wayX(q[1])-q[0])*dir;L.forEach((l,k)=>{if(d>-11&&d<200&&Math.abs(o-l)<2.4)gap[k]=Math.min(gap[k],d<11?0:d)})}
-  if(gap[n.ln]<130){const best=[n.ln-1,n.ln+1].filter(k=>k>=0&&k<3).sort((a,b)=>gap[b]-gap[a])[0];if(gap[best]>gap[n.ln]+15)n.ln=best}const lane=L[n.ln];
+  if(gap[n.ln]<(+process.env.ESIK||130)){const best=[n.ln-1,n.ln+1].filter(k=>k>=0&&k<3).sort((a,b)=>gap[b]-gap[a])[0];if(gap[best]>gap[n.ln]+15)n.ln=best}const lane=L[n.ln];
   const want=Math.atan2(M.wayX(see)-dir*lane-n.x,-(see-n.z));let d=want-n.a;d-=2*Math.PI*Math.round(d/2/Math.PI);
-  R.step(n,[Math.max(-1,Math.min(1,d*3)),1,0],[],t);top=Math.max(top,n.v*3.6);if(last-n.v>3)hit++;last=n.v}
+  R.step(n,[Math.max(-1,Math.min(1,d*(+process.env.KAZ||5))),1,0],[],t);top=Math.max(top,n.v*3.6);if(last-n.v>3){hit++;process.env.YAZ&&console.log('  çarpma z',n.z.toFixed(0),'şerit',n.ln,'yan',((M.wayX(n.z)-n.x)*dir).toFixed(1),'hız',(last*3.6).toFixed(0),'→',(n.v*3.6).toFixed(0),'boşluk',gap.map(v=>v.toFixed(0)).join())}last=n.v}
  T((dir>0?'gidiş':'dönüş')+' 2,6 km',dir>0?n.z>=z1:n.z<=z1,(k/60).toFixed(0)+' sn, en çok '+top.toFixed(0)+' km/sa, '+hit+' çarpma');T('225 km/sa görülür',top>222);T('çarpmadan gidilir',hit===0,hit)}
 // 2. trafik seyrek, yolun içinde, birbirine girmiyor
 {let dmin=1e9,off=0,vmin=1e9,vmax=0;const idx=R.CARS.map((c,i)=>i).filter(i=>R.CARS[i][6]);for(let t=0;t<400;t+=1){const q=idx.map(i=>[...R.trafficAt(i,t)]),r=idx.map(i=>[...R.trafficAt(i,t+.1)]);

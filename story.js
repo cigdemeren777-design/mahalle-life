@@ -8,6 +8,7 @@ import { isCar, ownable } from "./cast.js";
 import { brawl, brawlEnd, callOut, dismiss, sendBack, raid } from "./street.js";
 import { finishOf, newRival, putRival, stepRival } from "./race.js";
 import { BRIDGE, LOOKOUT, onBridge } from "./map.js";
+import { halt } from "./drive.js";
 
 let W;
 /** @param w { room, blocked, post, alleyAt, alleys, crewPeople, crews, crewBusy, kubra, kubraFor, speed, dark, light, gift, cars } */
@@ -853,7 +854,7 @@ function toTour(n) {
     },
   });
 }
-const still = (n) => Object.assign(n, { v: 0, lift: 0, lean: 0, pitch: 0, turn: 0, yaw: 0, throttle: 0, shift: 0, gear: 1, braking: false, holdBrake: false });
+const still = (n) => (halt(n), n);
 /** Ödünç araba geri verilir, kendi aracın bıraktığın yerdedir. Kayıt yarıda kalmışsa da çalışır. */
 export function returnCar(n) {
   const oz = n?.tale?.f?.oz;

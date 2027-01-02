@@ -610,16 +610,17 @@ function makeVehicle(n, t, e, i = !1, r = !1, people = null, mod = 0) {
     for (let d of [...a, ...fixed]) d.visible = !on;
   };
   return (
-    (s.userData.roll = (x, m, d = !1, M = 0) => {
+    // x gidilen yol (m), m ön tekerin dönüşü, d fren, M öne arkaya eğim, side yana yatış (rad), back arka tekerin yolu
+    (s.userData.roll = (x, m, d = !1, M = 0, side = 0, back = x) => {
       lamps.visible = look.night.value > 0.12;
       for (let y of l)
         ((y.position.y = pitchHeight(u, y.position.z, M)),
           y.position.z > 0 && (y.scale.y = (0.704 - y.position.y) / (0.704 - u)));
-      ((p.visible = d), g?.(x, pitchHeight(u, f, M) - u));
+      ((p.visible = d), g?.(back, pitchHeight(u, f, M) - u));
       for (let y of a)
-        ((y.position.y = pitchHeight(u, y.position.z, M)),
+        ((y.position.y = pitchHeight(u, y.position.z, M) - y.position.x * Math.tan(side)),
           (y.rotation.order = "YXZ"),
-          (y.rotation.x -= x / u),
+          (y.rotation.x -= (y.position.z > 0 ? back : x) / u),
           y.position.z < 0 && (y.rotation.y = -m * (c ? 0.27 : 0.46)));
       fixed.forEach((y, k) => ((y.position.y = a[k].position.y), (y.rotation.y = a[k].rotation.y)));
     }),

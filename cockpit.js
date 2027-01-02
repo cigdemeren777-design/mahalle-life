@@ -750,6 +750,7 @@ function buildCar(b, paint, wear, merge) {
   // direksiyon
   const wheel = new Group(),
     rim = new Group(),
+    grip = new Group(), // eller: çember çok dönünce üstünde kayarlar
     w = collector(merge),
     R = 0.172;
   wheel.position.set(X, B - 0.075, dz + 0.215);
@@ -760,7 +761,7 @@ function buildCar(b, paint, wear, merge) {
   for (const [a, k] of [[0, 1], [PI, 1], [-PI / 2, 0.8]]) (w.tube("mat", 0x1b1d20, 0.017 * k, [[cos(a) * 0.05, sin(a) * 0.05, -0.024], [cos(a) * 0.11, sin(a) * 0.11, -0.016], [cos(a) * (R - 0.006), sin(a) * (R - 0.006), 0]], 12, 12), w.box("metal", 0x9aa0a6, cos(a) * 0.115, sin(a) * 0.115, 0.0005, abs(cos(a)) > 0.5 ? 0.06 : 0.014, abs(cos(a)) > 0.5 ? 0.014 : 0.05, 0.006, 0.003));
   (w.lathe("mat", 0x1b1d20, [[0, 0.012], [0.03, 0.0105], [0.052, 0.004], [0.06, -0.012], [0.05, -0.05]], [0, 0, 0], PI / 2), w.ring("metal", ALLOY, 0, 0, 0.0135, 0.0165, 0.0022), w.ball("mat", sport ? RED : 0x2f3237, 0, 0, 0.0115, 0.0145, 0.0145, 0.004));
   for (const s of [-1, 1]) for (const y of [-0.004, 0.008]) w.box("mat", 0xd9dde0, s * 0.092, y, 0.0045, 0.008, 0.003, 0.002, 0.0008);
-  (w.done(rim), wheel.add(rim));
+  (w.done(rim), wheel.add(rim), rim.add(grip));
   (o.rod("mat", BLACK, [X, B - 0.09, dz + 0.02], [X, B - 0.078, dz + 0.19], 0.03, 0.038), o.rod("mat", 0x24262a, [X - 0.04, B - 0.055, dz + 0.15], [X - 0.19, B - 0.03, dz + 0.16], 0.0055), o.rod("mat", 0x24262a, [X + 0.04, B - 0.055, dz + 0.15], [X + 0.19, B - 0.04, dz + 0.16], 0.0055));
   const hands = {},
     arms = {};
@@ -773,7 +774,7 @@ function buildCar(b, paint, wear, merge) {
     (turn.add(h.g), hold.add(turn));
     h.g.rotation.x = 0.35;
     hold.position.set(s * R * 0.985, 0.03, 0);
-    rim.add(hold);
+    grip.add(hold);
     const a = limb(merge, wear.sleeve, wear.bare, 0.27, 0.27);
     root.add(a.root);
     hands[k] = { ...h, hold, turn };
@@ -797,18 +798,20 @@ function buildCar(b, paint, wear, merge) {
     mode: "cift",
     step(dt, s) {
       turn += (s.turn - turn) * (1 - Math.exp(-dt * 10));
-      // büyük dönüşte eller çemberle birlikte gider, omuzdan kopmaz
+      // az dönüşte eller çemberle birlikte gider, çok dönünce çember elin içinden kayar; kollar görüşü kapatmaz
       rim.rotation.z = -turn * 1.75;
+      const held = max(-0.7, min(0.7, rim.rotation.z));
+      grip.rotation.z = held - rim.rotation.z;
       reach += ((s.shift && !lux ? 1 : 0) - reach) * (1 - Math.exp(-dt * 12));
       thumb += (s.horn - thumb) * (1 - Math.exp(-dt * 14));
       const g = hands.sag;
-      (wheel.updateMatrix(), rim.updateMatrix());
-      m4.multiplyMatrices(wheel.matrix, rim.matrix);
+      (wheel.updateMatrix(), rim.updateMatrix(), grip.updateMatrix());
+      m4.multiplyMatrices(wheel.matrix, rim.matrix).multiply(grip.matrix);
       // vites değişirken sağ el kola iner
       p.copy(stick).add(q.set(0, 0.03, 0.02)).applyMatrix4(m4.clone().invert());
       const k = ease(reach);
       g.hold.position.set(mix(R * 0.985, p.x, k), mix(0.03, p.y, k), mix(0, p.z, k) + 0.05 * sin(k * PI));
-      g.turn.rotation.set(0.1 - 0.3 * k, 0, mix(PI / 2 - 0.12, 0.1 - rim.rotation.z, k));
+      g.turn.rotation.set(0.1 - 0.3 * k, 0, mix(PI / 2 - 0.12, 0.1 - held, k));
       hands.sol.thumb.rotation.x = -0.5 * thumb;
       for (const n of ["sag", "sol"]) {
         const h = hands[n];

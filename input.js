@@ -11,7 +11,8 @@ const byId = (id) => document.getElementById(id);
 
 // Basılı tutulan parçalar. Bunların dışındaki düğmeler "dokun" düğmesidir.
 const HOLD = "#pad,#left,#right,#gas,#brake,#run,#lift,#horn,#moves button,#smaller,#larger";
-const SLIDE = { left: "right", right: "left", gas: "brake", brake: "gas" };
+// parmak kalkmadan kayabilen düğmeler: gazdan el frenine ve geri, tek başparmakla
+const SLIDE = { left: ["right"], right: ["left"], gas: ["brake", "lift"], brake: ["gas", "lift"], lift: ["gas", "brake"] };
 
 /**
  * Tarayıcının kendi yakınlaştırmasını kapatır: çift dokunma, iki parmak, Ctrl + tekerlek.
@@ -275,10 +276,11 @@ export function makeControls(o) {
     } else if (h.move === "vur" && o.aiming?.()) {
       if (Math.hypot(h.x - h.x0, h.y - h.y0) > 7) ((lookAt = performance.now()), o.look(dx, dy));
     } else if (SLIDE[h.part]) {
-      const other = SLIDE[h.part];
-      if (!over(h.part, h, 0) && over(other, h, 10)) {
+      const other = !over(h.part, h, 0) && SLIDE[h.part].find((q) => over(q, h, q === "lift" ? 0 : 10));
+      if (other) {
+        // el freninden gaza inen parmak tam gaz verir
+        h.y0 = h.part === "lift" ? Math.max(h.y, byId(other).getBoundingClientRect().bottom - 8) : h.y;
         h.part = other;
-        h.y0 = h.y;
         h.n = ++order;
       }
       if (h.part === "gas" || h.part === "brake") press(h);

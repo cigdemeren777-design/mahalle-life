@@ -2,6 +2,8 @@
 // Yalnızca kurallar buradadır (nerede duvar, direk var, ne yapılır); görüntüleri countryview.js çizer.
 // Ölçüler yerin ortasına göredir: u doğuya, v güneye doğru artar. Hepsi VALLEY yüksekliğindeki düzlüklerdedir.
 
+import { halt } from "./drive.js";
+
 /** Köy evleri: [u, v, en (u), boy (v), kat, kapının baktığı yan (-1 batı, 1 doğu), renk, çatı] */
 export const COTTAGES = [
   [-17, -31, 9, 9, 1, 1, 0, 0],
@@ -88,7 +90,8 @@ const field = (n, peers) => {
 export const dragTime = (cs) => (cs / 100).toFixed(2).replace(".", ",") + " sn";
 
 function line(n, lane) {
-  Object.assign(n, { x: STRIP.x0, z: STRIP.z + STRIP.lanes[lane], a: PI / 2, v: 0, lift: 0, lean: 0, pitch: 0, turn: 0, yaw: 0, throttle: 0, shift: 0, gear: 1, braking: false, holdBrake: false });
+  Object.assign(n, { x: STRIP.x0, z: STRIP.z + STRIP.lanes[lane], a: PI / 2 });
+  halt(n);
 }
 /** Pistteki iş. Drag ile ilgisi yoksa null döner. block: başlamanın önündeki engel. drag.k yarışın sıra sayısıdır, yeni yarış eskisiyle karışmaz. */
 export function dragMove(n, t, peers, block = "") {

@@ -310,6 +310,34 @@ export function groundAt(x, z) {
   if (z > PAVED) return z < QUAY ? 0.122 : 0.05 + (z - QUAY) * SLOPE;
   return min(grid(x), grid(z)) < KERB || max(abs(x), -z) > PAVED ? 0 : 0.122;
 }
+/** Yolun dışı ne kadar gevşek: 0 asfalt ve kaldırım, 1 kumsal, çayır ve orman toprağı */
+export function roughAt(x, z) {
+  if (z > WOODS) {
+    if (z > 1300) return 0;
+    const { x0, z0, step, nx, nz, off } = HILLS,
+      i = min(nx - 1, max(0, Math.round((x - x0) / step))),
+      j = min(nz - 1, max(0, Math.round((z - z0) / step)));
+    return smooth(TRAIL_W + 0.6, TRAIL_W + 3, off[j * nx + i]);
+  }
+  return mirror(z) > QUAY + 1.5 && abs(x - BRIDGE.x) > BRIDGE.wall ? 1 : 0;
+}
+/** Yolun o noktadaki yönü, a'ya en yakın olanı; yolun üstünde değilse null. Köy yollarında verilmez. */
+export function roadWay(x, z, a) {
+  let ways;
+  if (z > WAY.z0 && z < WAY.z1) ways = [-Math.atan(wayBend(z)), Math.PI - Math.atan(wayBend(z))];
+  else if (z > WOODS && z < WAY.z0) return null;
+  else {
+    const near = (list, v) => list.some((c) => abs(c - v) < KERB);
+    ways = [...(near(z > 3e3 ? NEW_XS : ROADS, x) ? [0, Math.PI] : []), ...(near(crossRoads(z), z) ? [Math.PI / 2, -Math.PI / 2] : [])];
+  }
+  let best = null,
+    gap = 9;
+  for (const w of ways) {
+    const d = abs(Math.atan2(Math.sin(w - a), Math.cos(w - a)));
+    if (d < gap) ((gap = d), (best = w));
+  }
+  return best;
+}
 const f = (v) => v.toFixed(5);
 /** Köprü yolunun yüksekliği, gölgelendiricide. */
 export const DECK_GLSL = `

@@ -36,12 +36,14 @@ import {
 } from "./street.js";
 import { TALK, pickLine, freshLine, lineOf, linesOf, lineText, holdFor, ownVoice } from "./talk.js";
 import { isCar, voiceOf, heroVoice } from "./cast.js";
+import { hasRaceBody } from "./racebike.js";
 import { CAST, CHAPTERS, MESSAGES, voicesIn, wordOf } from "./script.js";
 import { setTale, faceSpeaker, tellable, taleOf, taleAim, taleAct, taleDo, taleEvents, stepTale, sceneDone, standFor, replay, resetTale, catOf, placeOf, openTo, marksOf, taleVoices, trustName, unread, SPOT } from "./story.js";
 import { LAST, TALE_RACE, armOf, armTap, bookThere, canReplay, castAt, chapterDone, chapterNo, guardLooks, raceGap, raceOff, raceOver, raceReady, rivalOf, stepRace07, taleNight, watchOf } from "./story.js";
 import { gunHold, guestIn, kubraLeft, lentColor, offWheel, onWheel, redBike, returnCar, shopKeeper, taleCars, taleFolk, taleHit, taleHold, taleRiders } from "./story.js";
 import { makeStage } from "./scene.js";
 import { makeStreetView, moveProgress } from "./streetview.js";
+import { makeSkids } from "./skid.js";
 import { falling } from "./ragdoll.js";
 import { makeSenseView } from "./senseview.js";
 import { makeTaleView } from "./taleview.js";
@@ -50,7 +52,8 @@ import { drawAround, drawIcon, openAtlas, strokeRoute } from "./atlas.js";
 import { packStreet, readStreet, agePeer } from "./share.js";
 import { look, markLook, makeRain, weatherAt, overcast } from "./look.js";
 import { makeAlleys } from "./alleys.js";
-import { ROADS, FAR_ROADS, EDGE, PAVED, QUAY, SHORE, MIDSEA, WOODS, RIDGE, MAP_END, NEW_ROADS, NEW_XS, WAY, TUNNEL, inTunnel, southEdge, wayBend, wayX, BRIDGE, RAILS, LAKE, elevation, slopeAt, outside, groundAt, hazeBetween } from "./map.js";
+import { HANDLING, driveStep, engineAt, halt, steerTo } from "./drive.js";
+import { roadWay, roughAt, ROADS, FAR_ROADS, EDGE, PAVED, QUAY, SHORE, MIDSEA, WOODS, RIDGE, MAP_END, NEW_ROADS, NEW_XS, WAY, TUNNEL, inTunnel, southEdge, wayBend, wayX, BRIDGE, RAILS, LAKE, elevation, slopeAt, outside, groundAt, hazeBetween } from "./map.js";
 import { BRANCHES, COSTS, NEONS, NEON_NAMES, PAINTS, PAINT_NAMES, PARTS, RIMS, RIM_NAMES, SHED_POSTS, SHED_SOLIDS, branchNear, isTune, lookOf, neonOf, nitroGo, partOf, pipeOf, readLook, stepNitro, tuneAct, tuneOf } from "./tune.js";
 import { CAFE, SEATS, seatAt, standUp, stepSeat } from "./seats.js";
 import { SITES, SITE_SOLIDS, SITE_POSTS, SITE_CARS, STOPS, BEACH, onPier, siteAt } from "./places.js";
@@ -831,88 +834,15 @@ function hitCrew(n, t, e, i) {
       ))
   );
 }
-// tight: düşük hızda dönüş üst sınırı (rad/sn), wheelie: ön kaldırma gücü (0 kaldıramaz)
-var HANDLING = [
-  { wheelbase: 1.2, steer: 0.52, grip: 15, tight: 2.6, wheelie: 0, ratios: [], idle: 1700, red: 8200, wave: 0 },
-  { wheelbase: 1.36, steer: 0.5, grip: 17, tight: 2.65, wheelie: 1, ratios: [9, 17, 25.5, 35.5, 46], idle: 1400, red: 9e3, wave: 1 },
-  { wheelbase: 2.48, steer: 0.54, grip: 7.6, tight: 1.8, wheelie: 0, ratios: [9, 15, 22, 28, 35], idle: 900, red: 6400, wave: 2 },
-  { wheelbase: 1.24, steer: 0.54, grip: 17.5, tight: 2.95, wheelie: 0, ratios: [9, 15.5, 22, 30], idle: 1500, red: 8400, wave: 0 },
-  { wheelbase: 1.4, steer: 0.54, grip: 16.5, tight: 2.8, wheelie: 1.2, ratios: [9, 16, 24, 32, 40, 47.5], idle: 1700, red: 10500, wave: 3 },
-  { wheelbase: 1.4, steer: 0.48, grip: 18.5, tight: 2.65, wheelie: 1, ratios: [12, 20, 28.5, 37, 45.5, 53.5], idle: 1300, red: 10500, wave: 4 },
-  { wheelbase: 1.62, steer: 0.46, grip: 13, tight: 2.15, wheelie: 0, ratios: [13, 22.5, 32.5, 41.5, 50.5], idle: 800, red: 5600, wave: 5 },
-  { wheelbase: 1.38, steer: 0.45, grip: 20.5, tight: 2.55, wheelie: 0.9, ratios: [16.5, 25.5, 35, 44.5, 54.5, 64.5], idle: 1500, red: 13500, wave: 4 },
-  { wheelbase: 2.48, steer: 0.54, grip: 12.5, tight: 2, wheelie: 0, ratios: [15, 25.5, 38.5, 52, 69], idle: 1100, red: 8800, wave: 2 },
-  { wheelbase: 1.38, steer: 0.45, grip: 22, tight: 2.55, wheelie: 1.1, ratios: [19, 29, 39, 48.5, 57.5, 67.5], idle: 1600, red: 14500, wave: 4 },
-  { wheelbase: 1.4, steer: 0.45, grip: 22.5, tight: 2.5, wheelie: 1.05, ratios: [20, 30, 40.5, 50, 59.5, 69], idle: 1400, red: 13800, wave: 4 },
-  { wheelbase: 1.4, steer: 0.48, grip: 20, tight: 2.6, wheelie: 1.15, ratios: [15, 23.5, 32, 40, 47.5, 55], idle: 1300, red: 11500, wave: 4 },
-  { wheelbase: 2.48, steer: 0.54, grip: 9, tight: 1.9, wheelie: 0, ratios: [9, 15, 22, 28, 35], idle: 900, red: 6400, wave: 2 },
-  { wheelbase: 1.4, steer: 0.47, grip: 23, tight: 2.6, wheelie: 1.3, ratios: [18.5, 29, 40, 50, 59.5, 69], idle: 1500, red: 12500, wave: 4 },
-  { wheelbase: 1.4, steer: 0.45, grip: 24.5, tight: 2.5, wheelie: 1.1, ratios: [19.5, 30.5, 41, 51.5, 60.5, 70.5], idle: 1600, red: 14500, wave: 4 },
-  { wheelbase: 1.41, steer: 0.44, grip: 27, tight: 2.45, wheelie: 1.15, ratios: [20, 32, 43.5, 53.5, 63, 72], idle: 1900, red: 17000, wave: 4 },
-  { wheelbase: 2.82, steer: 0.54, grip: 13, tight: 1.95, wheelie: 0, ratios: [11, 18.5, 26.5, 35.5, 44.5, 54, 63, 72], idle: 800, red: 7300, wave: 2 },
-];
 /** Modifiyenin sayıları: son hız çarpanı, çekiş, fren, yol tutuş. Eski kayıttaki performans kiti 1. kademe motor sayılır. */
 var tuned = (n) => tuneOf(n.b === CAB ? null : n.fleet?.[n.b], VEHICLES[n.b], n.nos > 0);
-function engineState(n) {
-  let t = HANDLING[n.b],
-    e = Math.abs(n.v),
-    i = Math.min(t.ratios.length, n.gear || 1),
-    r = i
-      ? e / (t.ratios[i - 1] * tuned(n).top)
-      : Math.min(0.9, e / 27 + Math.max(0, n.throttle || 0) * 0.42);
-  return {
-    rpm: Math.round(t.idle + (t.red - t.idle) * Math.min(1, r)),
-    red: t.red,
-    gear: n.v < -0.02 ? "R" : i || "D",
-  };
+var engineState = (n) => engineAt(n, tuned(n).top);
+/** Aracı bir adım sürer (drive.js): x direksiyon, gas gaz ya da fren, button ön kaldırma ya da el freni */
+function rideStep(n, x, gas, button) {
+  let ahead = n.v * 0.67; // yolun yönüne biraz ilerideki yerden bakılır: kıvrımda şeridinden taşmaz
+  driveStep(n, x, gas, button, { car: VEHICLES[n.b], top: topSpeed(n), tune: tuned(n), rough: roughAt(n.x, n.z), way: roadWay(n.x + Math.sin(n.a) * ahead, n.z - Math.cos(n.a) * ahead, n.a) });
 }
-function stepVehicle(n, t, e, i, r, s, o) {
-  let a = HANDLING[n.b];
-  a.wheelie && o > 0 && e >= 0 && (e = 1);
-  let
-    l = n.v,
-    c = Math.abs(l),
-    T0 = tuned(n);
-  (e >= 0 && (n.holdBrake = !1),
-    e < 0 && l > 0 && (n.holdBrake = !0),
-    (n.braking = e < 0 && n.holdBrake),
-    (n.throttle = e > 0 ? e : 0));
-  let u = a.ratios,
-    f = T0.top,
-    p = Math.min(u.length, n.gear || 1);
-  if (((n.shift = Math.max(0, (n.shift || 0) - r)), p && !n.shift)) {
-    let L = p;
-    (p < u.length && l > u[p - 1] * 0.94 * f ? L++ : p > 1 && l < u[p - 2] * 0.72 * f && L--,
-      L !== p && ((p = L), (n.shift = 0.13)));
-  }
-  n.gear = p;
-  let g = i.power * T0.pull * (n.shift ? 0.38 : 1) * (p ? 1.09 - 0.047 * (p - 1) : 1),
-    x = e > 0 ? g * e : e * (n.braking ? i.brake * T0.stop : 2.25),
-    m = 0.42 + 0.0018 * l * l + (e === 0 ? Math.min(c, 1.05) : 0),
-    d = Math.min(s, Math.max(-3, l + r * x));
-  ((d = Math.sign(d) * Math.max(0, Math.abs(d) - m * r)), (n.v = n.braking ? Math.max(0, d) : d));
-  let M = a.wheelie && o > 0 && e > 0.45 && l > 2 ? Math.min(0.66, (l - 2) * 0.15 * a.wheelie) : 0;
-  n.lift = (n.lift || 0) + (M - (n.lift || 0)) * (e < 0 ? 0.22 : 0.073);
-  let y = Math.max(0, Math.min(1, (c - 8.33) / 9.17)),
-    _ = isCar(n.b) ? 0 : 1 - y * y * (3 - 2 * y),
-    T = (a.steer + _ * (n.b === 0 ? 0.15 : 0.204)) / (1 + c * 0.052),
-    E = (l * Math.tan(T)) / a.wheelbase,
-    w = !isCar(n.b) && n.braking ? Math.min(1, -e) * Math.min(1, c / 7) : 0,
-    R = a.grip * T0.hold * (1 + _ * 0.44) * Math.sqrt(1 - (0.72 * w) ** 2),
-    v = Math.min(a.tight, R / Math.max(c, 1));
-  ((n.yaw = t * (1 - n.lift) * Math.max(-v, Math.min(v, E))), (n.a += n.yaw * r));
-  let b = (a.wheelbase * n.yaw) / (l || 1);
-  n.turn = isCar(n.b) ? b / a.steer : Math.atan(b) / 0.62;
-  let P = isCar(n.b) ? -0.05 * n.yaw : -Math.atan((l * n.yaw) / 9.81);
-  n.lean = (n.lean || 0) + ((isCar(n.b) ? P : Math.max(-0.71, Math.min(0.71, P))) - (n.lean || 0)) * 0.125;
-  let B = ((n.v - l) * 0.008) / r;
-  n.pitch = (n.pitch || 0) + (B - (n.pitch || 0)) * 0.16;
-}
-function stopVehicle(n) {
-  ((n.v = n.lift = n.lean = n.pitch = n.turn = n.shift = n.yaw = n.throttle = 0),
-    (n.braking = n.holdBrake = !1),
-    (n.gear = 1));
-}
+var stopVehicle = halt;
 var RING_R = 1.64,
   canTakeJob = (n) =>
     !n.ride && roomAt(n.x, n.z) !== 8 && !n.job && KEEPERS.some((t) => t && Math.hypot(n.x - t[0], n.z - t[1]) <= 1.1),
@@ -1397,7 +1327,7 @@ function slide(n, old, others, time) {
       ([n.x, n.z] = to), (n.a = old[2]);
       if (!push() && deep()) {
         [n.x, n.z, n.a] = old;
-        if (Math.abs(n.v) > 0.01) (wedged(n), crashed(n));
+        if (Math.abs(n.v) > 0.01) (wedged(n), crashed(n, others, time));
         return;
       }
     }
@@ -1405,8 +1335,9 @@ function slide(n, old, others, time) {
   let l = Math.hypot(nx, nz);
   if (l < 1e-5 || Math.abs(n.v) < 0.01) return;
   let s = Math.sign(n.v),
-    head = -s * ((Math.sin(n.a) * nx - Math.cos(n.a) * nz) / l);
-  if (head > 0.62) return wedged(n), crashed(n);
+    way = n.a - (n.slip || 0),
+    head = -s * ((Math.sin(way) * nx - Math.cos(way) * nz) / l);
+  if (head > 0.62) return wedged(n), crashed(n, others, time);
   if (head <= 0.02) return;
   let v = Math.abs(n.v);
   n.hp = Math.max(0, n.hp - Math.max(0, v - 6) * head * (n.racing ? 0.004 : 0.012));
@@ -1415,8 +1346,56 @@ function slide(n, old, others, time) {
   let side = Math.cos(n.a) * nx + Math.sin(n.a) * nz;
   s > 0 && (n.a += Math.sign(side) * Math.min(0.045, head * 0.09));
 }
-function crashed(n) {
-  ((n.hp = Math.max(0, n.hp - Math.max(0, Math.abs(n.v) - 3) * (n.racing ? 0.2 : 0.8))), stopVehicle(n));
+/** Önünde değdiği aracın bizim yönümüzdeki hızı (m/sn); duran şeyde ve karşıdan gelende 0 */
+function paceAhead(n, others, time) {
+  let way = n.a - (n.slip || 0),
+    [sx, sz] = [Math.sin(way), -Math.cos(way)],
+    pace = 0,
+    gap = 99,
+    look = (x, z, half, u, w) => {
+      let d = Math.hypot(x - n.x, z - n.z);
+      if (d < Math.min(gap, 4.5 + half) && (x - n.x) * sx + (z - n.z) * sz > 0) ((gap = d), (pace = u * sx + w * sz));
+    };
+  if (time != null)
+    for (let i = 0; i < CARS.length; i++) {
+      let [x, z] = trafficAt(i, time);
+      if (Math.abs(x - n.x) > 12 || Math.abs(z - n.z) > 12) continue;
+      let [u, w] = trafficAt(i, time - 0.1);
+      look(x, z, bodyOf(i)[1], (x - u) * 10, (z - w) * 10);
+    }
+  for (let p of others || []) p.ride && look(p.x, p.z, 1.5, Math.sin(p.a) * p.v, -Math.cos(p.a) * p.v);
+  return Math.max(0, pace);
+}
+/** Dik çarpma: araç durur, hızlıysa azıcık geri seker; giden bir araca arkadan değdiyse onun hızına iner.
+ *  Çarpmanın hızını step okur: sesi, şoförün lafı ve motordan fırlama oradadır. */
+function crashed(n, others, time) {
+  let v = n.v,
+    pace = v > 4 ? Math.min(v, paceAhead(n, others, time)) : 0,
+    hit = Math.abs(v) - pace;
+  n.hp = Math.max(0, n.hp - Math.max(0, hit - 3) * (n.racing ? 0.2 : 0.8));
+  n.hitV = hit;
+  // arkadan değilen araç hızın bir kısmını alır: motorcu fırlamaz
+  if (pace > 3) return void ((n.v = pace * 0.9), (n.slip = 0), (n.hitV = Math.min(hit, THROWN - 1)));
+  stopVehicle(n);
+  if (hit > 8) n.v = -Math.sign(v) * Math.min(2.4, hit * 0.08);
+}
+/** Motorla bu hızın (m/sn) üstünde dik çarpan, üstünden fırlar. */
+var THROWN = 25;
+/** Hızla çarpan motorcu yana savrulur, motor olduğu yere devrilir. Yolcusu ya da müşterisi varken, yarışta ve hikâye sahnesinde olmaz. */
+function throwRider(n, v) {
+  if (isCar(n.b) || v < THROWN || n.kp?.on || n.mate || n.racing || n.drag || n.rk || taleHold(n)) return;
+  let { x, z, a } = n,
+    way = Math.random() < 0.5 ? 1 : -1;
+  for (let s of [way, -way]) {
+    let u = x + s * 0.75 * Math.cos(a) - 0.35 * Math.sin(a),
+      w = z + s * 0.75 * Math.sin(a) + 0.35 * Math.cos(a);
+    if (blocked(u, w, 0.42) || inGarage(u, w)) continue;
+    ((n.park = { x, z, a, tip: s }), (n.x = u), (n.z = w), (n.ride = !1));
+    stopVehicle(n);
+    n.rolls = (n.rolls || 0) + 1;
+    tumble(n, Math.min(11, v * 0.24), a + Math.PI - s * 1.1);
+    return;
+  }
 }
 // Yürüme ve koşma hızı (m/sn). Kaçan mahalleli koşan oyuncudan yavaştır.
 var WALK = 3.8,
@@ -1426,10 +1405,9 @@ var WALK = 3.8,
 function movePlayer(n, t, e = [], i) {
   let [r, s, o] = t,
     a = STEP,
-    l = VEHICLES[n.b],
     old = [n.x, n.z, n.a];
   if (n.ride) {
-    stepVehicle(n, r, s, l, a, topSpeed(n), o);
+    rideStep(n, r, s, o);
     let tilt = Math.abs(n.v) > 0.4 && n.z > BRIDGE.z0 ? slopeAt(n.x, n.z, Math.sin(n.a), -Math.cos(n.a)) : 0;
     if (tilt) n.v = Math.sign(n.v) * Math.max(0, Math.min(topSpeed(n) * 1.06, Math.abs(n.v - tilt * 7 * a)));
   }
@@ -1442,8 +1420,9 @@ function movePlayer(n, t, e = [], i) {
     ((n.side = 0), (n.forward = g ? 1 : 0), (n.v = Math.min(1, g) * (o ? runSpeed(n) : WALK)));
   } else ((n.side = 0), (n.forward = 1), (n.a += r * a * 2.7), (n.v = s * (o ? runSpeed(n) : WALK)));
   let h = n.v * a,
-    u = n.x + Math.sin(n.a) * h,
-    f = n.z - Math.cos(n.a) * h,
+    way = n.ride ? n.a - (n.slip || 0) : n.a, // yanlayan araba burnunun gösterdiği yere değil, kaydığı yöne gider
+    u = n.x + Math.sin(way) * h,
+    f = n.z - Math.cos(way) * h,
     p = 0.42;
   if (n.ride) {
     if (!n.v && !n.yaw) return;
@@ -2080,8 +2059,10 @@ function step(n, t, e = [], i) {
   n.dance && (n.ride || t[0] || t[1] || n.f?.hit || helpless(n)) && delete n.dance;
   shove(n, e, i);
   // Trafikteki araca çarptıysan şoför iner lafı
-  if (n.ride && v > 4 && n.v === 0 && i != null) {
-    events.push({ k: "crash", x: n.x, z: n.z, p: Math.min(1, v / 18) });
+  let hit = n.hitV || 0;
+  delete n.hitV;
+  if (n.ride && hit > 4 && i != null) {
+    events.push({ k: "crash", x: n.x, z: n.z, p: Math.min(1, hit / 18) });
     for (let c = 0; c < CARS.length; c++) {
       let [x, z] = trafficAt(c, i);
       if (Math.hypot(n.x - x, n.z - z) < 4.6) {
@@ -2089,6 +2070,7 @@ function step(n, t, e = [], i) {
         break;
       }
     }
+    throwRider(n, hit);
   }
   n.recent > 0 && n.recent--;
   n.job && n.left > 0 && n.left--;
@@ -3189,6 +3171,9 @@ function placeShown(o, force) {
   }
   for (let q of o.children) if (q.visible) q.updateMatrixWorld === Object3D.prototype.updateMatrixWorld ? placeShown(q, force) : q.updateMatrixWorld(force);
 }
+/** İz bırakan arka tekerler [[x, z]…] ve izin eni (m) */
+var treadList = [],
+  treads = (b) => (treadList[b] ||= isCar(b) ? [[-1, 1].map((s) => [s * (b === SUV ? 0.835 : 0.787), WHEEL[b][0]]), b === SUV ? 0.24 : 0.17] : [[[0, WHEEL[b][0]]], hasRaceBody(b) ? 0.13 : 0.09]);
 var WEAK = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
 var thrift = 0; // arttıkça gölge daha seyrek yenilenir
 function makeRenderer(n, t) {
@@ -3281,7 +3266,10 @@ function makeRenderer(n, t) {
         bag: tellable(me, room) && taleOf(me).s !== "tasev",
       }),
     }),
+    skids = makeSkids(outdoors, { groundY, roughAt, view: n }),
     shake = 0,
+    pullCam = 0,
+    rollCam = 0,
     sideCam = 0,
     gunCam = 0,
     camQ = new Quaternion(),
@@ -3658,8 +3646,12 @@ function makeRenderer(n, t) {
         st = 1 - Math.exp(-k * 14);
       ((F.body.rotation.z += ((D.lean || 0) - F.body.rotation.z) * st), (F.lift += (it - F.lift) * st));
       let $ = isCar(K) ? flex(F, D.pitch || 0, k, D.v) : suspension(F, (D.pitch || 0) * Math.max(0, 1 - F.lift * 5), k, K === 0);
-      (F.motor.userData.roll(D.v * k, D.turn || 0, !!D.braking, $),
+      // patinajda arka teker yerinde döner, el freninde kilitlenir; arabanın gövdesi yana esnerken tekerler yerde kalır
+      for (let q of [F.human, F.rider]) q?.userData.ride?.(F.body.rotation.z, D.yaw || 0);
+      let back = D.hand ? 0 : D.v * k + (D.spin || 0) * k * 13;
+      (F.motor.userData.roll(D.v * k, D.turn || 0, !!D.braking, $, isCar(K) ? F.body.rotation.z : 0, back),
         (F.body.rotation.x = F.lift + $ - (F.hop || 0)));
+      V || skids.track(F, D, F.g, ...treads(K), k);
       let N = F.lift;
       ((F.body.position.y =
         Math.abs(Math.sin(N)) * WHEEL[K][0] +
@@ -3965,6 +3957,7 @@ function makeRenderer(n, t) {
         let [x, y, z] = cabinAt(aloft.k, gt);
         Object.assign(aloft, { x, y, z });
       }
+      skids.step(K, 1 - nightNow);
       street.update(k ? { x: st.x, z: st.z } : L, k ? [] : D, gt, K, st, k, k ? null : r.position);
       if (prefs.cones || senseView) (senseView ??= makeSenseView(i)).update(L, gt, K, r.position, !!prefs.cones && !k && !stage.on);
       let within = roomAt(st.x, st.z) >= FIRST_HALL;
@@ -4010,7 +4003,8 @@ function makeRenderer(n, t) {
       // yolcunun kamerası sürücününki gibidir
       let drive = !k && L.seat && D.find((q) => q.tag === L.seat);
       if (drive) L = { ...L, ride: !0, b: drive.b, v: drive.v, lift: 0 };
-      let N = k ? 49 : L.ride ? 49 + Math.min(12, Math.abs(L.v) * 0.42) : 52 + 9 * sprintOf(L.v) - 5 * gunCam;
+      // hızlandıkça görüş açılır, yol iki yandan akar
+      let N = k ? 49 : L.ride ? 49 + Math.min(12, Math.abs(L.v) * 0.42) + clamp((Math.abs(L.v) - 28) * 0.16, 0, 7) : 52 + 9 * sprintOf(L.v) - 5 * gunCam;
       if ((Math.abs(r.fov - N) > 0.1 && ((r.fov += (N - r.fov) * Math.min(1, K * 5)), r.updateProjectionMatrix()), F)) {
         let J = r.aspect > 1,
           tt = a.get("self").human;
@@ -4028,7 +4022,7 @@ function makeRenderer(n, t) {
           r.lookAt(J ? 3.54 : 4.28, J ? 1.26 : 1.04, J ? 2.29 : 1.02),
           (y = !0));
       } else {
-        let J = L.a + Z + (L.lift || 0) * 1.03;
+        let J = L.a - (L.slip || 0) * 0.6 + Z + (L.lift || 0) * 1.03; // yanlarken kamera gidilen yöne bakar
         let snap = y;
         ((M += Math.atan2(Math.sin(J - M), Math.cos(J - M)) * (y || !L.ride ? 1 : 1 - Math.exp(-K * 11))), (y = !1));
         // Kavgada kamera omuz üstüne kayar, biraz yükselir: rakipler oyuncunun arkasında kalmaz.
@@ -4043,7 +4037,9 @@ function makeRenderer(n, t) {
         lieCam += (lying - lieCam) * (1 - Math.exp(-K * 4));
         // namazda eğildikçe kamera da alçalır
         bowCam += ((L.pr ? a.get("self").human?.userData.bow || 0 : 0) - bowCam) * (1 - Math.exp(-K * 2.2));
-        let tt = (L.ride ? (isCar(L.b) ? 6.6 : 5.18 + (L.lift || 0) * 1.7) : 3.68 * (1 + Math.max(sideCam * (tall ? 0.72 : 0.42), fallCam * 0.42))) * dt,
+        // gaza basınca araç kameradan uzaklaşır, frende yaklaşır
+        pullCam = L.ride ? pullCam + (clamp((L.pitch || 0) * 6, -0.55, 0.75) - pullCam) * (1 - Math.exp(-K * 3.5)) : 0;
+        let tt = (L.ride ? pullCam + (isCar(L.b) ? 6.6 : 5.18 + (L.lift || 0) * 1.7) : 3.68 * (1 + Math.max(sideCam * (tall ? 0.72 : 0.42), fallCam * 0.42))) * dt,
           Tt = (L.ride ? 0.115 : 0.155 + sideCam * 0.24 + crowd * 0.045 + lieCam * 0.12) + O,
           hall = HALLS[roomAt(L.x, L.z) - FIRST_HALL], // büyük yapının içi
           wt = Math.cos(Tt),
@@ -4110,6 +4106,9 @@ function makeRenderer(n, t) {
           r.position.y += need;
           r.lookAt(L.x - I * at + lt * off * 0.8, eyeAt, L.z - lt * at - I * off * 0.8);
         }
+        // Motorla yatınca ufuk da azıcık yatar.
+        rollCam = L.ride && !isCar(L.b) ? rollCam + ((L.lean || 0) * 0.07 - rollCam) * (1 - Math.exp(-K * 6)) : 0;
+        if (rollCam) r.rotateZ(rollCam);
         // Silah eldeyken kamera sağ omzun arkasındadır; ekranın ortası merminin gittiği yerdir.
         gunCam += ((L.pistol && !L.ride && !L.f?.down && !indoors ? 1 : 0) - gunCam) * (1 - Math.exp(-K * 9));
         if (gunCam > 0.004) {
@@ -5036,7 +5035,7 @@ function checkGoals(n) {
 }
 function goalsSheet() {
   let { p: t, btn: n } = openSheet("Başarılar · " + rankName());
-  me.rek && t("Yol rekoru · " + [me.rek.p && me.rek.p.toLocaleString("tr") + " puan", me.rek.k && "kombo x" + me.rek.k, me.rek.m && "tek teker " + me.rek.m + " m", me.rek.d && me.rek.d + "°"].filter(Boolean).join(" · "));
+  me.rek && t("Yol rekoru · " + [me.rek.p && me.rek.p.toLocaleString("tr") + " puan", me.rek.k && "kombo x" + me.rek.k, me.rek.m && "tek teker " + me.rek.m + " m", me.rek.d && me.rek.d + "°", me.rek.y && "yanlama " + me.rek.y + " m"].filter(Boolean).join(" · "));
   (GOALS.forEach((g, i) => t(((me.goals >> i) & 1 ? "✓ " : "○ ") + g[0] + " · " + g[1] + " ₺")),
     n("Kapat", closeSheet, "primary"));
 }
@@ -5111,6 +5110,8 @@ function safePeer(q) {
       lift: f(d.lift, 1),
       pitch: f(d.pitch, 1),
       turn: f(d.turn, 2),
+      slip: f(d.slip, 2),
+      smoke: f(d.smoke, 1),
       yaw: f(d.yaw, 3),
       color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : VEHICLES[g(d.b, VEHICLES.length - 1)].color,
     };
@@ -6263,7 +6264,7 @@ function pauseSheet() {
     n("Ana menü", toMenu),
     matchMedia("(any-pointer:fine)").matches &&
       t(
-        "Klavye · WASD/oklar: hareket · Shift: koş, tek teker · Boşluk: fren · E: etkileşim · F: bin, in, çık · Q/R: kamerayı döndür · C: kamera · Z: kendi gözünden / arkadan · M: harita · T: telefon · J/K/L/I: yumruk, tekme, gard, savuştur · G: selam · H: korna · Esc: menü",
+        "Klavye · WASD/oklar: hareket · Shift: koş, tek teker, el freni · Boşluk: fren · E: etkileşim · F: bin, in, çık · Q/R: kamerayı döndür · C: kamera · Z: kendi gözünden / arkadan · M: harita · T: telefon · J/K/L/I: yumruk, tekme, gard, savuştur · G: selam · H: korna · Esc: menü",
       ));
 }
 ui("character").onclick = () => characterSheet();
@@ -6413,7 +6414,8 @@ function updateHud() {
       (goal === -4 && me.gv ? missionLine(me) : "") +
       (me.rk ? " · " + rivalLine(me, peers) : "")).replace(/ · $/, "")),
     updateCard(),
-    put("lift", "hidden", !n || !HANDLING[me.b].wheelie),
+    put("lift", "hidden", !n || !(HANDLING[me.b].wheelie || isCar(me.b))),
+    put("lift", "textContent", isCar(me.b) ? "El freni" : "Tek teker"),
     put("horn", "hidden", !n),
     put("speed", "hidden", !n || eyesOn(me)),
     ui("hud").classList.toggle("eyes", eyesOn(me)),
@@ -6679,20 +6681,21 @@ function runHud(now) {
       continue;
     }
     note.className = e.k;
-    note.textContent = { yakin: "YAKIN GEÇİŞ", makas: "ÇILGIN GEÇİŞ", ara: "MAKAS", teker: e.d + "° TEKER " + e.m + " m" }[e.k] + " +" + e.p + (e.best ? " · REKOR" : "");
+    note.textContent = { yakin: "YAKIN GEÇİŞ", makas: "ÇILGIN GEÇİŞ", ara: "MAKAS", teker: e.d + "° TEKER " + e.m + " m", yan: "YANLAMA " + e.m + " m · " + e.d + "°" }[e.k] + " +" + e.p + (e.best ? " · REKOR" : "");
     note.style.animation = "none";
     (note.offsetWidth, (note.style.animation = ""));
     runNote = now + 1500;
-    e.k !== "teker" && prefs.sound && sound?.play({ k: "whoosh", x: me.x + e.side * 1.5, z: me.z, p: 1.1 });
+    e.side && prefs.sound && sound?.play({ k: "whoosh", x: me.x + e.side * 1.5, z: me.z, p: 1.1 });
     e.k === "ara" && buzz(15);
   }
-  let on = !prefs.noScore && !inMenu && me.ride && !race && !stage.on && (run.p >= 60 || run.now > 0) && ui("modal").hidden;
+  let on = !prefs.noScore && !inMenu && me.ride && !race && !stage.on && (run.p >= 60 || run.now > 0 || run.skew > 0) && ui("modal").hidden;
   if (box.hidden === on) box.hidden = !on;
   if (!on) return;
   let set = (q, t) => q.textContent !== t && (q.textContent = t);
   set(total, Math.floor(run.p).toLocaleString("tr"));
   set(combo, run.k > 1 ? "KOMBO x" + run.k : "");
   if (run.now) ((note.className = "teker"), set(note, run.now + "° TEKER " + Math.floor(run.lift) + " m"));
+  else if (run.skew) ((note.className = "yan"), set(note, "YANLAMA " + Math.floor(run.slide) + " m · " + run.skew + "°"));
   else if (now > runNote) set(note, "");
 }
 /** Yan yana sürülen arkadaş: tek dokunuşla yarış istenir */
@@ -6960,7 +6963,7 @@ function soundscape(dt) {
     rain: look.rain.value,
     wet: look.wet.value > 0.3,
     horn: me.ride && me.honk,
-    skid: riding ? clamp((on.braking ? (v - 6) / 14 : 0) + Math.max(0, Math.abs(on.turn || 0) * v * 0.07 - 0.75), 0, 1) : 0,
+    skid: riding ? clamp((on.braking ? (v - 6) / 14 : 0) + (on.smoke || 0) + Math.max(0, Math.abs(on.turn || 0) * v * 0.07 - 0.75), 0, 1) : 0,
     siren: near([me, ...peers].flatMap((p) => (p.law?.cars || []).filter((c) => c.st !== "go" && c.men?.length !== 0).map((c) => ({ x: c.x, z: c.z })))),
     car: near([...cars, ...(tellable(me, room) ? taleRiders() : [])]),
     people: view.talkers(),
@@ -7164,6 +7167,8 @@ function helpSheet() {
     "Akıllı insanlar · Herkes yalnızca baktığı yönü görür, duvarın arkasını göremez. Koşu, yumruk, motor ve silah sesini duyarlar; çubuğu az itersen (klavyede X) ses çıkarmadan yürürsün. Başının üstünde “?” çıkan bir şey sezmiştir, “!” çıkan seni görmüştür. Koşan, motora binen ya da silah çeken uzaktan seçilir; duran ve sakin yürüyen dikkat çekmez. Köşeyi dönersen son gördükleri yere gelir, sonra dağılıp ararlar; birbirlerine ve polise yerini söylerler. Ateş edince en yakın duvarın, arabanın ya da eşyanın arkasına saklanırlar. Gece karanlıkta zor görülürsün; polis fenerle arar.",
     "Polis · Kavgaya ve kazaya polis gelmez. Biri ölürse gelir, o da her üç ölümün yalnızca birinde; hangisinde geleceği belli olmaz. Tek ekip gelir, yenisi çağrılmaz. Gözden kaybol ve görünme; haritadaki mavi daire aradıkları yerdir, süre dolunca vazgeçerler. Yakalanırsan 75 ₺ ceza ödeyip karakoldan çıkarsın.",
     "Ölüm · Canın bıçakla, mermiyle ya da kavgada biterse ölürsün; biraz sonra hastanenin önünde sapasağlam uyanırsın, paran gitmez. Joplanınca yalnızca bayılırsın.",
+    "Araç kullanmak · Her aracın ağırlığı, yatışı ve freni kendine göredir; hızlandıkça direksiyon ağırlaşır, kumda ve toprakta lastik az tutar. Arabada “El freni”ni direksiyonla birlikte çekince arka savrulur, gaza basınca yanlama sürer. Parmağını kaldırmadan gazdan el frenine kayabilirsin. Dururken el freni ve direksiyon arabayı olduğu yerde döndürür.",
+    "Kaza · Giden araca arkadan dokunursan onun hızına inersin. Motorla 90’ın üstünde duvara çarparsan üstünden fırlarsın, canın az gider.",
     "Giderken inmek · Araç giderken İn’e basarsan yola atlarsın: aracın hızıyla yuvarlanırsın, canın pek az gider; motorun yan yatıp kayar.",
     "Trafik · Arabalar ışığa ve yayaya uyar. Önünü kesersen korna çalar. Hızla çarptığın kişi ölebilir. Direk ve ağaçların içinden geçersin.",
     "Yarış · Telefon → Yarış. Her parkurda üç madalya; en iyi turun hayalet olarak yanında gider.",
@@ -7344,10 +7349,11 @@ function frame(n) {
       let c = controls.c,
         i;
       if (me.ride) {
-        let r = isCar(me.b) ? 0 : Math.max(0, 1 - Math.abs(me.v) / 17.5),
-          lift = HANDLING[me.b].wheelie && c.lift && !c.brake ? 1 : 0;
-        steer += (c.x - steer) * (c.x ? 0.115 + 0.105 * r : 0.24 + 0.07 * r) * prefs.sensitivity;
-        i = race?.count || rivalHolds(me) || (me.ride && !ui("modal").hidden) /* pencere açıkken gaz bırakılır: fren yok, araç boşta yavaşlar */ ? [0, 0, 0] : [Math.round(steer * 100) / 100, Math.round((lift || c.gas - c.brake) * 100) / 100, lift];
+        // aynı düğme motorda ön kaldırır (gazı da kendi verir), arabada el frenidir
+        let up = HANDLING[me.b].wheelie && c.lift && !c.brake,
+          hand = isCar(me.b) && c.lift;
+        steer = steerTo(me, steer, c.x, prefs.sensitivity);
+        i = race?.count || rivalHolds(me) || (me.ride && !ui("modal").hidden) /* pencere açıkken gaz bırakılır: fren yok, araç boşta yavaşlar */ ? [0, 0, 0] : [Math.round(steer * 100) / 100, Math.round((up || c.gas - c.brake) * 100) / 100, +(up || hand || 0)];
       } else i = aloft || stage.on || me.seat ? [0, 0, 0, 0] : walkInput(c.x, c.y, c.run, camYaw);
       // Kübra yanında sürerken çarpışılmaz; öbürlerine çarpılır
       let foes = tellable(me, room) ? taleRiders().filter((f) => !f.pal) : [];

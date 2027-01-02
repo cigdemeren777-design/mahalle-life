@@ -7,6 +7,7 @@ import { REST_AT } from "./yeni.js";
 import { clipOf, lineOf } from "./talk.js";
 import { kerbOf } from "./route.js";
 import { ownable, voiceOf } from "./cast.js";
+import { halt } from "./drive.js";
 
 const { abs, ceil, floor, hypot, max, min, random, round, PI, sin, cos } = Math;
 /** Durağın arabası: VEHICLES içindeki sırası */
@@ -36,7 +37,7 @@ export function cabShut(n) {
   if (inFight(n) || n.brawl || n.racing || n.rob || n.join || n.seat) return "Şimdi sırası değil";
   return n.ride ? "Önce araçtan in" : "";
 }
-const still = (n) => Object.assign(n, { v: 0, lift: 0, lean: 0, pitch: 0, turn: 0, yaw: 0, throttle: 0, shift: 0, gear: 1, braking: false, holdBrake: false });
+const still = (n) => (halt(n), n);
 /** Arabayı alır: kendi aracın olduğu yerde bekler. */
 export function startCab(n, t, peers = []) {
   const no = cabShut(n);
@@ -318,6 +319,9 @@ function carryFare(n) {
     hurt(T, T.mood === 1 ? 14 : 9);
     speak(n, 3);
   }
+  // yan yan gidince de tutunur
+  T.skew = abs(n.slip || 0) > 0.2 && v > 5 ? (T.skew || 0) + 1 : 0;
+  if (T.skew === 30 && T.mood !== 2) (hurt(T, T.mood === 1 ? 14 : 9), speak(n, 3));
   if (T.left < 0 && T.t % (T.mood === 2 ? 45 : 90) === 0) hurt(T, 1);
   T.best = min(T.best, d);
   if (d > T.best + 130 && free) {
