@@ -2,6 +2,7 @@ import { AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometr
 import { MODEL_DATA, picture } from "./assets.js";
 import { guardZoom, makeControls } from "./input.js";
 import { openBackup, packBackup } from "./backup.js";
+import { newer, versionIn } from "./version.js";
 import {
   kubraFor,
   setWorld,
@@ -7511,6 +7512,8 @@ const GAME_URL = "https://claude.ai/artifact/UbmsFARupCSpd4Adh7byHn",
   WEB_URL = "https://cigdemeren777-design.github.io/mahalle-life/",
   // claude.ai dışında açıldıysa oda, telefonları doğrudan bağlayan peernet.js ile kurulur; davet de bu adresi gösterir.
   onClaude = () => !!window.claude?.use,
+  /** Bu sayfadaki oyunun sürümü; yazısı index.html'in altındadır */
+  VERSION = versionIn(document.getElementById("menu").textContent),
   gameLink = () => (onClaude() || !/^http/.test(location.protocol) ? GAME_URL : location.origin + location.pathname),
   roomService = () => (onClaude() ? window.claude.use("room") : import("./peernet.js").catch(() => Promise.reject({ code: "outside" }))),
   ACCESS_HELP = [
@@ -7771,6 +7774,7 @@ function safePeer(q) {
         : void 0,
     o = {
       tag: q.peer,
+      sv: versionIn("v" + t(d.sv)), // oynadığı sürüm; söylemiyorsa 0.47.0'dan eskidir
       fleet: {},
       x: f(d.x, 220),
       z: f(d.z, MAP_END + 30),
@@ -7842,6 +7846,19 @@ function adoptTraffic(d, all) {
     else delays.fix[k][j] = e;
   });
 }
+/** Arkadaşın oyunu seninkinden eski ya da yeniyse bir kez söylenir; yoksa ikiniz farklı şeyler görürsünüz. */
+var oldSaid = new Set();
+function checkVersions() {
+  for (let o of peers) {
+    let d = VERSION ? newer(VERSION, o.sv || "0.46") : 0;
+    if (!d || oldSaid.has(o.tag + o.sv)) continue;
+    oldSaid.add(o.tag + o.sv);
+    later(
+      d > 0 ? o.name + " eski sürümde oynuyor. Sayfayı yenilesin, yoksa farklı şeyler görürsünüz." : "Oyunun eski sürümde (v" + VERSION + "), " + o.name + " yenisinde. Ana menüden Güncelle’ye bas.",
+    );
+  }
+}
+var later = (text) => setTimeout(() => room && joined && toast(text, 5500), 3200); // "… katıldı" yazısından sonra
 function syncRoom(n, t) {
   if (!room || !joined || !net || inMenu) return;
   let P = net.peers();
@@ -7850,6 +7867,7 @@ function syncRoom(n, t) {
     let o = P.filter((q) => !q.sameTab && q.kind === "viewer").slice(0, 7);
     peers = o.map(safePeer).filter(Boolean);
     hearPeers(peers, firstPeers);
+    checkVersions();
     let first = firstPeers;
     firstPeers = !1;
     let mine = P.find((q) => q.sameTab)?.peer || "~",
@@ -7908,6 +7926,7 @@ function sendState(h) {
   me.pr && (s.pr = packPrayer(me.pr));
   (me.wear && (s.wear = packWear(me.wear)), me.ev && (s.ev = me.ev), me.fare && (s.fare = me.fare));
   s.name = prefs.name;
+  VERSION && (s.sv = VERSION);
   prefs.best?.some((v) => v) && (s.rb = prefs.best);
   let g = ownRide(me);
   g && ((s.color = g.color), (s.kit = !!g.kit), lookOf(g) && (s.mod = lookOf(g)));
@@ -8227,7 +8246,7 @@ function rivalSheet() {
   if (peers.length === 1) return duelSheet(peers[0]);
   let { btn: n, p } = openSheet("Rekabet · kime?");
   p(peers.length ? "Kazandığın kupa " + (me.kupa || 0) + ", kaybettiğin " + (me.kayip || 0) + "." : "Şu an odada yalnızsın. Arkadaşın gelince buradan istek gönderirsin.");
-  peers.forEach((o) => n(o.full + (o.kupa ? " · " + o.kupa + " kupa" : ""), () => duelSheet(o), "primary"));
+  peers.forEach((o) => n(o.full + (VERSION && newer(VERSION, o.sv || "0.46") > 0 ? " · eski sürüm" : "") + (o.kupa ? " · " + o.kupa + " kupa" : ""), () => duelSheet(o), "primary"));
   peers.length || n("Davet et", inviteSheet, "primary");
 }
 function duelSheet(o) {
@@ -9127,30 +9146,40 @@ function pauseSheet() {
 }
 ui("character").onclick = () => characterSheet();
 ui("who").onclick = () => ((prefs.style = prefs.style === KUBRA_STYLE ? HERO_STYLE : KUBRA_STYLE), refreshMenu(), (lastDraw = -1e3));
+/** Web sayfasındaki sürüm; öğrenilemezse "". Sayfanın tarayıcıda saklanan kopyası da tazelenir. */
+async function newestVersion() {
+  try {
+    let r = await fetch(location.pathname, { cache: "reload" });
+    return r.ok ? versionIn(await r.text()) : "";
+  } catch {
+    return "";
+  }
+}
+var lastLook = 0;
+/** Yeni sürüm çıktıysa: menüde beklerken sayfa kendiliğinden bir kez yenilenir, oyundayken haber verilir. */
+async function lookForUpdate() {
+  if (onClaude() || !VERSION || Date.now() - lastLook < 6e5) return;
+  lastLook = Date.now();
+  let v = await newestVersion();
+  if (!v || newer(v, VERSION) <= 0) return;
+  ui("refresh").classList.add("fresh");
+  if (!inMenu) return void toast("Yeni sürüm çıktı (v" + v + "). Ana menüden Güncelle’ye bas.", 4500);
+  try {
+    // davet bağlantısıyla yeni açılan sayfa da yenilenir; odaya girmeye başlayan rahatsız edilmez
+    if (sessionStorage.getItem("yenilendi") === v || room || !(ui("modal").hidden || (hashRoom() && performance.now() < 8e3))) return;
+    sessionStorage.setItem("yenilendi", v);
+  } catch {
+    return;
+  }
+  location.reload();
+}
 ui("refresh").onclick = async (n) => {
   n.currentTarget.disabled = !0;
-  let t = !1;
-  function e() {
-    t || ((t = !0), location.reload());
-  }
-  setTimeout(e, 3e3);
-  try {
-    let o = function () {
-        t || (s.state === "installed" && s.postMessage("activate-update"), s.state === "redundant" && e());
-      },
-      i = navigator.serviceWorker;
-    if (!i?.controller) return e();
-    i.addEventListener("controllerchange", e, { once: !0 });
-    let r = await i.getRegistration();
-    if (!r) return e();
-    r.waiting || (await r.update());
-    let s = r.waiting || r.installing;
-    if (!s) return e();
-    (s.addEventListener("statechange", o), o());
-  } catch {
-    e();
-  }
+  onClaude() || (await Promise.race([newestVersion(), new Promise((a) => setTimeout(a, 4e3))]));
+  location.reload();
 };
+document.addEventListener("visibilitychange", () => document.hidden || lookForUpdate());
+setTimeout(lookForUpdate, 1500);
 ui("play").onclick = () => (prefs.name ? startSolo() : characterSheet(startSolo));
 ui("online").onclick = () => (prefs.name ? onlineSheet() : characterSheet(onlineSheet));
 document.querySelector(".settings").onclick = settingsSheet;

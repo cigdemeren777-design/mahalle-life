@@ -256,3 +256,6 @@ body:has(#modal.fitting:not([hidden])) :is(#hud,#bubbles,#ping){visibility:hidde
 /* Uzun adlar */
 #nick{display:inline-block;max-width:min(52vw,340px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 #sheet h2,#sheet button{overflow-wrap:anywhere}
+
+/* Yeni sürüm çıktı */
+#refresh.fresh{background:#ffca36;color:#12191c;border-color:#ffca36}
