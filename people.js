@@ -391,7 +391,7 @@ function makePerson(n, t, e = !1, i = 0, r = !1, s = !1, o = !1, job = "", hair 
     // motorda: virajda başını ufka göre dik tutar ve gideceği yere bakar, gövdesini içeri verir
     e &&
       (c.userData.ride = (lean, yaw) => {
-        let top = y || cap;
+        let top = y || cap || g; // g: kasklı sıradan tiplerde kaskın kendisi
         u.rotation.z = lean * 0.13;
         top.rotation.z = -lean * 0.52;
         top.rotation.y = -Math.max(-0.42, Math.min(0.42, yaw * 0.34));

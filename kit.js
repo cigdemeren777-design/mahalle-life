@@ -819,6 +819,7 @@ var PI = Math.PI,
   unitBox = new BoxGeometry(),
   unitBall = new SphereGeometry(1, 10, 8),
   unitRod = new CylinderGeometry(1, 1, 1, 7),
+  roundRod = new CylinderGeometry(1, 1, 1, 14), // kalın parçalar: köşesi belli olmasın
   roundedCache = new Map(),
   vertexMat = new MeshLambertMaterial({ vertexColors: !0 }),
   glowMat = new MeshBasicMaterial({ color: 16725530 });
@@ -842,7 +843,7 @@ function rbox(n, t, e, i, r, s, o, a) {
 function rod(n, t, e, i, r) {
   let s = new Vector3(...e),
     o = new Vector3(...i),
-    a = part(n, unitRod, t, ...s.clone().lerp(o, 0.5).toArray(), r, s.distanceTo(o), r);
+    a = part(n, r > 0.045 ? roundRod : unitRod, t, ...s.clone().lerp(o, 0.5).toArray(), r, s.distanceTo(o), r);
   return (a.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), o.sub(s).normalize()), a);
 }
 /**

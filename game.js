@@ -1,5 +1,5 @@
 import { tex, KEEPER_HAIR, group, part, box, ball, rod, bake, makeGun, PI, makeCat, makeSky, roadUv, walkUv, makeGround, canvasTex, suspension, sprintOf, strideRate, mergeGeometries, rbox, imagesReady } from "./kit.js";
-import { paintMat, planarMat, makeVehicle, makeGarage, WHEEL, BIKES, glowTex, nitroFlame, SUV, folkMat, castPlanar, disposeTree } from "./rides.js";
+import { paintMat, glossMat, planarMat, makeVehicle, makeGarage, WHEEL, BIKES, glowTex, nitroFlame, SUV, folkMat, castPlanar, disposeTree } from "./rides.js";
 import { HERO_STYLE, KUBRA_STYLE, heroCloth, makePerson, makeKubra, STYLES } from "./people.js";
 import { GUNS } from "./guns.js";
 import { startRange } from "./arena.js";
@@ -105,7 +105,10 @@ paintMat.onBeforeCompile = (n) => {
       "#include <opaque_fragment>",
       `
     vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
-    vec3 sky=texture2D(environment,vec2(atan(reflected.x,-reflected.z)/3.14159+.292,clamp(.45+reflected.y*.47,.09,.94)),1.2).rgb;
+    // açının başa sardığı yerde çizgi kalmasın: iki hesaptan kırılmayanı alınır
+    float az=atan(reflected.x,-reflected.z)/3.14159,az2=atan(-reflected.x,reflected.z)/3.14159+1.;
+    az=fwidth(az)>fwidth(az2)?az2:az;
+    vec3 sky=texture2D(environment,vec2(az+.292,clamp(.45+reflected.y*.47,.09,.94)),1.2).rgb;
     float rise=smoothstep(.18,.9,modelPoint.y);
     float glass=1.-smoothstep(.004,.012,length(vColor.rgb-vec3(.034,.061,.082)));
     float bodyPaint=smoothstep(.07,.22,max(vColor.r,max(vColor.g,vColor.b)));
@@ -3194,7 +3197,7 @@ function makeRenderer(n, t) {
     o = makeWorld(i, outdoors),
     rainFall = makeRain(i),
     raceView = makeRaceView(i, { canvasTex, makeVehicle }),
-    sharedKit = { stripLights: () => lightsOf(me, peers), LAMPS, SIGNALS, PARKED, CREWS, STATION, makeVehicle, mergeGeometries, paintMat, canvasTex, lightAt, groundY },
+    sharedKit = { stripLights: () => lightsOf(me, peers), LAMPS, SIGNALS, PARKED, CREWS, STATION, makeVehicle, mergeGeometries, paintMat, glossMat, canvasTex, lightAt, groundY },
     city = makeCity(outdoors, sharedKit),
     sites = makeSites(outdoors, sharedKit),
     bridge = makeBridge(outdoors, { mergeGeometries, canvasTex, ...o.ground }),
@@ -3656,7 +3659,7 @@ function makeRenderer(n, t) {
       ((F.body.position.y =
         Math.abs(Math.sin(N)) * WHEEL[K][0] +
         Math.sin(F.hop || 0) * WHEEL[K][0] +
-        (1 - Math.cos(F.body.rotation.z)) * (K === 0 ? 0.055 : isCar(K) ? 0.24 : BIKES[K]?.[3] ?? 0.043) +
+        (1 - Math.cos(F.body.rotation.z)) * (K === 0 ? 0.055 : isCar(K) ? 0.24 : BIKES[K]?.thick ?? 0.043) +
         (HANDLING[K].wheelie ? WHEEL[K][1] * (1 - Math.cos(N)) : 0)),
         (F.body.position.z = HANDLING[K].wheelie ? WHEEL[K][0] * (1 - Math.cos(N)) + WHEEL[K][1] * Math.sin(N) : 0));
     }

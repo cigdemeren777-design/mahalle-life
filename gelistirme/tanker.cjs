@@ -1,0 +1,11 @@
+// node tanker.cjs <port> <çıktı> x,y,z,bx,by,bz[,fov] ... : otobandaki tanker, stüdyoda. UZAK=1 sade hali
+const L=require('./lib.cjs');const [port,ad]=process.argv.slice(2,4),gor=process.argv.slice(4).map(v=>v.split(',').map(Number));
+(async()=>{L.serve(process.env.SRC||'src',+port,"");const b=await L.launch();
+const p=await L.open(b,`http://localhost:${port}/`,{x:2,z:-54,a:0,ride:false},{settle:500,prefs:{level:0,sound:false},ctx:{viewport:{width:480,height:270}}});
+const out=await p.evaluate(async([gor,uzak])=>{const T=await import('./three.module.min.js');const K=await import('./kit.js');const Y=await import('./'+('tanker.js'));const W=840,H=540;const R=new T.WebGLRenderer({canvas:document.createElement('canvas'),antialias:true,preserveDrawingBuffer:true});R.setSize(W,H,false);R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=.92;
+const s=new T.Scene();s.background=new T.Color(0xaeb6c0);s.add(new T.HemisphereLight(0xffffff,0x9a9088,2.2));const d=new T.DirectionalLight(0xfff2dd,2.6);d.position.set(3,7,-3);s.add(d);const f=new T.DirectionalLight(0xcfe0ff,1.2);f.position.set(-3,3,5);s.add(f);
+const g=Y.makeTanker(s,K.mergeGeometries);g.userData.far?.(uzak);let n=0;g.traverse(m=>{if(m.isMesh&&m.visible)n+=(m.geometry.index?m.geometry.index.count:m.geometry.attributes.position.count)/3;if(m.material?.isShaderMaterial&&m.material.uniforms.uNight)m.visible=false});
+const fl=new T.Mesh(new T.PlaneGeometry(60,60),new T.MeshLambertMaterial({color:0x82838a}));fl.rotation.x=-Math.PI/2;s.add(fl);
+return [n,...gor.map(A=>{const cam=new T.PerspectiveCamera(A[6]||36,W/H,.05,90);cam.position.set(A[0],A[1],A[2]);cam.lookAt(A[3],A[4],A[5]);R.render(s,cam);return R.domElement.toDataURL('image/png')})]},[gor,!!process.env.UZAK]);
+console.log('üçgen',out.shift(),'hata',p.errors.length,p.errors[0]||'');
+const q=await b.newPage({viewport:{width:1684,height:Math.ceil(out.length/2)*544}});await q.setContent('<body style="margin:0;background:#111;display:grid;grid-template-columns:repeat(2,840px);gap:4px">'+out.map(u=>`<img src="${u}">`).join(''));await q.waitForTimeout(150);await q.screenshot({path:`kare50/${ad}.png`});process.exit(0)})().catch(e=>{console.log('HATA',e.message.slice(0,500));process.exit(1)});

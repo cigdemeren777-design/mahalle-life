@@ -1,0 +1,6 @@
+// node puanyer.cjs <port> : sürüş puanı ile telefon kartı üst üste biniyor mu
+const L=require('./lib.cjs');(async()=>{const port=+process.argv[2];L.serve(process.env.SRC||'src',port,'');const b=await L.launch();let kotu=0;
+for(const [w,h] of [[667,375],[740,360],[844,390],[932,430],[390,844]]){const p=await L.open(b,`http://localhost:${port}/`,{x:2,z:30,a:0,ride:true},{ctx:{viewport:{width:w,height:h},hasTouch:true,isMobile:true},settle:700,prefs:{level:0,sound:false}});
+const r=await p.evaluate(()=>{const g=(id,html)=>{const e=document.getElementById(id);e.hidden=false;e.innerHTML=html;return e};const a=g('puan','<b>1.250</b><i>KOMBO x3</i><span class="makas">YANLAMA +120</span>'),c=g('ping','<b>Murat</b><span>Ağabey paket hazır, uğra da al, müşteri bekliyor bak.</span>');const A=a.getBoundingClientRect(),C=c.getBoundingClientRect();return{a:[A.left,A.top,A.right,A.bottom].map(Math.round),c:[C.left,C.top,C.right,C.bottom].map(Math.round),bin:!(A.right<=C.left||C.right<=A.left||A.bottom<=C.top||C.bottom<=A.top)}});
+kotu+=r.bin?1:0;console.log(w+'x'+h,JSON.stringify(r),r.bin?'BİNİYOR':'ok');await p.context().close()}
+console.log('sonuç biten',kotu);process.exit(0)})().catch(e=>{console.log('HATA',e.message.slice(0,400));process.exit(1)});

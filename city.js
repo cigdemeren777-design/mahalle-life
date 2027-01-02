@@ -106,16 +106,16 @@ function flame(scene, x, y, z) {
 }
 
 const shapes = new Map();
-/** Duran araç: bütün parçaları tek geometride birleşir. */
-export function flatVehicle(makeVehicle, paintMat, mergeGeometries, t, color) {
-  const key = t + String(color);
+/** Duran araç: bütün parçaları tek geometride birleşir. rough: uzaktan görünen sade hali */
+export function flatVehicle(makeVehicle, mergeGeometries, t, color, rough = false) {
+  const key = t + String(color) + rough;
   if (!shapes.has(key)) {
     const v = makeVehicle(new Object3D(), t, color, false, false),
       list = [];
-    v.userData.far(true);
+    v.userData.far(true, rough);
     v.updateMatrixWorld(true);
     v.traverse((m) => {
-      if (!m.isMesh || m.isInstancedMesh || m.material !== paintMat || !m.visible || !m.parent.visible) return;
+      if (!m.isMesh || m.isInstancedMesh || !m.material.isMeshPhongMaterial || m.material.transparent || !m.visible || !m.parent.visible) return;
       const g = unindexed(m.geometry.clone()).applyMatrix4(m.matrixWorld);
       for (const n of Object.keys(g.attributes)) if (!["position", "normal", "color"].includes(n)) g.deleteAttribute(n);
       list.push(g);
@@ -126,7 +126,7 @@ export function flatVehicle(makeVehicle, paintMat, mergeGeometries, t, color) {
 }
 
 export function makeCity(scene, kit) {
-  const { LAMPS, SIGNALS, PARKED, CREWS, makeVehicle, mergeGeometries, paintMat, canvasTex, lightAt } = kit;
+  const { LAMPS, SIGNALS, PARKED, CREWS, makeVehicle, mergeGeometries, glossMat, canvasTex, lightAt } = kit;
   const mat = new MeshLambertMaterial({ vertexColors: true });
   const o = new Object3D();
   const IRON = 0x31353a;
@@ -256,11 +256,11 @@ export function makeCity(scene, kit) {
       x.fillRect(0, 0, 64, 64);
     }),
   });
-  const flat = (color) => flatVehicle(makeVehicle, paintMat, mergeGeometries, 2, color);
+  const flat = (color, rough) => flatVehicle(makeVehicle, mergeGeometries, 2, color, rough);
   function leave(c) {
     const { x, z, a, color } = c;
     const g =
-      color === "polis" || color === "taksi" ? makeVehicle(scene, 2, color === "taksi" ? "#f5b81c" : "#f1f3f6", false, color) : color === "ambulans" ? makeVehicle(scene, "van", "#f7f7f4", false, "ambulans") : new Mesh(flat(color), paintMat);
+      color === "polis" || color === "taksi" ? makeVehicle(scene, 2, color === "taksi" ? "#f5b81c" : "#f6f5f1", false, color) : color === "ambulans" ? makeVehicle(scene, "van", "#f7f7f4", false, "ambulans") : new Mesh(flat(color, false), glossMat);
     g.position.set(x, elevation(x, z), z);
     g.rotation.y = -a;
     g.traverse((m) => (m.castShadow = m.isMesh && !m.material.transparent));
@@ -451,7 +451,10 @@ export function makeCity(scene, kit) {
         leave(c);
         slot = false;
       }
-      c.g.visible = !inside && d < 78;
+      if (!(c.g.visible = !inside && d < 78)) continue;
+      // uzaktaki sade çizilir
+      const rough = d > (c.rough ? 24 : 27);
+      if (c.rough !== rough) ((c.rough = rough), c.g.userData.far ? c.g.userData.far(rough) : (c.g.geometry = flat(c.color, rough)));
     }
     const near = !inside && hypot(px - x, pz - z) < 75;
     post.visible = flag.visible = blue.visible = blueGlow.visible = board.visible = front.visible = steps.visible = near;

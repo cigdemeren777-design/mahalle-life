@@ -343,7 +343,7 @@ export function makeStreetView(scene, kit) {
     if (!patrol[n]) {
       if (born || n > 3) return null;
       born = true;
-      const g = makeVehicle(scene, 2, "#f1f3f6", false, "polis", crewOf(0, "polis"));
+      const g = makeVehicle(scene, 2, "#f6f5f1", false, "polis", crewOf(0, "polis"));
       contact(g, 3, 5.3).position.y = 0.036;
       g.traverse((m) => (m.castShadow = false));
       const glow = [0x2f66ff, 0xff2a2a].map((color, k) => {

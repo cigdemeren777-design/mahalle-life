@@ -1,3 +1,11 @@
+## v0.52.0 (2 Ocak 2027, yedek yay520/) – araçların görüntüsü
+- Arabalar `cars.js` (Efe, taksi, polis, Ejder GT) ve kıvrımlı yüzey araçları `shell.js`: gövde kesitlerden kurulur, cam/far/ızgara yüzeyden kesilir, aralıklar üstüne serilir. Uzakta `farBody` (sade gövde) çizilir; sokaktaki parkta 27 m.
+- Bütün araçların boyası `suv.js` `polish` (rides.js `glossMat`): soğuk gri = ayna krom, 0xb2b2b2 = mat metal, kahveye çalan siyah (0x14120e) = mat lastik. Renk seçerken buna dikkat.
+- Yarış motorları: `raceWheel/raceFork/raceBars` (racebike.js). Plaka yazıları rides.js `PLATES`.
+- Düzeltilen eski hata (v0.51.0'da canlıydı): sıradan tipte (0–13) kask takıp motora binince `people.js` `ride` her karede hata veriyordu → `y || cap || g`. Yakalayan deneme: `yolcu6.cjs tipler`.
+- Dükkân fotoğrafları yenilendi: `node aracfoto.cjs` → kare/arac_N.png → araclar.webp (360×200 hücre, 4 sütun).
+- Denemeler: `motorlar.cjs`, `arabayakin.cjs`, `cizim.cjs` (üçgen sayısı), `_esle/iz.mjs` ve `iz2.cjs` (taşıma öncesi/sonrası parmak izi), `gece.cjs`, `dolmus.cjs` (trafikteki araç; GEC=10), `puanyer.cjs`.
+
 ## v0.51.0 (2 Ocak 2027, yedek yay510/) – sürüş
 - Her aracın sürüşü `drive.js`teki HANDLING tablosunda: gaz eğrisi, hava direnci, fren, direksiyon, yatma, kayma, tutuş. `driveStep` 60 Hz. Karnesi: `node surus.mjs`.
 - El freni (arabada sağdaki düğme, klavyede Shift): gazdan tek parmakla kayılır (`input.js` SLIDE). Yanlama puanı `makas.js` (12 m'den sonra yazar). Duman, toz, lastik izi `skid.js`. Zemin `map.js` `roughAt`, yolun yönü `roadWay` (eller boşken yola paralel kalır; zorla çevirmez, fren yapmaz).

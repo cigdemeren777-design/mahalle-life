@@ -109,7 +109,7 @@ export function makeAlleys(scene, kit) {
     // --- eşyalar ---
     for (const [kind, x, z, a = 0, t, color] of ALLEY_PROPS[n]) {
       if (kind === "bike") {
-        const q = flatVehicle(makeVehicle, paintMat, mergeGeometries, t, color).clone();
+        const q = flatVehicle(makeVehicle, mergeGeometries, t, color).clone();
         bikes.push(q.rotateZ(0.13).rotateY(-a).translate(x, 0.13, z));
       } else if (kind === "crates")
         for (const [u, v, w, r] of [[0, 0, 0, 0], [0.05, 0.42, 0.02, 0.3], [-0.62, 0, 0.1, 0.2]])

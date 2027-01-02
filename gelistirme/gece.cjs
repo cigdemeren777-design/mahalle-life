@@ -1,0 +1,7 @@
+// node gece.cjs <port> <çıktı> <gündüz 0|gece 1> <araç> ... : oyunda duran ve fren yapan araç, arkadan ve önden
+const L=require('./lib.cjs');const [port,ad,gun,...list]=process.argv.slice(2);
+(async()=>{L.serve(process.env.SRC||'src',+port,"window.__M=()=>me;");const b=await L.launch();const kare=[];
+await Promise.all(list.map(async(v,i)=>{const t=+v;const p=await L.open(b,`http://localhost:${port}/`,{x:+(process.env.X||-3),z:+(process.env.Z||30),a:0,ride:true,b:t,fleet:{1:{color:'#b32028',kit:false},[t]:{color:process.env.RENK||undefined,kit:false}}},{settle:1500,prefs:{level:1,sound:false,soundV2:true,skyV2:true,dayMode:+gun,weather:1},ctx:{viewport:{width:640,height:360},deviceScaleFactor:1}});
+await p.keyboard.down('w');await p.waitForTimeout(1500);await p.keyboard.up('w');await p.keyboard.down('s');await p.waitForTimeout(260);const a=await p.screenshot();await p.keyboard.up('s');
+kare[i]=[a];console.log(t,'hata',p.errors.length,p.errors[0]||'',await p.evaluate(()=>JSON.stringify([__M().b,+__M().v.toFixed(1),+__M().x.toFixed(1),+__M().z.toFixed(1)])))}));
+const q=await b.newPage({viewport:{width:1284,height:Math.ceil(list.length/2)*364}});await q.setContent('<body style="margin:0;background:#111;display:grid;grid-template-columns:repeat(2,640px);gap:4px">'+kare.flat().map(u=>`<img src="data:image/png;base64,${u.toString('base64')}">`).join(''));await q.waitForTimeout(200);await q.screenshot({path:`kare50/${ad}.png`});process.exit(0)})().catch(e=>{console.log('HATA',e.message.slice(0,600));process.exit(1)});

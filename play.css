@@ -270,6 +270,7 @@ body:has(#modal.fitting:not([hidden])) :is(#hud,#bubbles,#ping){visibility:hidde
 #puan span{font:800 17px/1.25 Barlow,system-ui,sans-serif;animation:puan .35s}
 #puan .makas,#puan .ara{color:#ffd22e}
 @keyframes puan{0%{scale:1.45;opacity:.2}100%{scale:1;opacity:1}}
+@media(orientation:landscape) and (max-width:900px){body:has(#ping:not([hidden])) #puan:not([hidden]){left:38%}}
 @media(orientation:portrait){#puan:not([hidden]){top:calc(max(10px,env(safe-area-inset-top)) + 160px);left:74%}body:has(#hud.eyes) #puan:not([hidden]){top:calc(max(10px,env(safe-area-inset-top)) + 66px);left:62%}}
 /* Uzun adlar */
 #nick{display:inline-block;max-width:min(52vw,340px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}

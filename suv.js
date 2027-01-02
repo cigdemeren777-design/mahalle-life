@@ -1,13 +1,9 @@
 // Zifir V6: neon çizgili siyah spor SUV (araç 16).
-// Gövde tek bir kıvrımlı yüzeydir: aşağıdan yukarı yatay kesitler (ROWS) arasında gerilir, sonra far, ızgara, cam gibi
-// bölgeler bu yüzeyden kesilir. Çizgiler (krom kemer, neon, kapı aralığı) aynı yüzeyin üstüne serilir. Ön taraf eksi z.
-import { AdditiveBlending, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Mesh, MeshBasicMaterial, MeshPhongMaterial, Path, Shape, ShaderMaterial, ShapeGeometry, TorusGeometry } from "./three.module.min.js";
+// Gövde shell.js'in kıvrımlı yüzeyidir; far, ızgara, cam yüzeyden kesilir, krom kemer, neon ve kapı aralığı üstüne serilir.
+import { AdditiveBlending, Color, CylinderGeometry, Mesh, MeshBasicMaterial, MeshPhongMaterial, Path, Shape, ShaderMaterial, ShapeGeometry, TorusGeometry } from "./three.module.min.js";
+import { Bag, bell, clamp, cross, curve, cut, face, hull, lay, mesh, minus, outward, region, silhouette, soft, sunk, surface, tinted, unit, wall, within } from "./shell.js";
 
-const { sin, cos, asin, acos, min, max, abs, hypot, PI, exp } = Math;
-const clamp = (v, a = 0, b = 1) => max(a, min(b, v)),
-  soft = (a, b, v) => ((v = clamp((v - a) / (b - a))), v * v * (3 - 2 * v)),
-  bell = (v) => exp(-v * v);
-
+const { sin, cos, min, max, abs, hypot, PI } = Math;
 /** Dingilin yarısı, tekerin yarıçapı, tekerin yana uzaklığı */
 export const AXLE = 1.41,
   TYRE = 0.345,
@@ -45,32 +41,6 @@ const LOW = [
     [1.551, 0.18, 0.78, 0.34, 0.25, 0.25, 2.4, 2.4],
     [1.556, 0.3, 0.64, 0.12, 0.1, 0.1, 2.3, 2.3],
   ];
-/** Satırlar arasında yumuşak geçiş; ters yöne taşma olmaz. Aynı kesit üst üste istendiğinden son hesaplananlar saklanır. */
-const kept = new Map();
-function row(list, v) {
-  let key = v + (list === LOW ? 0 : 100),
-    q = kept.get(key);
-  if (!q) {
-    if (kept.size > 900) kept.clear();
-    kept.set(key, (q = between(list, v)));
-  }
-  return q;
-}
-function between(list, v) {
-  let i = clamp(Math.floor(v), 0, list.length - 2),
-    t = v - i,
-    [a, b] = [list[i], list[i + 1]],
-    p = list[i - 1] || a,
-    q = list[i + 2] || b;
-  return a.map((_, k) => {
-    let d = b[k] - a[k],
-      l = i ? a[k] - p[k] : d,
-      r = i + 2 < list.length ? q[k] - b[k] : d,
-      m = l * d <= 0 ? 0 : (2 * l * d) / (l + d),
-      n = r * d <= 0 ? 0 : (2 * r * d) / (r + d);
-    return a[k] + m * t + (3 * d - 2 * m - n) * t * t + (m + n - 2 * d) * t * t * t;
-  });
-}
 /** Yandaki kabarıklıklar: çamurluklar, arka omuz, içe çekik kapı altı */
 function swell(z, y) {
   let r = min(hypot(z + AXLE, y - TYRE), hypot(z - AXLE, y - TYRE)),
@@ -103,293 +73,17 @@ function sculpt(x, y) {
     0.012 * bell((y - 0.835) / 0.02) * soft(0.9, 0.7, x)
   );
 }
-/** Yüzeydeki nokta. u: 0 burun ortası, 1 ön köşenin sonu, 2 arka köşenin başı, 3 kuyruk ortası. */
-function at(list, u, v) {
-  let [y, zf, zr, w, df, dr, pf, pr] = row(list, v),
-    x = w,
-    z;
-  if (u <= 1) {
-    let k = (u * PI) / 2;
-    ((x = w * sin(k) ** (2 / pf)), (z = zf + df * (1 - max(0, cos(k)) ** (2 / pf))));
-  } else if (u >= 2) {
-    let k = ((3 - u) * PI) / 2;
-    ((x = w * sin(k) ** (2 / pr)), (z = zr - dr * (1 - max(0, cos(k)) ** (2 / pr))));
-  } else z = zf + df + (zr - dr - zf - df) * (u - 1);
-  if (list === LOW) {
-    x += swell(z, y) * soft(0.45, 0.85, u) * soft(2.6, 2.15, u);
-    if (u < 1) {
-      y += hood(x, z) * soft(7.6, 9, v) * soft(14, 12.6, v);
-      if (y < 0.88) {
-        // öne ve biraz yana
-        let d = sculpt(x, y) * soft(1, 0.86, u),
-          k = x / w;
-        ((z -= d * Math.sqrt(1 - k * k * 0.8)), (x += d * k * 0.6));
-      }
-    }
-  }
-  return [x, y, z];
-}
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
-  minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
-  unit = (a) => {
-    let l = hypot(...a) || 1;
-    return [a[0] / l, a[1] / l, a[2] / l];
-  };
-function normalAt(list, u, v) {
-  let e = 0.012,
-    top = list.length - 1,
-    du = minus(at(list, min(3, u + e), v), at(list, max(0, u - e), v)),
-    dv = minus(at(list, u, min(top, v + e * 3)), at(list, u, max(0, v - e * 3)));
-  if (u < e) du[1] = du[2] = 0; // ortadaki dikiş izi görünmesin
-  if (u > 3 - e) du[1] = du[2] = 0;
-  return unit(cross(dv, du));
-}
-const vert = (list, u, v) => ({ p: at(list, u, v), n: normalAt(list, u, v), u });
-
-// ---- kesme: üçgenleri bir işlevin sıfır çizgisinden ikiye ayırır, kenar pürüzsüz kalır
-const mixV = (a, b, t) => ({ p: a.p.map((q, i) => q + (b.p[i] - q) * t), n: unit(a.n.map((q, i) => q + (b.n[i] - q) * t)), u: a.u + (b.u - a.u) * t });
-function cut(tris, f) {
-  let inside = [],
-    rest = [];
-  for (let t of tris) {
-    let d = t.map((q) => f(q.p, q.n)),
-      neg = d.filter((q) => q < 0).length;
-    if (!neg) rest.push(t);
-    else if (neg === 3) inside.push(t);
-    else {
-      let k = neg === 1 ? d.findIndex((q) => q < 0) : d.findIndex((q) => q >= 0),
-        [a, b, c] = [t[k], t[(k + 1) % 3], t[(k + 2) % 3]],
-        [da, db, dc] = [d[k], d[(k + 1) % 3], d[(k + 2) % 3]],
-        ab = mixV(a, b, da / (da - db)),
-        ac = mixV(a, c, da / (da - dc)),
-        [one, two] = neg === 1 ? [inside, rest] : [rest, inside];
-      (one.push([a, ab, ac]), two.push([ab, b, c], [ab, c, ac]));
-    }
-  }
-  return [inside, rest];
-}
-/** Bölgeyi çokgenle keser. which: yüzeyin hangi yanı, plane: noktanın düzlemdeki yeri */
-function region(tris, which, plane, poly) {
-  let far = [],
-    near = [];
-  let xs = poly.map((q) => q[0]),
-    ys = poly.map((q) => q[1]),
-    [x0, x1, y0, y1] = [min(...xs), max(...xs), min(...ys), max(...ys)],
-    close = (t) => {
-      // çokgenin kutusuna değmeyen üçgene hiç bakılmaz
-      let [a, b, c] = t.map((q) => plane(q.p));
-      return max(a[0], b[0], c[0]) > x0 && min(a[0], b[0], c[0]) < x1 && max(a[1], b[1], c[1]) > y0 && min(a[1], b[1], c[1]) < y1;
-    };
-  for (let t of tris) (which(t) && close(t) ? near : far).push(t);
-  let [inside, rest] = cut(near, (p) => within(poly, ...plane(p)));
-  return [inside, [...far, ...rest]];
-}
-/** Çokgene işaretli uzaklık: içeride eksi */
-function within(poly, x, y) {
-  let d = 1e9,
-    s = 1;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    let [ax, ay] = poly[i],
-      [bx, by] = poly[j],
-      ex = bx - ax,
-      ey = by - ay,
-      wx = x - ax,
-      wy = y - ay,
-      t = clamp((wx * ex + wy * ey) / (ex * ex + ey * ey || 1));
-    d = min(d, (wx - ex * t) ** 2 + (wy - ey * t) ** 2);
-    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) s = -s;
-  }
-  return s * Math.sqrt(d);
-}
-/** Noktalardan geçen yumuşak çizgi; üçüncü elemanı 1 olan köşe keskin kalır */
-function curve(list, closed = false, n = 5) {
-  let out = [],
-    m = list.length;
-  for (let i = 0; i < (closed ? m : m - 1); i++) {
-    let a = list[i],
-      b = list[(i + 1) % m],
-      p = a[2] ? a : (closed ? list[(i + m - 1) % m] : list[i - 1]) || a,
-      q = b[2] ? b : (closed ? list[(i + 2) % m] : list[i + 2]) || b;
-    for (let k = 0; k < n; k++) {
-      let t = k / n;
-      out.push([0, 1].map((c) => 0.5 * (2 * a[c] + (b[c] - p[c]) * t + (2 * p[c] - 5 * a[c] + 4 * b[c] - q[c]) * t * t + (3 * a[c] - p[c] - 3 * b[c] + q[c]) * t * t * t)));
-    }
-  }
-  if (!closed) out.push(list[m - 1].slice(0, 2));
-  return out;
-}
-
-// ---- düzlemdeki noktanın yüzeydeki yeri
-function level(y) {
-  let list = y <= LOW.at(-1)[0] ? LOW : HIGH,
-    a = 0,
-    b = list.length - 1;
-  for (let i = 0; i < 26; i++) {
-    let m = (a + b) / 2;
-    row(list, m)[0] < y ? (a = m) : (b = m);
-  }
-  return [list, (a + b) / 2];
-}
-const end = (list, u, v) => ({ p: at(list, u, v), n: normalAt(list, u, v) }),
-  /** önden bakışta (x, y) */
-  front = (x, y) => {
-    let [list, v] = level(y),
-      q = row(list, v);
-    return end(list, (asin(clamp(abs(x) / q[3]) ** (q[6] / 2)) * 2) / PI, v);
-  },
-  /** arkadan bakışta (x, y) */
-  rear = (x, y) => {
-    let [list, v] = level(y),
-      q = row(list, v);
-    return end(list, 3 - (asin(clamp(abs(x) / q[3]) ** (q[7] / 2)) * 2) / PI, v);
-  },
-  /** yandan bakışta (z, y) */
-  side = (z, y) => {
-    let [list, v] = level(y),
-      [, zf, zr, , df, dr, pf, pr] = row(list, v),
-      u = z < zf + df ? (acos(clamp((zf + df - z) / df) ** (pf / 2)) * 2) / PI : z > zr - dr ? 3 - (acos(clamp((z - zr + dr) / dr) ** (pr / 2)) * 2) / PI : 1 + (z - zf - df) / (zr - dr - zf - df);
-    return end(list, u, v);
-  };
-
-/** Üçgen listelerini renk adına göre toplar; sonunda geometriye çevirir. Hepsi sağ yarıdır, sola aynalanır. */
-class Bag {
-  constructor() {
-    this.kinds = {};
-  }
-  /** one: 1 yalnız sağ, -1 yalnız sol, 0 iki yan */
-  add(kind, tris, one = 0) {
-    let k = (this.kinds[kind] ||= { pos: [], nor: [], col: [] });
-    for (let m of one ? [one] : [1, -1])
-      for (let t of tris)
-        for (let q of m > 0 ? t : [t[0], t[2], t[1]]) (k.pos.push(q.p[0] * m, q.p[1], q.p[2]), k.nor.push(q.n[0] * m, q.n[1], q.n[2]), q.c && k.col.push(...q.c));
-  }
-  done() {
-    return Object.fromEntries(
-      Object.entries(this.kinds).map(([name, { pos, nor, col }]) => {
-        let g = new BufferGeometry();
-        (g.setAttribute("position", new Float32BufferAttribute(pos, 3)), g.setAttribute("normal", new Float32BufferAttribute(nor, 3)));
-        if (col.length) g.setAttribute("color", new Float32BufferAttribute(col, 3));
-        else g.setAttribute("uv", new Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
-        return [name, g];
-      }),
-    );
-  }
-}
-/**
- * Yüzeye çizgi serer. line: düzlemdeki noktalar, find: front | rear | side | above,
- * profile: [ortadan uzaklık, yüzeyden yükseklik, renk] sırası.
- */
-function lay(line, find, profile, { closed = false, step = 0.04, sink = 0, fade = 0 } = {}) {
-  let pts = [];
-  for (let i = 0; i < line.length - (closed ? 0 : 1); i++) {
-    let a = line[i],
-      b = line[(i + 1) % line.length],
-      n = max(1, Math.ceil(hypot(b[0] - a[0], b[1] - a[1]) / step));
-    for (let k = 0; k < n; k++) pts.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
-  }
-  if (!closed) pts.push(line.at(-1));
-  let spots = pts.map((q) => find(q[0], q[1])),
-    m = spots.length,
-    dim = [], // ışık çizginin uçlarında yavaşça söner
-    long = spots.reduce((s, q, i) => ((dim[i] = i ? s + hypot(...minus(q.p, spots[i - 1].p)) : 0), dim[i]), 0);
-  if (fade) dim = dim.map((q) => soft(0, fade, q) * soft(0, fade, long - q));
-  let rows = spots.map(({ p, n }, i) => {
-      let a = spots[closed ? (i + m - 1) % m : max(0, i - 1)].p,
-        b = spots[closed ? (i + 1) % m : min(m - 1, i + 1)].p,
-        s = unit(minus(p, a)),
-        e = unit(minus(b, p)),
-        t = unit([s[0] + e[0], s[1] + e[1], s[2] + e[2]]),
-        wide = 1 / max(0.45, t[0] * (hypot(...minus(p, a)) ? s : e)[0] + t[1] * (hypot(...minus(p, a)) ? s : e)[1] + t[2] * (hypot(...minus(p, a)) ? s : e)[2]),
-        o = unit(cross(n, t));
-      return profile.map(([off, up, c], k) => {
-        let l = k ? profile[k - 1] : null,
-          r = profile[k + 1],
-          tilt = ((r || profile[k])[1] - (l || profile[k])[1]) / ((r || profile[k])[0] - (l || profile[k])[0] || 1);
-        if (fade && !closed) c = c.map((q) => q * dim[i]);
-        return { p: p.map((q, j) => q + o[j] * off * wide + n[j] * (up - sink)), n: unit(n.map((q, j) => q - o[j] * tilt)), c };
-      });
-    }),
-    out = [];
-  for (let i = 0; i < m - (closed ? 0 : 1); i++) {
-    let a = rows[i],
-      b = rows[(i + 1) % m];
-    for (let k = 0; k < profile.length - 1; k++) face(out, a[k], b[k], b[k + 1], a[k + 1]);
-  }
-  return out;
-}
-/** Dörtgen; yüzü normallerinin baktığı yana döner */
-function face(out, a, b, c, d) {
-  for (let t of [[a, b, c], [a, c, d]]) {
-    let g = cross(minus(t[1].p, t[0].p), minus(t[2].p, t[0].p)),
-      s = g[0] * t[0].n[0] + g[1] * t[0].n[1] + g[2] * t[0].n[2];
-    out.push(s < 0 ? [t[0], t[2], t[1]] : t);
-  }
-}
-/** Çokgenin kenarından içeri giren duvar (ızgara, far, egzoz yuvası) */
-function wall(line, find, depth) {
-  let spots = line.map((q) => find(q[0], q[1])),
-    mid = [0, 1, 2].map((k) => spots.reduce((s, q) => s + q.p[k], 0) / spots.length),
-    out = [];
-  spots.forEach((a, i) => {
-    let b = spots[(i + 1) % spots.length],
-      n = unit(minus(mid, a.p)),
-      down = ({ p, n: m }) => p.map((q, k) => q - m[k] * depth);
-    face(out, { p: a.p, n }, { p: b.p, n }, { p: down(b), n }, { p: down(a), n });
-  });
-  return out;
-}
-const sunk = (tris, depth) => tris.map((t) => t.map((q) => ({ ...q, p: q.p.map((c, k) => c - q.n[k] * depth) })));
-/** Baklava örgü tel: çokgenin içinde kalan çapraz çizgiler */
-function mesh(out, poly, find, gap, depth, c = 0.62) {
-  let xs = poly.map((q) => q[0]),
-    ys = poly.map((q) => q[1]),
-    [x0, x1, y0, y1] = [min(...xs), max(...xs), min(...ys), max(...ys)];
-  for (let s of [1, -1])
-    for (let k = Math.floor((x0 - (y1 - y0) / c) / gap); k * gap < x1 + (y1 - y0) / c; k++) {
-      let line = [],
-        n = 44,
-        put = () => (line.length > 1 && out.push(...lay([line[0], line.at(-1)], find, [[-0.0026, 0], [0, 0.003], [0.0026, 0]], { step: 0.09, sink: depth - 0.004 })), (line = []));
-      for (let i = 0; i <= n; i++) {
-        let y = y0 + ((y1 - y0) * i) / n,
-          x = k * gap + (s * (y - (y0 + y1) / 2)) / c;
-        within(poly, x, y) < 0 ? line.push([x, y]) : put();
-      }
-      put();
-    }
-}
-/** Düz yüzlü parça: noktaları verilen halkaları birbirine bağlar */
-function hull(rings, closed = true, smooth = false) {
-  let out = [];
-  if (smooth) {
-    // boyuna yumuşak, enine köşeli
-    for (let k = 0; k < rings[0].length - 1; k++) {
-      let flat = rings.slice(1).map((r, i) => unit(cross(minus(r[k + 1], rings[i][k]), minus(r[k], rings[i][k + 1])))),
-        at = (i) => unit([0, 1, 2].map((c) => (flat[i - 1] || flat[i])[c] + (flat[i] || flat[i - 1])[c]));
-      for (let i = 0; i < rings.length - 1; i++) {
-        let v = (a, b) => ({ p: rings[a][b], n: at(a) }),
-          [a, b, c, d] = [v(i, k), v(i, k + 1), v(i + 1, k + 1), v(i + 1, k)];
-        out.push([a, b, c], [a, c, d]);
-      }
-    }
-    return out;
-  }
-  for (let i = 0; i < rings.length - 1; i++)
-    for (let k = 0; k < rings[i].length - (closed ? 0 : 1); k++) {
-      let j = (k + 1) % rings[i].length,
-        [a, b, c, d] = [rings[i][k], rings[i][j], rings[i + 1][j], rings[i + 1][k]],
-        n = unit(cross(minus(c, a), minus(d, b)));
-      out.push([a, b, c].map((p) => ({ p, n })), [a, c, d].map((p) => ({ p, n })));
-    }
-  return out;
-}
-/** Yüzleri merkezden dışarı baktırır */
-const outward = (tris, m) =>
-  tris.map((t) => {
-    let n = t[0].n,
-      s = [0, 1, 2].reduce((q, k) => q + n[k] * (t[0].p[k] + t[1].p[k] + t[2].p[k] - 3 * m[k]), 0);
-    return s < 0 ? [t[0], t[2], t[1]].map((q) => ({ ...q, n: n.map((c) => -c) })) : t;
-  });
-
+const { at, end, front, rear, side, tiles, low, high } = surface(LOW, HIGH, (low, u, v, p, w) => {
+  if (!low) return;
+  p[0] += swell(p[2], p[1]) * soft(0.45, 0.85, u) * soft(2.6, 2.15, u);
+  if (u >= 1) return;
+  p[1] += hood(p[0], p[2]) * soft(7.6, 9, v) * soft(14, 12.6, v);
+  if (p[1] >= 0.88) return;
+  // öne ve biraz yana
+  let d = sculpt(p[0], p[1]) * soft(1, 0.86, u),
+    k = p[0] / w;
+  ((p[2] -= d * Math.sqrt(1 - k * k * 0.8)), (p[0] += d * k * 0.6));
+});
 // ---- fotoğraftan ölçülen çizgiler
 const ARC = curve([[-0.7, 1.044, 1], [-0.561, 1.149], [-0.369, 1.291], [-0.153, 1.4], [0.04, 1.452], [0.24, 1.474], [0.45, 1.481], [0.76, 1.466], [1.025, 1.424], [1.24, 1.358], [1.352, 1.306], [1.396, 1.25], [1.374, 1.192], [1.29, 1.13], [1.17, 1.1], [0.88, 1.08], [0.4, 1.063], [-0.08, 1.052]], true, 4),
   SCREEN = [[-0.75, 1.07], [0.75, 1.07], [0.735, 1.12], [0.585, 1.43], [0.545, 1.458], [-0.545, 1.458], [-0.585, 1.43], [-0.735, 1.12]],
@@ -415,34 +109,7 @@ let model = null;
 /** Bütün parçalar bir kez hesaplanır, sonra her araç aynı biçimleri kullanır. */
 function build() {
   let bag = new Bag(),
-    tris = [];
-  for (let [list, steps, A, B, C] of [[LOW, 3, 21, 18, 12], [HIGH, 1.5, 12, 12, 11]]) {
-    let us = [];
-    for (let i = 0; i < A; i++) us.push(i / A);
-    for (let i = 0; i < B; i++) us.push(1 + i / B);
-    for (let i = 0; i <= C; i++) us.push(2 + i / C);
-    let vs = Array.from({ length: Math.round((list.length - 1) * steps) + 1 }, (_, i) => min(list.length - 1, i / steps)),
-      net = vs.map((v) => us.map((u) => vert(list, u, v)));
-    for (let j = 0; j < vs.length - 1; j++)
-      for (let i = 0; i < us.length - 1; i++) {
-        let [a, b, c, d] = [net[j][i], net[j][i + 1], net[j + 1][i + 1], net[j + 1][i]];
-        tris.push([a, c, b], [a, d, c]);
-      }
-    if (list === HIGH) {
-      // tavanın ortası
-      let last = net.at(-1);
-      for (let i = 0; i < us.length - 1; i++) {
-        let mid = (q) => ({ p: [0, q.p[1], q.p[2]], n: [0, 1, 0], u: 1 });
-        tris.push([last[i], mid(last[i]), last[i + 1]], [last[i + 1], mid(last[i]), mid(last[i + 1])]);
-      }
-    }
-  }
-  tris = tris.map((t) => {
-    // yüz, normalinin baktığı yana dönsün
-    let g = cross(minus(t[1].p, t[0].p), minus(t[2].p, t[0].p)),
-      n = t[0].n;
-    return g[0] * n[0] + g[1] * n[1] + g[2] * n[2] < 0 ? [t[0], t[2], t[1]] : t;
-  });
+    tris = [...tiles(LOW, 3, 21, 18, 12), ...tiles(HIGH, 1.5, 12, 12, 11)];
   let ahead = (t) => t[0].u < 1.01 && t[1].u < 1.01 && t[2].u < 1.01,
     behind = (t) => t[0].u > 1.99 && t[1].u > 1.99 && t[2].u > 1.99,
     xy = (p) => [p[0], p[1]],
@@ -722,7 +389,7 @@ export function suvBody(h, paint, open, neon) {
     // dört egzoz ucu
     for (let x of [0.535, 0.677]) {
       let z = rear(0.606, 0.236).p[2] + 0.006;
-      (part(o, pipeTube, 0xe9e4dc, q * x, 0.236, z - 0.07), part(o, pipeHole, 0x040403, q * x, 0.236, z - 0.004), part(o, pipeRing, 0xfaf4ea, q * x, 0.236, z));
+      (part(o, pipeTube, 0xdde2e6, q * x, 0.236, z - 0.07), part(o, pipeHole, 0x040403, q * x, 0.236, z - 0.004), part(o, pipeRing, 0xeef1f4, q * x, 0.236, z));
     }
     rod(o, black, [q * 0.52, 1.075, -0.965 + 0.13], [q * 0.06, 1.082, -0.905], 0.008);
   }
@@ -748,6 +415,9 @@ export function suvBody(h, paint, open, neon) {
 }
 /** Frene basınca yanan parçalar */
 export const brakeShape = () => (model ||= build()).brake.clone();
+/** Yere düşen gölgenin sade biçimi */
+let shade;
+export const suvShade = () => (shade ||= silhouette({ tiles, low, high }));
 /** Köpekbalığı yüzgeci anten */
 const FIN = (() => {
   let bag = new Bag(),
@@ -758,15 +428,6 @@ const FIN = (() => {
 const pipeRing = new TorusGeometry(0.058, 0.009, 6, 22),
   pipeTube = new CylinderGeometry(0.063, 0.063, 0.14, 22, 1, true).rotateX(PI / 2),
   pipeHole = new CylinderGeometry(0.056, 0.056, 0.004, 22).rotateX(PI / 2);
-function tinted(g, hex) {
-  let c = new Color(hex),
-    q = g.clone(),
-    n = q.attributes.position.count,
-    a = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
-  q.setAttribute("color", new Float32BufferAttribute(a, 3));
-  return q;
-}
 /** Kendi amblemi: gümüş halkada kırmızı-siyah Z. Yanda beyaz üçgende alev. */
 function badges(o, decal) {
   let f = front(0, 0.69).p,
@@ -891,16 +552,20 @@ export function polish(paintMat) {
   m.onBeforeCompile = (n) => {
     paintMat.onBeforeCompile(n);
     n.fragmentShader = n.fragmentShader
+      // ayna gibi parlayan yalnız soğuk gri parçalar (krom, jant); beyaz boya boya gibi kalır
+      .replace("outgoingLight=mix(outgoingLight,gloss*(.13", "chrome*=smoothstep(.012,.03,vColor.b-vColor.r);outgoingLight=mix(outgoingLight,gloss*(.13")
       .replace("float glass=1.", "float flat_=step(.0015,vColor.r-vColor.b)*step(vColor.r,.03);float glass=1.")
       .replace(
         "outgoingLight+=gloss*(.18*fresnel+.11*pow(max(0.,1.-abs(reflected.y-.34)),14.));",
         `outgoingLight*=mix(vec3(1.),vec3(.26,.2,.17),glass);float ndv=abs(dot(normalize(vViewPosition),normal));
-    vec3 mirror=texture2D(environment,vec2(atan(reflected.x,-reflected.z)/3.14159+.292,clamp(.45+reflected.y*.47,.09,.94)),2.6).rgb;
+    vec3 mirror=texture2D(environment,vec2(az+.292,clamp(.45+reflected.y*.47,.09,.94)),2.6).rgb;
     float coat=.026+.36*pow(1.-ndv,4.);
     float strip=smoothstep(.16,.26,reflected.y)*smoothstep(.62,.4,reflected.y);
     float lum=dot(mirror,vec3(.3,.5,.2));
     outgoingLight+=(1.-flat_)*(1.-chrome*.7)*(1.-.6*glass)*(mix(mirror,vec3(lum),.55)*coat*1.25+vec3(.82,.88,.96)*(.02*strip+.05*fresnel));
-    outgoingLight=mix(outgoingLight,vColor.rgb*1.1+vec3(.007)*smoothstep(-.2,.9,reflected.y),flat_);`,
+    // lastik, deri: parlamaz; yalnız ışığı alır, kenarında hafif toz rengi belirir
+    vec3 lit=(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(vColor.rgb,vec3(.003));
+    outgoingLight=mix(outgoingLight,lit*(vColor.rgb*.9+vec3(.016,.015,.014)*pow(1.-ndv,2.)),flat_);`,
       );
   };
   m.customProgramCacheKey = () => "suvpaint";
